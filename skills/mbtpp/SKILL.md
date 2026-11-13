@@ -1,6 +1,6 @@
 ---
 name: mbtpp
-description: Write, check, run, and compile MoonBit++ (.mbtpp) programs with the moonpp tool, and report MoonBit++ bugs. MoonBit++ is MoonBit with dependent types, proofs (lemma, ===, proof tactics), indexed enums, algebraic effects, and compilation to MoonBit. Use when editing .mbtpp files, working in a project with moon.pkg plus .mbtpp sources, running moonpp commands, debugging moonpp errors, or writing an issue for GreckF/mbtpp. 编写、检查、运行、编译 MoonBit++ 程序，使用 moonpp，报告问题。
+description: Write, check, run, and compile MoonBit++ (.mbtpp) programs with the moonpp tool, and report MoonBit++ bugs. MoonBit++ is MoonBit with dependent types, proofs (lemma, ===, proof tactics), indexed enums, algebraic effects, and compilation to MoonBit. Use when editing .mbtpp files, working in a project with moon.pkg plus .mbtpp sources, running moonpp commands, debugging moonpp errors, or writing an issue for GreckF/moonbit-plus-plus. 编写、检查、运行、编译 MoonBit++ 程序，使用 moonpp，报告问题。
 ---
 
 # MoonBit++

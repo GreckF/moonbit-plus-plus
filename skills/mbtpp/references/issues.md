@@ -102,7 +102,7 @@ moonpp check repro.mbtpp
 - 用 `gh` 提交：
 
   ```bash
-  gh issue create --repo GreckF/mbtpp --title "[checker] …" --body-file issue.md
+  gh issue create --repo GreckF/moonbit-plus-plus --title "[checker] …" --body-file issue.md
   ```
 
   提交之前，**先把标题和正文给用户看，得到同意再提交**：issue 是公开的。
