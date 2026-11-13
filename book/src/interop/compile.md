@@ -1,7 +1,7 @@
 # 编译到 MoonBit
 
 编译器把类型检查后的程序翻译成 MoonBit。`moonpp build` 和 `moonpp run --compiled` 使用它；
-[Playground](https://greckf.github.io/mbtpp/) 中的“编译到 MoonBit”可以直接查看结果。
+[Playground](https://greckf.github.io/moonbit-plus-plus/) 中的“编译到 MoonBit”可以直接查看结果。
 
 两种翻译混合使用：能用 MoonBit 类型表达的代码翻译成普通的 MoonBit 代码（原生翻译），其余代码
 使用动态的统一表示。两种代码之间在边界上转换。

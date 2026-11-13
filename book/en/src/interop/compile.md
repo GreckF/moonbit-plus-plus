@@ -1,7 +1,7 @@
 # Compiling to MoonBit
 
 The compiler translates the type-checked program into MoonBit. `moonpp build` and `moonpp run --compiled` use it;
-"Compile to MoonBit" in the [Playground](https://greckf.github.io/mbtpp/) shows the result directly.
+"Compile to MoonBit" in the [Playground](https://greckf.github.io/moonbit-plus-plus/) shows the result directly.
 
 Two translations are mixed: code expressible with MoonBit types becomes ordinary MoonBit code
 (the native translation), and the rest uses a dynamic uniform representation. Values are converted

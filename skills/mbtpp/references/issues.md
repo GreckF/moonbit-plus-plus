@@ -1,6 +1,6 @@
 # 报告 MoonBit++ 的问题
 
-问题提交到 https://github.com/GreckF/mbtpp/issues 。好的报告是**一个最小的、能直接运行的复现**，
+问题提交到 https://github.com/GreckF/moonbit-plus-plus/issues 。好的报告是**一个最小的、能直接运行的复现**，
 加上实际与期望的结果。
 
 ## 1. 先确认是不是 bug
@@ -13,7 +13,7 @@
   - 检查器一次只报一个错误；
   - `pub`、`priv` 没有可见性含义。
 - **看完整的报错**：包括 `hint:` 行。很多“证明过不了”是缺 `#unfold`、文件检查顺序，或需要归纳。
-- **用最新版本复现**：先运行 `moonpp version`，再和 https://github.com/GreckF/mbtpp/releases 上的
+- **用最新版本复现**：先运行 `moonpp version`，再和 https://github.com/GreckF/moonbit-plus-plus/releases 上的
   最新版本比较。
 - **搜索已有的 issue**：同一个问题不要重复报。
 

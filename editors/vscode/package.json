@@ -7,7 +7,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/GreckF/mbtpp"
+    "url": "https://github.com/GreckF/moonbit-plus-plus"
   },
   "engines": {
     "vscode": "^1.75.0"

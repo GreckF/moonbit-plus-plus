@@ -9,9 +9,9 @@ MoonBit++ 是带依赖类型的 MoonBit：表达式、语句、trait、错误处
 索引类型（GADT）、依赖模式匹配、命题与证明、代数效应。`moonpp` 是它的工具：类型检查、用解释器
 运行、编译成 MoonBit 项目。
 
-- 文档：https://greckf.github.io/mbtpp/book/ （源码仓库 `book/src`）
-- Playground：https://greckf.github.io/mbtpp/
-- 仓库与 issue：https://github.com/GreckF/mbtpp
+- 文档：https://greckf.github.io/moonbit-plus-plus/book/ （源码仓库 `book/src`）
+- Playground：https://greckf.github.io/moonbit-plus-plus/
+- 仓库与 issue：https://github.com/GreckF/moonbit-plus-plus
 
 ## 按任务读参考文件
 

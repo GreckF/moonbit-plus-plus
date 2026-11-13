@@ -20,7 +20,7 @@
 
 ## Playground
 
-在线试用：<https://greckf.github.io/mbtpp/>（手册：<https://greckf.github.io/mbtpp/book/>）。
+在线试用：<https://greckf.github.io/moonbit-plus-plus/>（手册：<https://greckf.github.io/moonbit-plus-plus/book/>）。
 编辑时即时类型检查，可以用解释器运行，也可以查看编译器生成的 MoonBit 代码。页面在
 [docs/](docs) 中，用 `node scripts/build-web.mjs` 重新构建。
 
@@ -34,22 +34,22 @@
 
 ```powershell
 # Windows PowerShell
-$f="$env:TEMP\mbtpp-vscode.vsix"; iwr https://github.com/GreckF/mbtpp/releases/latest/download/mbtpp-vscode.vsix -OutFile $f; code --install-extension $f --force
+$f="$env:TEMP\mbtpp-vscode.vsix"; iwr https://github.com/GreckF/moonbit-plus-plus/releases/latest/download/mbtpp-vscode.vsix -OutFile $f; code --install-extension $f --force
 ```
 
 ```sh
 # macOS、Linux、Git Bash
-curl -fsSLo /tmp/mbtpp-vscode.vsix https://github.com/GreckF/mbtpp/releases/latest/download/mbtpp-vscode.vsix && code --install-extension /tmp/mbtpp-vscode.vsix --force
+curl -fsSLo /tmp/mbtpp-vscode.vsix https://github.com/GreckF/moonbit-plus-plus/releases/latest/download/mbtpp-vscode.vsix && code --install-extension /tmp/mbtpp-vscode.vsix --force
 ```
 
 ## moonpp
 
 `moonpp` 是构建工具，仿照 `moon` 设计。它需要 Node.js；编译和依赖管理还需要使用
 `moon.mod` / `moon.pkg` 的 MoonBit 工具链（2026-10 或更新）。安装发布版（各版本见
-[Releases](https://github.com/GreckF/mbtpp/releases)）：
+[Releases](https://github.com/GreckF/moonbit-plus-plus/releases)）：
 
 ```sh
-npm install -g https://github.com/GreckF/mbtpp/releases/download/v0.8.0/moonpp-0.8.0.tgz
+npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v0.8.0/moonpp-0.8.0.tgz
 ```
 
 或者在仓库中先构建一次：
@@ -108,8 +108,8 @@ moonpp run --compiled          # 编译到 MoonBit 并用 `moon run` 运行
 
 `moon test` 运行 `examples/` 中的示例和 `src/*_test.mbt` 中的测试。
 
-手册（语言、moonpp、与 MoonBit 交互）的中文版在 <https://greckf.github.io/mbtpp/book/>，
-英文版在 <https://greckf.github.io/mbtpp/book/en/>；源文件在 [book/src](book/src) 和
+手册（语言、moonpp、与 MoonBit 交互）的中文版在 <https://greckf.github.io/moonbit-plus-plus/book/>，
+英文版在 <https://greckf.github.io/moonbit-plus-plus/book/en/>；源文件在 [book/src](book/src) 和
 [book/en/src](book/en/src)（[mdBook](https://github.com/rust-lang/mdBook)：
 `node scripts/build-book.mjs` 生成 `docs/book` 和 `docs/book/en`，
 `node scripts/check-book.mjs` 检查其中的示例）。设计说明见

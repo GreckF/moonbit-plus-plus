@@ -7,10 +7,10 @@
 
 ## 安装发布版
 
-[Releases](https://github.com/GreckF/mbtpp/releases) 页面的每个版本都附有 npm 包：
+[Releases](https://github.com/GreckF/moonbit-plus-plus/releases) 页面的每个版本都附有 npm 包：
 
 ```bash
-npm install -g https://github.com/GreckF/mbtpp/releases/download/v0.8.0/moonpp-0.8.0.tgz
+npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v0.8.0/moonpp-0.8.0.tgz
 moonpp version
 ```
 

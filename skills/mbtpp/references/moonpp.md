@@ -5,11 +5,11 @@
 需要 Node.js 18 以上，以及使用 `moon.mod` / `moon.pkg` 的新版 MoonBit 工具链 `moon`（编译、依赖时用）。
 
 ```bash
-npm install -g https://github.com/GreckF/mbtpp/releases/download/v0.8.0/moonpp-0.8.0.tgz
+npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v0.8.0/moonpp-0.8.0.tgz
 moonpp version
 ```
 
-最新版本见 https://github.com/GreckF/mbtpp/releases 。从源码安装：在仓库根目录
+最新版本见 https://github.com/GreckF/moonbit-plus-plus/releases 。从源码安装：在仓库根目录
 `moon build --target js --release` 后 `npm install -g .`。
 
 ## 命令

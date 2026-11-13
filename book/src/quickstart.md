@@ -38,4 +38,4 @@ fn main {
   （见[覆盖检查与不可能分支](lang/coverage.md)）。
 - `v.head()` 调用方法 `Vector::head`。
 
-不安装也可以在 [Playground](https://greckf.github.io/mbtpp/) 中试用。
+不安装也可以在 [Playground](https://greckf.github.io/moonbit-plus-plus/) 中试用。

@@ -25,7 +25,7 @@ The language roughly follows
 
 ## Playground
 
-Try it online: <https://greckf.github.io/mbtpp/> (manual: <https://greckf.github.io/mbtpp/book/en/>) — type checking while you
+Try it online: <https://greckf.github.io/moonbit-plus-plus/> (manual: <https://greckf.github.io/moonbit-plus-plus/book/en/>) — type checking while you
 edit, running with the interpreter, and the MoonBit code the compiler
 generates. The page lives in [docs/](docs); rebuild it with
 `node scripts/build-web.mjs`.
@@ -41,12 +41,12 @@ Install (or update) it from the latest release:
 
 ```powershell
 # Windows PowerShell
-$f="$env:TEMP\mbtpp-vscode.vsix"; iwr https://github.com/GreckF/mbtpp/releases/latest/download/mbtpp-vscode.vsix -OutFile $f; code --install-extension $f --force
+$f="$env:TEMP\mbtpp-vscode.vsix"; iwr https://github.com/GreckF/moonbit-plus-plus/releases/latest/download/mbtpp-vscode.vsix -OutFile $f; code --install-extension $f --force
 ```
 
 ```sh
 # macOS, Linux, Git Bash
-curl -fsSLo /tmp/mbtpp-vscode.vsix https://github.com/GreckF/mbtpp/releases/latest/download/mbtpp-vscode.vsix && code --install-extension /tmp/mbtpp-vscode.vsix --force
+curl -fsSLo /tmp/mbtpp-vscode.vsix https://github.com/GreckF/moonbit-plus-plus/releases/latest/download/mbtpp-vscode.vsix && code --install-extension /tmp/mbtpp-vscode.vsix --force
 ```
 
 ## moonpp
@@ -54,10 +54,10 @@ curl -fsSLo /tmp/mbtpp-vscode.vsix https://github.com/GreckF/mbtpp/releases/late
 `moonpp` is the build tool, modelled on `moon`. It needs Node.js, and a
 MoonBit toolchain that uses `moon.mod` / `moon.pkg` (2026-10 or later) for
 compiling and dependencies. Install a release (see
-[Releases](https://github.com/GreckF/mbtpp/releases) for the versions):
+[Releases](https://github.com/GreckF/moonbit-plus-plus/releases) for the versions):
 
 ```sh
-npm install -g https://github.com/GreckF/mbtpp/releases/download/v0.8.0/moonpp-0.8.0.tgz
+npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v0.8.0/moonpp-0.8.0.tgz
 ```
 
 or, from a checkout, build it once with
@@ -129,8 +129,8 @@ operations that always resume in tail position become plain function calls.
 `moon test` runs the examples in `examples/` and the tests in `src/*_test.mbt`.
 
 The manual (language, moonpp, MoonBit interop) is online in English at
-<https://greckf.github.io/mbtpp/book/en/> and in Chinese at
-<https://greckf.github.io/mbtpp/book/>; its sources are in [book/en/src](book/en/src)
+<https://greckf.github.io/moonbit-plus-plus/book/en/> and in Chinese at
+<https://greckf.github.io/moonbit-plus-plus/book/>; its sources are in [book/en/src](book/en/src)
 and [book/src](book/src) (an [mdBook](https://github.com/rust-lang/mdBook):
 `node scripts/build-book.mjs` writes `docs/book` and `docs/book/en`,
 `node scripts/check-book.mjs` checks the examples). The design

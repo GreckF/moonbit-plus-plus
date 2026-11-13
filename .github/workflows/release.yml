@@ -69,13 +69,13 @@ jobs:
           body: |
             MoonBit++ ${{ env.VERSION }}
 
-            - Documentation: https://greckf.github.io/mbtpp/book/
-            - Playground: https://greckf.github.io/mbtpp/
+            - Documentation: https://greckf.github.io/moonbit-plus-plus/book/
+            - Playground: https://greckf.github.io/moonbit-plus-plus/
 
             Install (needs Node.js >= 18; [MoonBit](https://www.moonbitlang.com/download/) is needed for `moonpp build`, `moonpp run --compiled` and dependencies):
 
             ```sh
-            npm install -g https://github.com/GreckF/mbtpp/releases/download/v${{ env.VERSION }}/moonpp-${{ env.VERSION }}.tgz
+            npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v${{ env.VERSION }}/moonpp-${{ env.VERSION }}.tgz
             moonpp version
             ```
 

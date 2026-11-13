@@ -20,5 +20,5 @@ This manual has three parts:
 - **moonpp**: installation, project layout, commands, dependencies, and build output.
 - **Interop with MoonBit**: importing MoonBit packages, compiling to MoonBit, `#mbt` declarations, and using compiled output from MoonBit.
 
-Examples with `fn main` have a ▶ button in the top-right corner that opens them in the [Playground](https://greckf.github.io/mbtpp/)
-to run. Source code and examples are on [GitHub](https://github.com/GreckF/mbtpp).
+Examples with `fn main` have a ▶ button in the top-right corner that opens them in the [Playground](https://greckf.github.io/moonbit-plus-plus/)
+to run. Source code and examples are on [GitHub](https://github.com/GreckF/moonbit-plus-plus).

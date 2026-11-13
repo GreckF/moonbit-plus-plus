@@ -158,4 +158,4 @@ fn main {
   struct 都不支持。
 - 某个字段的类型没有所需实例时，错误报告在 `derive` 所在的行。
 
-完整示例见 [examples/derive.mbtpp](https://github.com/GreckF/mbtpp/blob/main/examples/derive.mbtpp)。
+完整示例见 [examples/derive.mbtpp](https://github.com/GreckF/moonbit-plus-plus/blob/main/examples/derive.mbtpp)。

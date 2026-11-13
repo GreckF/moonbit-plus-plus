@@ -20,5 +20,5 @@ MoonBit++ 是一门依赖类型语言，语法取自 MoonBit：同样的 `fn`、
 - **moonpp**：安装、项目结构、命令、依赖、构建产物。
 - **与 MoonBit 交互**：导入 MoonBit 包、编译到 MoonBit、`#mbt` 声明、在 MoonBit 中使用编译结果。
 
-带 `fn main` 的示例右上角有 ▶ 按钮，可以在 [Playground](https://greckf.github.io/mbtpp/) 中打开
-运行。源码与示例在 [GitHub](https://github.com/GreckF/mbtpp)。
+带 `fn main` 的示例右上角有 ▶ 按钮，可以在 [Playground](https://greckf.github.io/moonbit-plus-plus/) 中打开
+运行。源码与示例在 [GitHub](https://github.com/GreckF/moonbit-plus-plus)。

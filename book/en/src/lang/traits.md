@@ -171,5 +171,5 @@ fn main {
 - If the type of a field has no instance of the trait, the error is reported on the line of the
   `derive`.
 
-See [examples/derive.mbtpp](https://github.com/GreckF/mbtpp/blob/main/examples/derive.mbtpp) for
+See [examples/derive.mbtpp](https://github.com/GreckF/moonbit-plus-plus/blob/main/examples/derive.mbtpp) for
 a complete example.

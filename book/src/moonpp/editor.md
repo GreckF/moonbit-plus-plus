@@ -5,12 +5,12 @@
 
 ```powershell
 # Windows PowerShell
-$f="$env:TEMP\mbtpp-vscode.vsix"; iwr https://github.com/GreckF/mbtpp/releases/latest/download/mbtpp-vscode.vsix -OutFile $f; code --install-extension $f --force
+$f="$env:TEMP\mbtpp-vscode.vsix"; iwr https://github.com/GreckF/moonbit-plus-plus/releases/latest/download/mbtpp-vscode.vsix -OutFile $f; code --install-extension $f --force
 ```
 
 ```bash
 # macOS、Linux、Git Bash
-curl -fsSLo /tmp/mbtpp-vscode.vsix https://github.com/GreckF/mbtpp/releases/latest/download/mbtpp-vscode.vsix && code --install-extension /tmp/mbtpp-vscode.vsix --force
+curl -fsSLo /tmp/mbtpp-vscode.vsix https://github.com/GreckF/moonbit-plus-plus/releases/latest/download/mbtpp-vscode.vsix && code --install-extension /tmp/mbtpp-vscode.vsix --force
 ```
 
 也可以手动下载后运行 `code --install-extension mbtpp-vscode.vsix`，或在 VS Code 中运行

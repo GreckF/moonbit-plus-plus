@@ -7,11 +7,11 @@ Requirements:
 
 ## Installing a release
 
-Every version on the [Releases](https://github.com/GreckF/mbtpp/releases) page comes with an npm
+Every version on the [Releases](https://github.com/GreckF/moonbit-plus-plus/releases) page comes with an npm
 package:
 
 ```bash
-npm install -g https://github.com/GreckF/mbtpp/releases/download/v0.8.0/moonpp-0.8.0.tgz
+npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v0.8.0/moonpp-0.8.0.tgz
 moonpp version
 ```
 
