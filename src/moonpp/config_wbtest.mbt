@@ -1,0 +1,239 @@
+///|
+/// A fresh scratch directory for a test, under `_build` (ignored by git).
+fn scratch(name : String) -> String raise {
+  let dir = "_build/moonpp-tests/" + name
+  remove_tree(dir)
+  make_dirs(dir)
+  dir
+}
+
+///|
+fn remove_tree(path : String) -> Unit raise {
+  if !@fs.path_exists(path) {
+    return
+  }
+  if @fs.is_dir(path) {
+    for name in @fs.read_dir(path) {
+      remove_tree(path + "/" + name)
+    }
+    @fs.remove_dir(path)
+  } else {
+    @fs.remove_file(path)
+  }
+}
+
+///|
+/// Write files (paths relative to `dir`), making their directories.
+fn write_files(dir : String, files : Array[(String, String)]) -> Unit raise {
+  for f in files {
+    let path = dir + "/" + f.0
+    make_dirs(dir_of(path))
+    write_file(path, f.1)
+  }
+}
+
+///|
+test "config: moon.mod and moon.pkg" {
+  let dir = scratch("new-syntax")
+  write_files(dir, [
+    (
+      "moon.mod",
+      (
+        #|name = "u/app"
+        #|
+        #|version = "1.2.0"
+        #|
+        #|import {
+        #|  "moonbitlang/x@0.5.6",
+        #|}
+        #|
+        #|source = "src"
+      ),
+    ),
+    (
+      "src/main/moon.pkg",
+      (
+        #|import {
+        #|  "moonbitlang/core/strconv" @conv,
+        #|  "u/app/lib",
+        #|}
+        #|
+        #|import {
+        #|  "moonbitlang/x/fs",
+        #|} for "test"
+        #|
+        #|options(
+        #|  "is-main": true,
+        #|  "mbtpp-order": [ "b.mbtpp", "a.mbtpp" ],
+        #|)
+      ),
+    ),
+    ("src/lib/moon.pkg", ""),
+  ])
+  let m = module_info(dir)
+  debug_inspect(
+    (m.name, m.version, m.source, m.deps),
+    content=(
+      #|(Some("u/app"), Some("1.2.0"), "src", ["moonbitlang/x@0.5.6"])
+    ),
+  )
+  inspect(module_source(dir), content="src")
+  let main = dir + "/src/main"
+  debug_inspect(
+    package_imports(main),
+    content=(
+      #|[("moonbitlang/core/strconv", "conv"), ("u/app/lib", "lib")]
+    ),
+  )
+  inspect(package_is_main(main), content="true")
+  inspect(package_is_main(dir + "/src/lib"), content="false")
+  inspect(has_package_file(dir + "/src/lib"), content="true")
+  inspect(has_package_file(dir + "/src"), content="false")
+  debug_inspect(
+    ordered_files(main, [
+      main + "/a.mbtpp",
+      main + "/b.mbtpp",
+      main + "/c.mbtpp",
+    ]).map(last_segment),
+    content=(
+      #|["b.mbtpp", "a.mbtpp", "c.mbtpp"]
+    ),
+  )
+}
+
+///|
+test "config: the old JSON files" {
+  let dir = scratch("json")
+  write_files(dir, [
+    (
+      "moon.mod.json",
+      (
+        #|{
+        #|  "name": "u/old",
+        #|  "version": "0.3.0",
+        #|  "deps": {
+        #|    "moonbitlang/x": "0.4.0",
+        #|    "u/geo": { "path": "../geo" },
+        #|    "u/num": { "version": "1.0.0" }
+        #|  }
+        #|}
+      ),
+    ),
+    (
+      "main/moon.pkg.json",
+      (
+        #|{
+        #|  "is-main": true,
+        #|  "import": [ "u/old/lib", { "path": "moonbitlang/core/math", "alias": "m" } ],
+        #|  "mbtpp-order": [ "z.mbtpp" ]
+        #|}
+      ),
+    ),
+  ])
+  let m = module_info(dir)
+  debug_inspect(
+    (m.name, m.source, m.deps, m.local_deps.map(d => (d.0, last_segment(d.1)))),
+    content=(
+      #|(
+      #|  Some("u/old"),
+      #|  "",
+      #|  ["moonbitlang/x@0.4.0", "u/num@1.0.0"],
+      #|  [("u/geo", "geo")],
+      #|)
+    ),
+  )
+  let main = dir + "/main"
+  debug_inspect(
+    package_imports(main),
+    content=(
+      #|[("u/old/lib", "lib"), ("moonbitlang/core/math", "m")]
+    ),
+  )
+  inspect(package_is_main(main), content="true")
+  debug_inspect(
+    package_order(main),
+    content=(
+      #|Some(["z.mbtpp"])
+    ),
+  )
+}
+
+///|
+test "config: mistakes in the configuration" {
+  let dir = scratch("mistakes")
+  write_files(dir, [
+    ("order/moon.pkg", "options(\"mbtpp-order\": [ \"missing.mbtpp\" ])\n"),
+    ("badjson/moon.pkg.json", "{ \"import\": 3 }"),
+    ("noorder/moon.pkg", ""),
+  ])
+  let order = dir + "/order"
+  debug_inspect(
+    Ok(ordered_files(order, [order + "/a.mbtpp"])) catch {
+      e => Err(e)
+    },
+    content=(
+      #|Err(Failure("_build/moonpp-tests/mistakes/order/moon.pkg: \"mbtpp-order\" lists missing.mbtpp, which is not a file of the package"))
+    ),
+  )
+  debug_inspect(
+    Ok(package_imports(dir + "/badjson")) catch {
+      e => Err(e)
+    },
+    content=(
+      #|Err(Failure("_build/moonpp-tests/mistakes/badjson/moon.pkg.json: \"import\" must be an array"))
+    ),
+  )
+  // without an order, the files stay as they are
+  let noorder = dir + "/noorder"
+  debug_inspect(
+    ordered_files(noorder, ["x.mbtpp", "a.mbtpp"]),
+    content=(
+      #|["x.mbtpp", "a.mbtpp"]
+    ),
+  )
+  // a directory without configuration
+  debug_inspect(
+    package_imports(dir),
+    content=(
+      #|[]
+    ),
+  )
+}
+
+///|
+test "config: workspaces and local packages" {
+  let dir = scratch("work")
+  write_files(dir, [
+    ("moon.work", "members = [\n  \"./app\",\n  \"./geo\",\n]\n"),
+    ("app/moon.mod", "name = \"u/app\"\n\nsource = \"src\"\n"),
+    ("app/src/main/moon.pkg", ""),
+    ("geo/moon.mod", "name = \"u/geo\"\n\nsource = \"src\"\n"),
+    ("geo/src/shapes/moon.pkg", ""),
+  ])
+  let main = dir + "/app/src/main"
+  debug_inspect(
+    workspace_members(main).map(last_segment),
+    content=(
+      #|["app", "geo"]
+    ),
+  )
+  let rel = (p : String?) => {
+    p.map(p => p.unsafe_substring(start=dir.length(), end=p.length()))
+  }
+  debug_inspect(
+    (
+      rel(local_package_dir("u/geo/shapes", main)),
+      rel(local_package_dir("u/geo", main)),
+      local_package_dir("u/other/pkg", main),
+    ),
+    content=(
+      #|(Some("/geo/src/shapes"), Some("/geo/src"), None)
+    ),
+  )
+  debug_inspect(
+    workspace_members(dir + "/.."),
+    content=(
+      #|[]
+    ),
+  )
+}

@@ -255,7 +255,8 @@ fn has_package_file(dir : String) -> Bool {
 /// The modules of the workspace containing `dir` (the members of the nearest
 /// `moon.work` above it), as directories.
 fn workspace_members(dir : String) -> Array[String] {
-  let mut d : String? = Some(dir)
+  // `x/..` would otherwise be searched as if it were `x`
+  let mut d : String? = Some(normalize_path(dir))
   while d is Some(cur) {
     match (read_moon_file(cur + "/moon.work") catch { _ => None }) {
       Some(f) =>
