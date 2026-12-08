@@ -748,11 +748,10 @@ test "generators use arrays and print" {
       #|(_) => Array::op_get([0, 1, 4, 9, 16], 3)
     ),
   )
-  inspect(
+  debug_inspect(
     @tt.staging_output,
     content=(
-      #|[generating
-      #|]
+      #|["generating\n"]
     ),
   )
   inspect(

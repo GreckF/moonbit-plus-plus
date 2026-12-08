@@ -99,7 +99,7 @@ test "import: using an interface" {
 test "import: items that are not imported" {
   ignore(check_geo("fn main { () }"))
   // deprecated items are dropped silently; trait objects are not supported
-  inspect(
+  debug_inspect(
     @tt.import_skipped,
     content=(
       #|[]
@@ -236,10 +236,16 @@ test "import: pub(all) types and pub(open) traits are #mbt" {
     (n, @tt.mbt_info(n).map(i => (i.name, i.read_only)))
   })
   // `Big` has an `Array` field: arrays are MoonBit arrays in native code
-  inspect(
+  debug_inspect(
     marks,
     content=(
-      #|[(@h.Handle, Some((@h.Handle, true))), (@h.Color, Some((@h.Color, false))), (@h.Big, Some((@h.Big, false))), (@h.Named, Some((@h.Named, false))), (@h.Sealed, Some((@h.Sealed, true)))]
+      #|[
+      #|  ("@h.Handle", Some(("@h.Handle", true))),
+      #|  ("@h.Color", Some(("@h.Color", false))),
+      #|  ("@h.Big", Some(("@h.Big", false))),
+      #|  ("@h.Named", Some(("@h.Named", false))),
+      #|  ("@h.Sealed", Some(("@h.Sealed", true))),
+      #|]
     ),
   )
 }

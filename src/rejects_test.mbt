@@ -746,7 +746,7 @@ test "editor info: names and goals" {
       #|Point::y : (self : Point) -> Int (global)
     ),
   )
-  inspect(
+  debug_inspect(
     @tt.decl_pos.get("Point").map(p => @tt.split_pos(p)),
     content="Some((0, 1))",
   )

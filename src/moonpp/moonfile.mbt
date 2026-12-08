@@ -22,7 +22,7 @@ priv enum MValue {
   MAtom(String)
   MList(Array[MValue])
   MMap(Array[(String, MValue)])
-} derive(Show)
+} derive(Debug)
 
 ///|
 /// An entry of an `import { ... }` block: path and alias.

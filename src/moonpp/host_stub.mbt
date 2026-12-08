@@ -13,6 +13,12 @@ fn run_quiet(cmd : String, cwd : String) -> Int32 {
 }
 
 ///|
+/// The command-line arguments, without the program itself.
+fn program_args() -> Array[String] {
+  @env.args()[1:].to_owned()
+}
+
+///|
 fn current_dir() -> String {
   "."
 }

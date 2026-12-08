@@ -20,22 +20,26 @@ test "moon.pkg" {
       #|)
     ),
   )
-  inspect(
+  debug_inspect(
     f.imports.map(i => (i.path, i.pkg_alias, i.kind)),
     content=(
-      #|[(u/mig/lib, None, None), (moonbitlang/core/strconv, Some(conv), None), (moonbitlang/x/fs, None, Some(test))]
+      #|[
+      #|  ("u/mig/lib", None, None),
+      #|  ("moonbitlang/core/strconv", Some("conv"), None),
+      #|  ("moonbitlang/x/fs", None, Some("test")),
+      #|]
     ),
   )
-  inspect(
+  debug_inspect(
     f.option("is-main"),
     content=(
-      #|Some(MAtom(true))
+      #|Some(MAtom("true"))
     ),
   )
-  inspect(
+  debug_inspect(
     f.string_field("warnings"),
     content=(
-      #|Some(-a)
+      #|Some("-a")
     ),
   )
 }
@@ -57,21 +61,21 @@ test "moon.mod and moon.work" {
       #|source = "src"
     ),
   )
-  inspect(
+  debug_inspect(
     (
       m.string_field("name"),
       m.string_field("source"),
       m.imports.map(i => i.path),
     ),
     content=(
-      #|(Some(u/app), Some(src), [moonbitlang/x@0.5.6])
+      #|(Some("u/app"), Some("src"), ["moonbitlang/x@0.5.6"])
     ),
   )
   let w = parse_moon_file("members = [\n  \".\",\n  \"../geo\",\n]\n")
-  inspect(
+  debug_inspect(
     w.fields.get("members"),
     content=(
-      #|Some(MList([MStr(.), MStr(../geo)]))
+      #|Some(MList([MStr("."), MStr("../geo")]))
     ),
   )
 }
@@ -85,10 +89,10 @@ test "pkgtype" {
       #|pkgtype(kind: "executable")
     ),
   )
-  inspect(
+  debug_inspect(
     f.call_arg("pkgtype", "kind"),
     content=(
-      #|Some(MStr(executable))
+      #|Some(MStr("executable"))
     ),
   )
 }

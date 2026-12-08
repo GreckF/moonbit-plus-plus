@@ -1130,10 +1130,15 @@ test "the driver of the splices has the imported functions" {
     @codegen.CodegenError(msg) => fail(msg)
   }
   let names = files.map(f => f.0)
-  inspect(
+  debug_inspect(
     names,
     content=(
-      #|[t.mbt, mbtpp_prelude.mbt, mbtpp_imports.mbt, mbtpp_driver.mbt]
+      #|[
+      #|  "t.mbt",
+      #|  "mbtpp_prelude.mbt",
+      #|  "mbtpp_imports.mbt",
+      #|  "mbtpp_driver.mbt",
+      #|]
     ),
   )
   let all = files.map(f => f.1).join("\n")
@@ -1141,16 +1146,21 @@ test "the driver of the splices has the imported functions" {
     .split("\n")
     .filter(l => l.contains("ffi_table.set") || l.contains("ffi_why.set"))
     .map(l => strip_counters(l.to_owned()))
-  inspect(
+    .collect()
+  debug_inspect(
     table,
     content=(
-      #|[  ffi_table.set("twice", ffi),   ffi_table.set("first", ffi),   ffi_table.set("odd", ffi)]
+      #|[
+      #|  "  ffi_table.set(\"twice\", ffi)",
+      #|  "  ffi_table.set(\"first\", ffi)",
+      #|  "  ffi_table.set(\"odd\", ffi)",
+      #|]
     ),
   )
-  inspect(
+  debug_inspect(
     skipped,
     content=(
-      #|[(main, main is not an imported function)]
+      #|[("main", "main is not an imported function")]
     ),
   )
   inspect(

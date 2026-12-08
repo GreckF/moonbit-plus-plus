@@ -238,11 +238,9 @@ fn exec_term(xe : XEnv, t : Tm) -> Val raise ExecStop {
     }
     // the deferred expression runs however the body is left
     Defer(d, b) => {
-      let r = exec(xe, b) catch {
-        e => {
-          ignore(exec(xe, d))
-          raise e
-        }
+      let r = {
+        errdefer ignore(exec(xe, d))
+        exec(xe, b)
       }
       ignore(exec(xe, d))
       r

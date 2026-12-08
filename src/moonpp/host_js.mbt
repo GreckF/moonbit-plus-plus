@@ -58,6 +58,13 @@ fn run_command(cmd : String, cwd : String) -> Int32 {
 }
 
 ///|
+/// The command-line arguments, without `node` and the script
+/// (`@env.args()` is `process.argv`).
+fn program_args() -> Array[String] {
+  @env.args()[2:].to_owned()
+}
+
+///|
 fn current_dir() -> String {
   js_cwd()
 }

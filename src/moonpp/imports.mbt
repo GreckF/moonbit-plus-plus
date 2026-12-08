@@ -9,12 +9,12 @@
 /// packages from the `.mooncakes` directory of the project (or of a parent
 /// directory), where `moon add` / `moon install` put them.
 fn moon_home() -> String {
-  match @sys.get_env_var("MOON_HOME") {
+  match @env.get_env_var("MOON_HOME") {
     Some(h) => h
     None => {
-      let home = match @sys.get_env_var("HOME") {
+      let home = match @env.get_env_var("HOME") {
         Some(h) => h
-        None => @sys.get_env_var("USERPROFILE").unwrap_or(".")
+        None => @env.get_env_var("USERPROFILE").unwrap_or(".")
       }
       home + "/.moon"
     }
