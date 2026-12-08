@@ -1,0 +1,11 @@
+# Text files are stored and checked out with LF line endings on every
+# platform (bin/moonpp is a shell script; snapshots compare exact text).
+* text=auto eol=lf
+
+*.cmd text eol=crlf
+
+*.jpg binary
+*.png binary
+*.woff2 binary
+*.vsix binary
+*.tgz binary
