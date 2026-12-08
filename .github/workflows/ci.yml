@@ -1,0 +1,126 @@
+# Check every push to main and every pull request:
+# - the code is formatted, has no warnings on any backend, and its .mbti
+#   interfaces are up to date;
+# - the tests pass (on Linux and Windows: moonpp handles both kinds of paths);
+# - the examples and the code of the manual check and run with the built
+#   moonpp, and the two manuals agree;
+# - the examples of the playground (docs/examples.js) are up to date.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Dependencies
+        run: |
+          moon version
+          moon update
+
+      - name: Format
+        run: moon fmt --check
+
+      - name: Warnings
+        run: |
+          for target in js wasm-gc native; do
+            moon check --target "$target" --deny-warn
+          done
+
+      - name: Interfaces are up to date
+        run: |
+          moon info
+          git diff --exit-code -- '*.mbti' || {
+            echo "::error::the .mbti files are out of date: run 'moon info' and commit them"
+            exit 1
+          }
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit (Linux)
+        if: runner.os != 'Windows'
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Install MoonBit (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-ExecutionPolicy RemoteSigned -Scope CurrentUser -Force
+          irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
+          "$env:USERPROFILE\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Test
+        run: |
+          moon version
+          moon update
+          moon test
+
+  examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Build moonpp
+        run: |
+          moon update
+          moon build --target js --release
+          npm install -g .
+          moonpp version
+
+      - name: Examples
+        run: |
+          for f in examples/*.mbtpp examples/*/main.mbtpp; do
+            moonpp check "$f"
+          done
+          moonpp run examples/vector.mbtpp
+          moonpp run examples/import_staging/main.mbtpp
+
+      - name: The manuals agree
+        run: node scripts/check-book-sync.mjs
+
+      - name: The code of the manuals
+        run: node scripts/check-book.mjs
+
+      - name: The playground examples are up to date
+        run: |
+          node scripts/build-web.mjs
+          git diff --exit-code -- docs/examples.js || {
+            echo "::error::docs/examples.js is out of date: run 'node scripts/build-web.mjs' and commit it"
+            exit 1
+          }
