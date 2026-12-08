@@ -49,6 +49,9 @@ This is a [MoonBit](https://docs.moonbitlang.com) project.
 - Run `moon check --deny-warn` to check the code is linted correctly: CI
   (`.github/workflows/ci.yml`) rejects warnings on every backend, unformatted
   code and out-of-date `.mbti` files.
+  CI pins the MoonBit toolchain (`MOONBIT_INSTALL_VERSION` in the workflows);
+  to upgrade it, install the new version locally, make `moon fmt`,
+  `moon check --deny-warn` and `moon test` pass, and change the pin.
 
 - When writing tests, you are encouraged to use `inspect` (`debug_inspect` for
   arrays, tuples and options) and run

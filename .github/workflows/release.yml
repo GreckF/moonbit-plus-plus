@@ -12,13 +12,19 @@ on:
 permissions:
   contents: write
 
+# The MoonBit toolchain the code is checked with (moon 0.1.20261028): new
+# releases can change the formatter, the warnings and the core library, so a
+# toolchain upgrade is a change of its own. Read by the install scripts.
+env:
+  MOONBIT_INSTALL_VERSION: 0.10.18+6c83a7f62
+
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 20
 
