@@ -58,15 +58,35 @@ fn cmd_ide(
     }
     (f, src)
   })
+  let (imports, import_error) = try load_imports(dir) catch {
+    Failure(msg) => ([], Some(msg))
+  } noraise {
+    imports => (imports, None)
+  }
+  println(
+    ide_report(file, srcs, imports, import_error?, prelude=opts.prelude).stringify(),
+  )
+  true
+}
+
+///|
+/// What `moonpp ide` prints for `file`, given the sources of its package (in
+/// checking order) and the imported packages (`import_error`: why they
+/// could not be loaded).
+fn ide_report(
+  file : String,
+  srcs : Array[(String, String)],
+  imports : Array[@tt.Import],
+  import_error? : String,
+  prelude~ : Bool = true,
+) -> Json {
+  let files = srcs.map(s => s.0)
   let diags : Array[Json] = []
-  let imports = load_imports(dir) catch {
-    Failure(msg) => {
-      diags.push(diag(file, 1, 1, "error", msg))
-      []
-    }
+  if import_error is Some(msg) {
+    diags.push(diag(file, 1, 1, "error", msg))
   }
   let mut ok = true
-  @tt.check_package(srcs, prelude=opts.prelude, imports~) catch {
+  @tt.check_package(srcs, prelude~, imports~) catch {
     @tt.CheckError(msg) => {
       ok = false
       match @tt.last_error {
@@ -180,16 +200,13 @@ fn cmd_ide(
       }),
     )
   }
-  println(
-    Json::object({
-      "files": Json::array(files.map(x => Json::string(x))),
-      "symbols": Json::array(symbols),
-      "diagnostics": Json::array(diags),
-      "names": Json::array(names),
-      "proofs": Json::array(proofs),
-    }).stringify(),
-  )
-  true
+  Json::object({
+    "files": Json::array(files.map(x => Json::string(x))),
+    "symbols": Json::array(symbols),
+    "diagnostics": Json::array(diags),
+    "names": Json::array(names),
+    "proofs": Json::array(proofs),
+  })
 }
 
 ///|

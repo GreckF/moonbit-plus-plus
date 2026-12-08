@@ -1198,3 +1198,75 @@ test "codegen: a primitive with a `$` in an argument is a dynamic call that the 
     ),
   )
 }
+
+///|
+/// What `moonpp build --verbose` says about the functions without a native
+/// version.
+fn report(src : String) -> String {
+  @tt.check_program("t.mbtpp", src) catch {
+    @tt.CheckError(msg) => return msg
+  }
+  @codegen.native_report([]).map(r => r.0 + ": " + r.1).join("\n")
+}
+
+///|
+test "codegen: why functions have no native version" {
+  inspect(
+    report(
+      (
+        #|fn twice(x : Int) -> Int { x * 2 }
+        #|
+        #|fn pick(b : Bool) -> if b { Int } else { String } {
+        #|  match b {
+        #|    true => 1
+        #|    false => "one"
+        #|  }
+        #|}
+        #|
+        #|enum Box : Type {
+        #|  MkBox(T : Type, T)
+        #|}
+        #|
+        #|fn unbox(b : Box) -> Int {
+        #|  match b {
+        #|    MkBox(_, _) => 0
+        #|  }
+        #|}
+        #|
+        #|enum Dep : Type {
+        #|  MkDep(n : Nat, if n == 0 { Int } else { String })
+        #|}
+        #|
+        #|fn dep_len(d : Dep) -> Nat {
+        #|  match d {
+        #|    MkDep(n, _) => n
+        #|  }
+        #|}
+        #|
+        #|fn ty_of(b : Bool) -> Type { if b { Int } else { String } }
+        #|
+        #|fn main { println(twice(pick(true))) }
+      ),
+    ),
+    content=(
+      #|main: its body is not in the native fragment: in `pick(true)`, pick has no native signature (a type without a MoonBit type, or a bound that is not #mbt)
+      #|pick: its signature has no native translation: the result type match b { true => Int; _ => String }
+      #|unbox: its signature has no native translation: the parameter b has the type Box, and field 1 of MkBox of Box has the type Type, a type (types are erased only as implicit parameters)
+      #|dep_len: its signature has no native translation: the parameter d has the type Dep, and field 2 of MkDep of Dep has the type match (n == 0) { true => Int; _ => String }
+    ),
+  )
+}
+
+///|
+test "codegen: a native program has nothing to report" {
+  inspect(
+    report(
+      (
+        #|fn twice(x : Int) -> Int { x * 2 }
+        #|
+        #|fn main { println(twice(3)) }
+      ),
+    ),
+    content="",
+  )
+}
