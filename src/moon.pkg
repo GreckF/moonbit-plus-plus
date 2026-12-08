@@ -1,10 +1,10 @@
 import {
-  "username/mbtpp/tt",
-  "username/mbtpp/interp",
+  "greckf/mbtpp/tt",
+  "greckf/mbtpp/interp",
 }
 
 import {
   "moonbitlang/x/fs",
-  "username/mbtpp/parser",
-  "username/mbtpp/codegen",
+  "greckf/mbtpp/parser",
+  "greckf/mbtpp/codegen",
 } for "test"

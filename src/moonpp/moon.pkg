@@ -1,8 +1,8 @@
 import {
-  "username/mbtpp/tt",
-  "username/mbtpp/parser",
-  "username/mbtpp/interp",
-  "username/mbtpp/codegen",
+  "greckf/mbtpp/tt",
+  "greckf/mbtpp/parser",
+  "greckf/mbtpp/interp",
+  "greckf/mbtpp/codegen",
   "moonbitlang/x/sys",
   "moonbitlang/x/fs",
   "moonbitlang/core/json",

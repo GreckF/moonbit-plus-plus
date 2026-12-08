@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "username/mbtpp/parser"
+package "greckf/mbtpp/parser"
 
 import {
   "moonbitlang/core/debug",

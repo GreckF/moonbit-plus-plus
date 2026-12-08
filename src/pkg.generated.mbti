@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "username/mbtpp"
+package "greckf/mbtpp"
 
 // Values
 pub fn check_source(String, String) -> String

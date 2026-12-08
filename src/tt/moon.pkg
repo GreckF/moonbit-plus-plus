@@ -1,6 +1,6 @@
 import {
-  "username/mbtpp/parser",
-  "username/mbtpp/percheck",
+  "greckf/mbtpp/parser",
+  "greckf/mbtpp/percheck",
   "moonbitlang/core/env",
   "moonbitlang/core/debug",
 }

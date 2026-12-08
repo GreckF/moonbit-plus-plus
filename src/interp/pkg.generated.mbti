@@ -1,11 +1,11 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "username/mbtpp/interp"
+package "greckf/mbtpp/interp"
 
 import {
+  "greckf/mbtpp/parser",
+  "greckf/mbtpp/tt",
   "moonbitlang/core/bigint",
   "moonbitlang/core/ref",
-  "username/mbtpp/parser",
-  "username/mbtpp/tt",
 }
 
 // Values

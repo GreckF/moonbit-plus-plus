@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "username/mbtpp/codegen"
+package "greckf/mbtpp/codegen"
 
 // Values
 pub fn generate(Array[(String, String)]) -> String raise CodegenError

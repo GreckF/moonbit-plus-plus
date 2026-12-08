@@ -1,7 +1,7 @@
 import {
-  "username/mbtpp/tt",
-  "username/mbtpp/interp",
-  "username/mbtpp/codegen",
+  "greckf/mbtpp/tt",
+  "greckf/mbtpp/interp",
+  "greckf/mbtpp/codegen",
 }
 
 options(
