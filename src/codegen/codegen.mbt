@@ -35,7 +35,7 @@ priv struct Gen {
   aliases : Map[String, String]
   er : Erasure
   mut fresh : Int32
-  /// Datatypes that can be native enums (see typed.mbt).
+  /// Datatypes that can be native enums (see native.mbt).
   enums_ok : Map[String, Bool]
   enums_done : Array[String]
   /// Functions with a native translation.

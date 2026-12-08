@@ -3,7 +3,9 @@
 ## Packages
 
 - `src/parser`: lexer (newline-sensitive like MoonBit, string interpolation)
-  and a recursive-descent parser producing the surface AST.
+  and a recursive-descent parser producing the surface AST (`parser.mbt`:
+  binders and expressions; `pattern.mbt`: patterns, statements and tactics;
+  `decl.mbt`: declarations).
 - `src/tt`: the type checker.
   - `core.mbt`: core terms (de Bruijn indices) and values (levels).
   - `eval.mbt`: normalisation by evaluation. Global functions are kept folded
@@ -14,8 +16,9 @@
     proof irrelevance.
   - `cxt.mbt`: elaboration contexts. Variables are bound or *defined*; pattern
     matching refines a context by defining bound variables (`Cxt::refine`).
-  - `elab*.mbt`: bidirectional elaboration of expressions, statements,
-    `match` (with coverage checking), declarations and `monad` blocks.
+  - `elab*.mbt`: bidirectional elaboration of expressions (`elab_app.mbt`:
+    applications, methods and operators), statements, `match` (with coverage
+    checking), declarations and `monad` blocks.
   - `instance.mbt`: trait instance search (local instances, superclasses,
     global instances).
   - `tactic.mbt`: `intros`, `exact`, `rfl`, `destruct`, `rewrite`, `apply`,
@@ -53,7 +56,9 @@
 - `erase.mbt`: erasure analysis (greatest fixed point over the program):
   type parameters are always erased; other implicit parameters and implicit
   constructor fields are erased unless used at run time.
-- `typed.mbt`: the native translation. Functions whose (not erased)
+- `native.mbt`, `native_prims.mbt`, `typed.mbt`: the native translation
+  (native types and conversions, the native templates of primitives, the
+  translation of terms). Functions whose (not erased)
   parameters and result have native types (scalars, type parameters,
   datatypes with type parameters, function types) and whose bodies stay in
   the first-order fragment get a native MoonBit version `f_t`; which ones is

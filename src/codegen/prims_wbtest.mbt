@@ -2,7 +2,7 @@
 /// Guard for the primitive tables. A primitive `"%name"` lives in six places:
 /// the Prelude declaration (`tt/prelude.mbt`), `tt/prims.mbt` (`prim_pure`),
 /// `interp/interp.mbt` (`Machine::prim`), `inline_prims` (`codegen.mbt`),
-/// `native_prims` (`typed.mbt`) and the runtime's `prim` (`runtime.mbt`).
+/// `native_prims` (`native_prims.mbt`) and the runtime's `prim` (`runtime.mbt`).
 /// The rule enforced here: every `inline_prims` / `native_prims` key and every
 /// Prelude primitive must be handled by the runtime's `prim` (the target of a
 /// dynamic `prim("%name", ..)` call); only a Prelude primitive may be excused,
@@ -98,7 +98,7 @@ test "compiler primitive tables agree" {
   if missing_b.length() > 0 {
     missing_b.sort()
     problems.push(
-      "in native_prims (typed.mbt) but not in the runtime's prim (runtime.mbt): " +
+      "in native_prims (native_prims.mbt) but not in the runtime's prim (runtime.mbt): " +
       missing_b.join(", "),
     )
   }
