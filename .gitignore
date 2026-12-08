@@ -19,3 +19,6 @@ Temp.md
 _mbtpp_build/
 mbtpp_out/
 book/en/theme/
+
+# local Claude Code settings
+.claude/

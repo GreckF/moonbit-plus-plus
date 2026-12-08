@@ -5,12 +5,19 @@ This is a [MoonBit](https://docs.moonbitlang.com) project.
 ## Project Structure
 
 - MoonBit packages are organized per directory, for each directory, there is a
-  `moon.pkg.json` file listing its dependencies. Each package has its files and
+  `moon.pkg` file listing its dependencies. Each package has its files and
   blackbox test files (common, ending in `_test.mbt`) and whitebox test files
   (ending in `_wbtest.mbt`).
 
-- In the toplevel directory, this is a `moon.mod.json` file listing about the
-  module and some meta information.
+- In the toplevel directory, there is a `moon.mod` file listing about the
+  module and some meta information; the sources are under `src/`.
+
+- `src/parser` (lexer, parser), `src/tt` (the type checker and evaluator),
+  `src/interp` (interpreter), `src/codegen` (compiler to MoonBit),
+  `src/moonpp` (the build tool), `src/web` (the playground in `docs/`).
+
+- The manual is written twice, in Chinese (`book/src`) and in English
+  (`book/en/src`): change both, keeping the same headings and code blocks.
 
 ## Coding convention
 
@@ -39,16 +46,23 @@ This is a [MoonBit](https://docs.moonbitlang.com) project.
   testing, so when your changes indeed change the behavior of the code, you
   should run `moon test --update` to update the snapshot.
 
-- You can run `moon check` to check the code is linted correctly.
+- Run `moon check --deny-warn` to check the code is linted correctly: CI
+  (`.github/workflows/ci.yml`) rejects warnings on every backend, unformatted
+  code and out-of-date `.mbti` files.
 
-- When writing tests, you are encouraged to use `inspect` and run
+- When writing tests, you are encouraged to use `inspect` (`debug_inspect` for
+  arrays, tuples and options) and run
   `moon test --update` to update the snapshots, only use assertions like
   `assert_eq` when you are in some loops where each snapshot may vary. You can
   use `moon coverage analyze > uncovered.log` to see which parts of your code
   are not covered by tests.
 
-- agent-todo.md has some small tasks that are easy for AI to pick up, agent is
-  welcome to finish the tasks and check the box when you are done
+- Scripts (they need Node.js; build moonpp first with
+  `moon build --target js --release` and put `bin/` on the `PATH`):
+  - `node scripts/check-book-sync.mjs`: the two manuals agree;
+  - `node scripts/check-book.mjs`: the code of the manuals checks and runs;
+  - `node scripts/build-web.mjs`, `node scripts/build-book.mjs`: rebuild the
+    playground and the manual in `docs/` (commit the result).
 
 ## Using Git
 
