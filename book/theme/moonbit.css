@@ -1,9 +1,66 @@
+/* the colours of the site (docs/site.css) */
+.light, html:not(.js) {
+  --bg: #ffffff;
+  --fg: #241a24;
+  --sidebar-bg: #f6f5f6;
+  --sidebar-fg: #241a24;
+  --sidebar-active: #a3176f;
+  --sidebar-spacer: #dfd8de;
+  --sidebar-header-border-color: #a3176f;
+  --icons: #6c5f6b;
+  --icons-hover: #241a24;
+  --links: #a3176f;
+  --inline-code-color: #7c1456;
+  --theme-popup-bg: #ffffff;
+  --theme-popup-border: #dfd8de;
+  --theme-hover: #f9e9f3;
+  --quote-bg: #f9f1f6;
+  --quote-border: #efd6e5;
+  --table-border-color: #e9e3e8;
+  --table-header-bg: #efecef;
+  --table-alternate-bg: #faf8fa;
+  --searchresults-li-bg: #f9e9f3;
+  --search-mark-bg: #f3c3df;
+}
+.navy {
+  --bg: #18121a;
+  --fg: #e4dae3;
+  --sidebar-bg: #211924;
+  --sidebar-fg: #d6cad5;
+  --sidebar-non-existant: #6f6170;
+  --sidebar-active: #ee73be;
+  --sidebar-spacer: #3b2f3e;
+  --sidebar-header-border-color: #ee73be;
+  --icons: #aa9ba9;
+  --icons-hover: #f0e8ef;
+  --links: #ee73be;
+  --inline-code-color: #f0b3d8;
+  --theme-popup-bg: #211924;
+  --theme-popup-border: #3b2f3e;
+  --theme-hover: #351b2d;
+  --quote-bg: #251b28;
+  --quote-border: #3b2f3e;
+  --table-border-color: #33283a;
+  --table-header-bg: #33283a;
+  --table-alternate-bg: #1e1721;
+  --searchbar-bg: #211924;
+  --searchbar-fg: #f0e8ef;
+  --searchresults-li-bg: #351b2d;
+}
+.menu-title a {
+  color: inherit;
+  text-decoration: none;
+}
+.menu-title a:hover {
+  color: var(--links);
+}
+
 /* the "open in Playground" button of runnable MoonBit++ examples */
 pre > .buttons > .mbtpp-run {
   text-decoration: none;
 }
 
-/* the link to the other language, in the menu bar */
+/* the links in the menu bar: the Playground, the other language */
 .mbtpp-lang {
   display: inline-block;
   padding: 0 10px;
@@ -15,3 +72,30 @@ pre > .buttons > .mbtpp-run {
 .mbtpp-lang:hover {
   color: var(--icons-hover);
 }
+
+/* highlighted code, as on the other pages */
+.light, html:not(.js) {
+  --mb-code: #f8f6f8;
+  --mb-text: #241a24;
+  --mb-kw: #a3176f;
+  --mb-ty: #0f6674;
+  --mb-str: #5d6b12;
+  --mb-num: #b0472b;
+  --mb-com: #857984;
+}
+.navy {
+  --mb-code: #211924;
+  --mb-text: #f0e8ef;
+  --mb-kw: #f08cc9;
+  --mb-ty: #7fc9d4;
+  --mb-str: #c3cf7a;
+  --mb-num: #f2a083;
+  --mb-com: #8d7e8c;
+}
+:is(.light, .navy) :is(.hljs, :not(pre) > code) { background: var(--mb-code); }
+:is(.light, .navy) .hljs { color: var(--mb-text); }
+:is(.light, .navy) :is(.hljs-keyword, .hljs-meta) { color: var(--mb-kw); }
+:is(.light, .navy) :is(.hljs-type, .hljs-title, .hljs-built_in) { color: var(--mb-ty); }
+:is(.light, .navy) .hljs-string { color: var(--mb-str); }
+:is(.light, .navy) :is(.hljs-number, .hljs-literal) { color: var(--mb-num); }
+:is(.light, .navy) .hljs-comment { color: var(--mb-com); }

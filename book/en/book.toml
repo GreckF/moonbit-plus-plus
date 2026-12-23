@@ -15,7 +15,7 @@ edit-url-template = "https://github.com/GreckF/moonbit-plus-plus/edit/main/book/
 # copied from book/theme by scripts/build-book.mjs
 additional-js = ["theme/moonbit.js"]
 additional-css = ["theme/moonbit.css"]
-site-url = "/mbtpp/book/en/"
+site-url = "/moonbit-plus-plus/book/en/"
 
 [output.html.search]
 enable = true

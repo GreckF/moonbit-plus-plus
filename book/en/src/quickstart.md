@@ -38,4 +38,4 @@ fn main {
   (see [Coverage checking and impossible branches](lang/coverage.md)).
 - `v.head()` calls the method `Vector::head`.
 
-You can also try it without installing anything in the [Playground](https://greckf.github.io/moonbit-plus-plus/).
+You can also try it without installing anything in the [Playground](https://greckf.github.io/moonbit-plus-plus/playground.html).

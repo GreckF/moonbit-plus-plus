@@ -7,7 +7,8 @@
   var keywords =
     "fn let mut if else match enum struct trait impl for in with while return " +
     "break continue raise try catch suberror derive pub priv noraise loop as is " +
-    "lemma proof monad unfold forall guard test type typealias extern const async";
+    "lemma proof monad unfold forall guard test type typealias extern const async " +
+    "defer nobreak effect perform resume ctl code";
   hljs.registerLanguage("moonbit", function () {
     return {
       name: "MoonBit",
@@ -38,7 +39,7 @@
 
   // The English book is built into `en/` below the Chinese one.
   var en = (document.documentElement.lang || "").indexOf("en") === 0;
-  var playground = path_to_root + (en ? "../../" : "../");
+  var site = path_to_root + (en ? "../../" : "../");
 
   var blocks = document.querySelectorAll("code.language-moonbit");
   for (var i = 0; i < blocks.length; i++) {
@@ -64,8 +65,19 @@
     a.setAttribute("aria-label", a.title);
     a.target = "_blank";
     a.rel = "noopener";
-    a.href = playground + "#code=" + encode(src);
+    a.href = site + "playground.html#code=" + encode(src);
     buttons.insertBefore(a, buttons.firstChild);
+  }
+
+  // The title in the menu bar leads to the home page of the site.
+  var title = document.querySelector(".menu-title");
+  if (title) {
+    var home = document.createElement("a");
+    home.href = site;
+    home.textContent = "MoonBit++";
+    var rest = title.textContent.replace("MoonBit++", "").trim();
+    title.textContent = "";
+    title.append(home, " " + rest);
   }
 
   // A link to the same page in the other language.
@@ -81,5 +93,10 @@
     link.title = en ? "切换到中文" : "Switch to English";
     link.setAttribute("aria-label", link.title);
     right.insertBefore(link, right.firstChild);
+    var play = document.createElement("a");
+    play.href = site + "playground.html";
+    play.className = "mbtpp-lang";
+    play.textContent = "Playground";
+    right.insertBefore(play, link);
   }
 })();
