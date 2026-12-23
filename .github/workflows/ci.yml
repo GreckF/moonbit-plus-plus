@@ -4,6 +4,7 @@
 # - the tests pass (on Linux and Windows: moonpp handles both kinds of paths);
 # - the examples and the code of the manual check and run with the built
 #   moonpp, and the two manuals agree;
+# - compiled programs do what the interpreter does;
 # - the examples of the playground (docs/examples.js) are up to date.
 name: ci
 
@@ -116,6 +117,9 @@ jobs:
           done
           moonpp run examples/vector.mbtpp
           moonpp run examples/import_staging/main.mbtpp
+
+      - name: Compiled programs do what the interpreter does
+        run: node scripts/check-compiled.mjs
 
       - name: The manuals agree
         run: node scripts/check-book-sync.mjs

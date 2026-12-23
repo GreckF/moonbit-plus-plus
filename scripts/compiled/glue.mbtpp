@@ -1,0 +1,63 @@
+#extension(cubical)
+// Glue, univalence, transport and composition in every kind of type
+let swap : Iso(Bool, Bool) = {
+  f: (b) => not(b),
+  g: (b) => not(b),
+  right: (b) => match b { true => Path::refl; false => Path::refl },
+  left: (b) => match b { true => Path::refl; false => Path::refl },
+}
+let sw : Equiv(Bool, Bool) = Equiv::from_iso(swap)
+let p : Path(Bool, Bool) = Equiv::ua(sw)
+enum Color { Red; Green }
+fn to_c(b : Bool) -> Color { match b { true => Red; false => Green } }
+fn of_c(c : Color) -> Bool { match c { Red => true; Green => false } }
+let ci : Iso(Bool, Color) = {
+  f: to_c, g: of_c,
+  right: (c) => match c { Red => Path::refl; Green => Path::refl },
+  left: (b) => match b { true => Path::refl; false => Path::refl },
+}
+let q : Path(Bool, Color) = Equiv::ua(Equiv::from_iso(ci))
+fn show(c : Color) -> String { match c { Red => "red"; Green => "green" } }
+struct Mon(A : Type) {
+  unit : A
+  op : (A, A) -> A
+  law : (x : A) -> Path(op(unit, x), x)
+}
+let and_mon : Mon(Bool) = {
+  unit: true,
+  op: (a, b) => match a { true => b; false => false },
+  law: (x) => Path::refl,
+}
+fn main {
+  println(transport(p.trans(p).trans(p), true))
+  println(transport(p.sym(), true))
+  println(show(transport(p.trans(q), true)))
+  println(show(transport(q, transport(q.sym(), Green))))
+  println(transport((i) => (p(i), Bool, p(!i)), (true, true, true)))
+  let f : (Bool) -> Color = transport((i) => (p(i)) -> q(i), (b : Bool) => b)
+  println(show(f(true)))
+  println(show(f(false)))
+  let m : Mon(Color) = transport((i) => Mon(q(i)), and_mon)
+  println(show(m.unit))
+  println(show((m.op)(Red, Green)))
+  println(show((m.op)(Red, Red)))
+  println(show(m.law(Green)(i0)))
+  println(show(transp((i) => q(i), i0, m.law(Green |> ((x) => x))(i1) |> of_c)))
+  let xs : List[Option[Color]] = transport((i) => List[Option[q(i)]], Cons(Some(true), Cons(None, Cons(Some(false), Nil))))
+  println(xs.map((o) => match o { Some(c) => show(c); None => "none" }))
+  let arr : Array[Color] = transport((i) => Array[q(i)], [true, false, true])
+  for c in arr { println(show(c)) }
+  let u : Equiv(Path(Bool, Color), Equiv(Bool, Color)) = Equiv::univalence(Bool, Color)
+  println(show((u.f(q)).f(true)))
+  println(show(transport(u.is_equiv(Equiv::from_iso(ci)).center.point, false)))
+  let e2 : Equiv(Bool, Color) = Equiv::from_path(p.trans(q))
+  println(show(e2.f(true)))
+  println(e2.is_equiv(Green).center.point)
+  println(e2.is_equiv(Red).center.point)
+  // paths between types: a square
+  let pp : Path(Type, Type) = (_) => Type
+  let t : Path(Bool, Color) = transport((i) => Path[pp(i)](p(!i), Color), p.trans(q)) 
+  println(show(transport(t, true)))
+  println(show(comp((i) => q(i), (i) => [], true)))
+  println(show(comp((i) => q(i), (j) => [i0 = i1 => transp((k) => q(k && j), !j, true)], false)))
+}

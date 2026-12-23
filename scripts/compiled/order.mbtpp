@@ -1,0 +1,23 @@
+#extension(cubical)
+// the order of effects
+fn f(n : Int) -> Int { println("f\{n}"); n + 1 }
+fn g(k : Int) -> Int { let x = f(k); x + x }
+fn h(a : Int, b : Int) -> Int { a + a }
+fn fib(n : Int) -> Int { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
+fn w(xs : Array[Int]) -> Unit { for x in xs { println(x) } }
+struct Cell { mut v : Int }
+fn main {
+  println(transp((_) => Int, i0, 1))
+  println(g(1))
+  println(h(f(2), f(3)))
+  let mut m = f(4)
+  m = m + f(5)
+  println(m + m)
+  w([7, f(7)])
+  println(match (f(8), f(9)) { (a, b) => a + a + b })
+  println(fib(15))
+  let c : Cell = { v: f(10) }
+  c.v = c.v + f(11)
+  println(c.v)
+  for k in 0..<3 { println(k) }
+}

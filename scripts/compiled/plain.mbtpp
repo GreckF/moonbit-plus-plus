@@ -1,0 +1,25 @@
+#extension(cubical)
+// without transport: compiled like an ordinary program
+enum Vector[T] : Nat -> Type { Nil : Vector[T](Z); Cons[n : Nat](T, Vector[T](n)) : Vector[T](S(n)) }
+fn[n : Nat] sum(v : Vector[Int](n)) -> Int { match v { Nil => 0; Cons(x, xs) => x + sum(xs) } }
+fn[A : Type, B : Type, n : Nat] zip(v : Vector[A](n), w : Vector[B](n)) -> Vector[(A, B)](n) {
+  match v { Nil => Nil; Cons(x, xs) => match w { Cons(y, ys) => Cons((x, y), zip(xs, ys)) } }
+}
+fn[T, n : Nat] to_list(v : Vector[T](n)) -> List[T] { match v { Nil => List::Nil; Cons(x, xs) => List::Cons(x, to_list(xs)) } }
+fn plus_zero(n : Nat) -> Path(n + Z, n) { match n { Z => Path::refl; S(m) => (i) => S(plus_zero(m)(i)) } }
+fn[A : Type, B : Type, f : (A) -> B, g : (A) -> B] ext(h : (x : A) -> Path(f(x), g(x))) -> Path(f, g) { (i) => (x) => h(x)(i) }
+#mbt
+pub fn twice(n : Int) -> Int { n * 2 }
+fn sq(i : I, j : I) -> Int { ((k : I) => 5)(i && !j || j) }
+fn cast(m : Nat, n : Nat, e : m === n, v : Vector[Int](m)) -> Vector[Int](n) { match e { Refl => v } }
+fn main {
+  let v : Vector[Int](3) = Cons(1, Cons(2, Cons(3, Nil)))
+  println(sum(v))
+  println(to_list(zip(v, v)))
+  println(plus_zero(4)(i1))
+  println(ext((x : Int) => (_) => x + 1)(i0)(3))
+  println(twice(4))
+  println(sq(i0, i1))
+  println(sum(cast(3, 3, Refl, v)))
+  println(DecEq::deq("a", "a") is Yes(_))
+}

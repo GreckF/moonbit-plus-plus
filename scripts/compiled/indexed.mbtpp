@@ -1,0 +1,51 @@
+#extension(cubical)
+// indexed types: elements moved along paths of indices, and matches on them
+enum Vector[T] : Nat -> Type { Nil : Vector[T](Z); Cons[n : Nat](T, Vector[T](n)) : Vector[T](S(n)) }
+enum Fin : Nat -> Type { FZ[n : Nat] : Fin(S(n)); FS[n : Nat](Fin(n)) : Fin(S(n)) }
+fn plus_zero(n : Nat) -> Path(n + Z, n) { match n { Z => Path::refl; S(m) => (i) => S(plus_zero(m)(i)) } }
+fn plus_succ(m : Nat, n : Nat) -> Path(m + S(n), S(m + n)) { match m { Z => Path::refl; S(k) => (i) => S(plus_succ(k, n)(i)) } }
+fn[T, n : Nat] tail(v : Vector[T](S(n))) -> Vector[T](n) { match v { Cons(_, xs) => xs } }
+fn[T, n : Nat] head(v : Vector[T](S(n))) -> T { match v { Cons(x, _) => x } }
+fn[T, n : Nat] to_list(v : Vector[T](n)) -> List[T] { match v { Nil => List::Nil; Cons(x, xs) => List::Cons(x, to_list(xs)) } }
+fn[T, m : Nat, n : Nat] append(v : Vector[T](m), w : Vector[T](n)) -> Vector[T](m + n) { match v { Nil => w; Cons(x, xs) => Cons(x, append(xs, w)) } }
+fn[T, n : Nat] get(v : Vector[T](n), i : Fin(n)) -> T {
+  match i { FZ => match v { Cons(x, _) => x }; FS(j) => match v { Cons(_, xs) => get(xs, j) } }
+}
+fn[A : Type, B : Type, n : Nat] zip(v : Vector[A](n), w : Vector[B](n)) -> Vector[(A, B)](n) {
+  match v { Nil => Nil; Cons(x, xs) => match w { Cons(y, ys) => Cons((x, y), zip(xs, ys)) } }
+}
+// reverse with transports at each step
+fn[T, m : Nat, n : Nat] rev_onto(v : Vector[T](m), acc : Vector[T](n)) -> Vector[T](m + n) {
+  match v { Nil => acc; Cons[k](x, xs) => transp((i) => Vector[T](plus_succ(k, n)(i)), i0, rev_onto(xs, Cons(x, acc))) }
+}
+fn[T, n : Nat] rev(v : Vector[T](n)) -> Vector[T](n) { transp((i) => Vector[T](plus_zero(n)(i)), i0, rev_onto(v, Nil)) }
+let swap : Iso(Bool, Bool) = {
+  f: (b) => not(b), g: (b) => not(b),
+  right: (b) => match b { true => Path::refl; false => Path::refl },
+  left: (b) => match b { true => Path::refl; false => Path::refl },
+}
+let p : Path(Bool, Bool) = Equiv::ua(Equiv::from_iso(swap))
+fn upto(n : Nat) -> Vector[Nat](n) { match n { Z => Nil; S(k) => Cons(k, upto(k)) } }
+enum Term : Type -> Type {
+  IntT(Int) : Term(Int)
+  BoolT(Bool) : Term(Bool)
+  If[A : Type](Term(Bool), Term(A), Term(A)) : Term(A)
+}
+fn[A : Type] ev(t : Term(A)) -> A { match t { IntT(n) => n; BoolT(b) => b; If(c, a, b) => match ev(c) { true => ev(a); false => ev(b) } } }
+fn main {
+  let v : Vector[Int](3 + Z) = Cons(1, Cons(2, Cons(3, Nil)))
+  let w : Vector[Int](3) = transp((i) => Vector[Int](plus_zero(3)(i)), i0, v)
+  println(to_list(w))
+  println(to_list(tail(w)))
+  println(head(tail(tail(w))))
+  println(to_list(rev(w)))
+  println(get(rev(w), FS(FS(FZ))))
+  println(get(w, transp((i) => Fin(plus_zero(3)(i)), i0, FS(FZ))))
+  println(to_list(rev(upto(2))))
+  let bs : Vector[Bool](2) = Cons(true, Cons(false, Nil))
+  println(to_list(transp((i) => Vector[p(i)](2), i0, bs)))
+  println(to_list(tail(transp((i) => Vector[p(i)](plus_zero(2)(i)), i0, bs))))
+  println(ev(transp((i) => Term(p(i)), i0, BoolT(true))))
+  println(ev(transp((i) => Term(p(i)), i0, If(BoolT(true), BoolT(false), BoolT(true)))))
+  println(ev(If(transp((i) => Term(p(i)), i0, BoolT(true)), IntT(1), IntT(2))))
+}

@@ -1,0 +1,61 @@
+#extension(cubical)
+// higher inductive types: matching, transport and composition
+enum Circle { Base; Loop : Path(Circle::Base, Circle::Base) }
+enum Quotient(A : Type, R : (A, A) -> Type) {
+  Class(a : A)
+  Equal(a : A, b : A, r : R(a, b)) : Path(Quotient::Class(a), Quotient::Class(b))
+}
+enum Trunc(A : Type) { In(a : A); Squash(x : Trunc(A), y : Trunc(A)) : Path(x, y) }
+enum Susp(A : Type) { North; South; Merid(a : A) : Path(Susp::North, Susp::South) }
+enum Interval { Zero; One; Seg : Path(Interval::Zero, Interval::One) }
+fn[A : Type, R : (A, A) -> Type, B : Type] lift(f : (A) -> B, h : (a : A, b : A, R(a, b)) -> Path(f(a), f(b)), q : Quotient(A, R)) -> B {
+  match q { Class(a) => f(a); Equal(a, b, r, i) => h(a, b, r)(i) }
+}
+fn even(n : Nat) -> Bool { match n { Z => true; S(k) => not(even(k)) } }
+fn Same(a : Nat, b : Nat) -> Type { Path(even(a), even(b)) }
+fn par(q : Quotient(Nat, Same)) -> Bool { lift(even, (a, b, r) => r, q) }
+fn to_susp(c : Circle) -> Susp(Bool) {
+  match c { Base => Susp::North; Loop(i) => (Path::trans(Susp::Merid(true), Path::sym(Susp::Merid(false))))(i) }
+}
+fn side(b : Bool) -> Path(Circle::Base, Circle::Base) { match b { true => Circle::Loop; false => Path::refl } }
+fn to_circle(s : Susp(Bool)) -> Circle {
+  match s { North => Circle::Base; South => Circle::Base; Merid(b, i) => side(b)(i) }
+}
+let swap : Iso(Bool, Bool) = {
+  f: (b) => not(b), g: (b) => not(b),
+  right: (b) => match b { true => Path::refl; false => Path::refl },
+  left: (b) => match b { true => Path::refl; false => Path::refl },
+}
+fn cover(c : Circle) -> Type { match c { Base => Bool; Loop(i) => Equiv::ua(Equiv::from_iso(swap))(i) } }
+fn twist(l : Path(Circle::Base, Circle::Base), b : Bool) -> Bool { transp((i) => cover(l(i)), i0, b) }
+let lp : Path(Circle::Base, Circle::Base) = Circle::Loop
+fn dbl(c : Circle) -> Circle { match c { Base => Circle::Base; Loop(i) => lp.trans(lp)(i) } }
+fn inv(c : Circle) -> Circle { match c { Base => Circle::Base; Loop(i) => Loop(!i) } }
+// a dependent function on the circle
+fn sect(c : Circle) -> Path(inv(inv(c)), c) { match c { Base => Path::refl; Loop(i) => (_) => Loop(i) } }
+fn fromseg(x : Interval) -> Nat { match x { Zero => 3; One => 3; Seg(_) => 3 } }
+fn[A : Type] In2(p : (x : A, y : A) -> Path(x, y), t : Trunc(A)) -> A {
+  match t { In(a) => a; Squash(x, y, i) => p(In2(p, x), In2(p, y))(i) }
+}
+fn three_five(r : Same(3, 5)) -> Path[Quotient(Nat, Same)](Quotient::Class(3), Quotient::Class(5)) { Quotient::Equal(3, 5, r) }
+fn main {
+  let q : Quotient(Nat, Same) = Quotient::Class(3)
+  println(par(q))
+  let e : Path[Quotient(Nat, Same)](Quotient::Class(3), Quotient::Class(5)) = Quotient::Equal(3, 5, Path::refl)
+  println(par(transp((_) => Quotient(Nat, Same), i0, e(i1))))
+  println(twist(lp, true))
+  println(twist(lp.trans(lp), true))
+  println(twist(lp.trans(lp).trans(lp.sym()), true))
+  println(twist(Path::cong(lp, dbl), true))
+  println(twist(Path::cong(Path::cong(lp, dbl), inv), false))
+  println(twist(Path::cong(Path::cong(lp, to_susp), to_circle), true))
+  println(twist(Path::cong(lp.trans(lp), (c) => to_circle(to_susp(c))), true))
+  println(twist((i) => sect(lp(i))(i), true))
+  println(fromseg(Interval::Seg(i1)))
+  let t : Trunc(Unit) = hcomp((i) => [], Trunc::Squash(Trunc::In(()), Trunc::In(()), i0))
+  println(In2((x, y) => match x { () => match y { () => Path::refl } }, t))
+  // transport in a family of quotients
+  let sw : Path(Bool, Bool) = Equiv::ua(Equiv::from_iso(swap))
+  let s2 : Trunc(Bool) = transp((i) => Trunc(sw(i)), i0, Trunc::In(true))
+  println(match s2 { In(_) => 1; Squash(_, _, _) => 1 })
+}

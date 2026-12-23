@@ -1,0 +1,54 @@
+#extension(cubical)
+// higher inductive types with parameters, and of dimension 2
+// parameters and indices of a higher inductive type, transported
+enum Quotient(A : Type, R : (A, A) -> Type) {
+  Class(a : A)
+  Equal(a : A, b : A, r : R(a, b)) : Path(Quotient::Class(a), Quotient::Class(b))
+}
+let swap : Iso(Bool, Bool) = {
+  f: (b) => not(b), g: (b) => not(b),
+  right: (b) => match b { true => Path::refl; false => Path::refl },
+  left: (b) => match b { true => Path::refl; false => Path::refl },
+}
+let p : Path(Bool, Bool) = Equiv::ua(Equiv::from_iso(swap))
+fn All(A : Type) -> (A, A) -> Type { (_, _) => Unit }
+fn code(q : Quotient(Bool, All(Bool))) -> Int { match q { Class(_) => 7; Equal(_, _, _, _) => 7 } }
+enum Trunc(A : Type) { In(a : A); Squash(x : Trunc(A), y : Trunc(A)) : Path(x, y) }
+fn[A : Type, B : Type] map(f : (A) -> B, t : Trunc(A)) -> Trunc(B) {
+  match t { In(a) => Trunc::In(f(a)); Squash(x, y, i) => Trunc::Squash(map(f, x), map(f, y))(i) }
+}
+fn[A : Type] rec(prop : (x : A, y : A) -> Path(x, y), t : Trunc(A)) -> A {
+  match t { In(a) => a; Squash(x, y, i) => prop(rec(prop, x), rec(prop, y))(i) }
+}
+fn up(x : Unit, y : Unit) -> Path(x, y) { match x { () => match y { () => Path::refl } } }
+enum S2 { Pt; Surf : PathP((i) => Path(S2::Pt, S2::Pt), Path::refl, Path::refl) }
+fn s2(x : S2) -> Nat { match x { Pt => 4; Surf(i, j) => 4 } }
+enum Torus {
+  Point
+  LineA : Path(Torus::Point, Torus::Point)
+  LineB : Path(Torus::Point, Torus::Point)
+  Surface : PathP((i) => Path(Torus::LineA(i), Torus::LineA(i)), Torus::LineB, Torus::LineB)
+}
+enum Circle { Base; Loop : Path(Circle::Base, Circle::Base) }
+fn t2c(t : Torus) -> (Circle, Circle) {
+  match t { Point => (Base, Base); LineA(i) => (Loop(i), Base); LineB(j) => (Base, Loop(j)); Surface(i, j) => (Loop(i), Loop(j)) }
+}
+fn c2t(c : Circle, d : Circle) -> Torus {
+  match c { Base => match d { Base => Point; Loop(j) => LineB(j) }; Loop(i) => match d { Base => LineA(i); Loop(j) => Surface(i, j) } }
+}
+fn cover(c : Circle) -> Type { match c { Base => Bool; Loop(i) => p(i) } }
+fn main {
+  let q : Quotient(Bool, All(Bool)) = transp((i) => Quotient(p(i), All(p(i))), i0, Quotient::Class(true))
+  println(code(q))
+  println(match q { Class(_) => "class"; Equal(_, _, _, _) => "class" })
+  let e : Path[Quotient(Bool, All(Bool))](Quotient::Class(true), Quotient::Class(false)) = Quotient::Equal(true, false, ())
+  let e2 = transp((i) => Quotient(p(i), All(p(i))), i0, e.trans(e.sym())(i1))
+  println(code(e2))
+  let t : Trunc(Unit) = map((b : Bool) => (), transp((i) => Trunc(p(i)), i0, Trunc::Squash(Trunc::In(true), Trunc::In(false))(i1)))
+  println(rec(up, t))
+  println(s2(hcomp((i) => [], S2::Pt)))
+  let l : Path(Torus::Point, Torus::Point) = Path::trans(LineA, LineB)
+  println(transp((i) => cover((t2c(l(i))).0), i0, true))
+  println(transp((i) => cover((t2c(l(i))).1), i0, true))
+  println(transp((i) => cover((t2c(c2t(Loop(i), Loop(i)))).0), i0, false))
+}

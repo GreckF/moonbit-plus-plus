@@ -1,0 +1,30 @@
+#extension(cubical)
+// effects next to transport: each call is made once, in order
+suberror Bad { Bad(Int) }
+trait Area { area(Self) -> Int }
+struct Sq { side : Int } derive(Show)
+impl Area for Sq with area(self) { self.side * self.side }
+fn[T : Area] total(xs : Array[T]) -> Int { let mut n = 0; for x in xs { n = n + x.area() }; n }
+fn risky(n : Int) -> Int raise Bad { if n > 2 { raise Bad(n) } else { n } }
+fn[e] each(xs : List[Int], f : (Int) -> Unit!e) -> Unit!e { match xs { Nil => (); Cons(x, r) => { f(x); each(r, f) } } }
+struct Cell { mut v : Int }
+fn fib(n : Int) -> Int { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
+fn main {
+  println(total([{ side: 2 }, { side: 3 }]))
+  let xs = [3, 1, 2]
+  xs.push(transp((_) => Int, i0, 9))
+  println(xs)
+  println(try { risky(3) } catch { Bad(n) => n * 100 })
+  let c : Cell = { v: 1 }
+  each(Cons(1, Cons(2, Nil)), (x) => { c.v = c.v + x })
+  println(c.v)
+  let m : HashMap[String, Int] = HashMap::new()
+  m["a"] = 4
+  println(m.get("a"))
+  println(fib(12))
+  let mut k = 0
+  while k < 3 { k = k + 1; if k == 2 { continue }; println("k = \{k}") }
+  println((1, "x", Some(true)))
+  println({ side: 4 })
+  println((transp((_) => (Int) -> Int, i0, (x : Int) => x + 1))(4))
+}

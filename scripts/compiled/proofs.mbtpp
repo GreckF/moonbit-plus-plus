@@ -1,0 +1,24 @@
+#extension(cubical)
+// equality proofs, which are values with transport
+enum Shape { Rect(Int, Int, Bool); Dot; Many(List[Int], Int) } derive(DecEq, Show, Eq)
+fn f(n : Nat, m : Nat, p : n === m) -> Nat { match p { Refl => S(n) } }
+lemma pz(n : Nat) -> n + 0 === n { match n { Z => Refl; S(k) => Id::cong(S, pz(k)) } }
+lemma ps(m : Nat, n : Nat) -> m + S(n) === S(m + n) { match m { Z => Refl; S(k) => Id::cong(S, ps(k, n)) } }
+lemma comm(m : Nat, n : Nat) -> m + n === n + m {
+  match m { Z => Id::sym(pz(n)); S(k) => Id::trans(Id::cong(S, comm(k, n)), Id::sym(ps(n, k))) }
+}
+lemma comm2(m : Nat, n : Nat) -> m + n === n + m { proof { rewrite comm(m, n); rfl } }
+enum Vec : Nat -> Type { VNil : Vec(Z); VCons[n : Nat](Int, Vec(n)) : Vec(S(n)) }
+fn[n : Nat] sum(v : Vec(n)) -> Int { match v { VNil => 0; VCons(x, xs) => x + sum(xs) } }
+fn swap2(m : Nat, n : Nat, v : Vec(m + n)) -> Vec(n + m) { Id::subst(comm(m, n), (k) => Vec(k), v) }
+fn both(e : (2 : Nat) === 2, x : Int) -> Int { match Path::from_id(e) { q => transp((i) => Int, i0, x) } }
+fn main {
+  println(DecEq::deq(Rect(1, 2, true), Rect(1, 2, true)) is Yes(_))
+  println(DecEq::deq(Many(Cons(1, Nil), 2), Many(Cons(1, Nil), 3)) is Yes(_))
+  println(f(2, 2, Path::to_id(Path::refl)))
+  println(f(3, 3, Id::sym(Path::to_id(Path::from_id(comm(1, 2))))))
+  println(sum(swap2(1, 2, VCons(1, VCons(2, VCons(3, VNil))))))
+  println(sum(Id::subst(Path::to_id(Path::from_id(comm2(1, 2))), (k) => Vec(k), VCons(1, VCons(2, VCons(3, VNil))))))
+  println(both(Refl, 7))
+  match DecEq::deq((3 : Nat), 3) { Yes(p) => println(f(3, 3, p)); No(_) => println("no") }
+}

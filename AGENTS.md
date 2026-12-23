@@ -64,6 +64,8 @@ This is a [MoonBit](https://docs.moonbitlang.com) project.
   `moon build --target js --release` and put `bin/` on the `PATH`):
   - `node scripts/check-book-sync.mjs`: the two manuals agree;
   - `node scripts/check-book.mjs`: the code of the manuals checks and runs;
+  - `node scripts/check-compiled.mjs`: compiled programs do what `moonpp run`
+    does (the examples, and `scripts/compiled/` for cubical type theory);
   - `node scripts/build-web.mjs`, `node scripts/build-book.mjs`: rebuild the
     playground and the manual in `docs/` (commit the result).
 
