@@ -7,20 +7,17 @@ English | [中文](README.zh-CN.md)
 
 A small dependently typed language with MoonBit syntax, written in MoonBit. On
 top of MoonBit's `fn`, `enum`, `struct`, `trait`, `match`, `let mut`, loops,
-errors and `async`, it has dependent types, indexed types, dependent pattern
-matching, propositions and proofs (with a few tactics and controlled
-unfolding), algebraic effects, and staged metaprogramming (`code { e }` and
-`${ c }`, run when the program is checked). With `#extension(cubical)` a package
-uses cubical type theory: paths, `Glue` and univalence that computes, higher
-inductive types, matching without K
-([examples/cubical.mbtpp](examples/cubical.mbtpp)).
-It comes with
+errors and `async`, it adds
 
-- a **dependent type checker**;
-- a tree-walking **interpreter**;
-- a **compiler** to MoonBit, which generates native MoonBit code for the parts
-  MoonBit's types can express;
-- **`moonpp`**, a build tool modelled on `moon`.
+* a dependent type checker
+* indexed inductive types and dependent pattern matching
+* a compiler to MoonBit, which generates native MoonBit code for the parts
+  MoonBit's types can express
+* full support for de Morgan cubical type theory
+* a tactic system
+* full algebraic effects
+* staged metaprogramming in the style of 2LTT
+* `moonpp`, a build tool modelled on `moon`
 
 The language roughly follows
 [写给一般月兔用户的MoonBit++入门](https://zhuanlan.zhihu.com/p/2067605478985749711)

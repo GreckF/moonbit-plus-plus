@@ -6,15 +6,16 @@
 > 代码未经严格审查。
 
 一门使用 MoonBit 语法的小型依赖类型语言，用 MoonBit 编写。在 MoonBit 的 `fn`、`enum`、
-`struct`、`trait`、`match`、`let mut`、循环、错误和 `async` 之上，加入了依赖类型、索引类型、
-依赖模式匹配、命题与证明（以及简单的策略和受控展开）、代数效应，以及分阶段元编程（`code { e }` 与
-`${ c }`，在检查程序时运行）。写上 `#extension(cubical)` 的包使用立方类型论：路径、`Glue` 与可以计算的
-泛等公理、高阶归纳类型、不用 K 的匹配（[examples/cubical.mbtpp](examples/cubical.mbtpp)）。包括：
+`struct`、`trait`、`match`、`let mut`、循环、错误和 `async` 之上，加入了
 
-- **依赖类型检查器**；
-- 树遍历的**解释器**；
-- **编译器**：翻译到 MoonBit，MoonBit 类型能表达的部分生成原生 MoonBit 代码；
-- **`moonpp`**：仿照 `moon` 的构建工具。
+* 依赖类型检查器
+* Indexed Inductive Types and Dependent Pattern Matching
+* 编译器：翻译到 MoonBit，MoonBit 类型能表达的部分生成原生 MoonBit 代码
+* 完整的de Morgan Cubical Type Theory 支持
+* Tactic系统
+* 完整的代数效应
+* 2LTT风格的分阶段元编程
+* `moonpp`：仿照 `moon` 的构建工具
 
 语言标准大致来自：
 [写给一般月兔用户的MoonBit++入门](https://zhuanlan.zhihu.com/p/2067605478985749711)（知乎，作者：用户名可以重复吗）
