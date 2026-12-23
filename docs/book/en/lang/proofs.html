@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1a601d97.js";
+            window.path_to_searchindex_js = "../searchindex-7680ea1e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-eff6c2fc.js"></script>
+        <script src="../toc-57fce5d9.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -189,6 +189,7 @@ expressions while checking proofs, so many equalities follow directly by computa
 <li><a href="lemma.html">lemma</a>: declaring theorems.</li>
 <li><a href="tactics.html">Tactics</a>: building proofs step by step with <code>proof { … }</code>.</li>
 <li><a href="unfolding.html">Controlled Unfolding</a>: <code>#opaque</code> functions that unfold during checking only where asked.</li>
+<li><a href="safe.html">Safe Mode</a>: <code>#extension(safe)</code> rules out “proofs” of false propositions.</li>
 </ul>
 <p>User-defined propositions are enums whose universe is <code>Prop</code>:</p>
 <pre><code class="language-moonbit">enum And[A : Prop, B : Prop] : Prop {
@@ -202,8 +203,9 @@ lemma and_comm[A : Prop, B : Prop](p : And[A, B]) -&gt; And[B, A] {
 }
 </code></pre>
 <blockquote>
-<p>There is no termination checking and no strict positivity checking: recursive functions and
-recursive proofs are accepted as they are, so false propositions can be “proved”.</p>
+<p>By default there is no termination checking and no strict positivity checking: recursive functions
+and recursive proofs are accepted as they are, so false propositions can be “proved”.
+<a href="safe.html">Safe mode</a> switches on these checks.</p>
 <p>Propositions are proof irrelevant: two proofs of a proposition are equal, and a proof is
 eliminated only into a proposition, or into any type when the proposition is a subsingleton (at
 most one constructor, whose fields are proofs, like <code>===</code>). So no value depends on a proof, and

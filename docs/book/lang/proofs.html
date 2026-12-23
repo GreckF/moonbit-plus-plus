@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-826b35f8.js";
+            window.path_to_searchindex_js = "../searchindex-c270e6d0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-da61bf5f.js"></script>
+        <script src="../toc-2f7a5de3.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -189,6 +189,7 @@
 <li><a href="lemma.html">lemma</a>：声明定理。</li>
 <li><a href="tactics.html">策略</a>：用 <code>proof { … }</code> 一步步构造证明。</li>
 <li><a href="unfolding.html">受控展开</a>：用 <code>#opaque</code> 让函数在检查时不展开，只在需要的地方展开。</li>
+<li><a href="safe.html">安全模式</a>：用 <code>#extension(safe)</code> 排除对假命题的“证明”。</li>
 </ul>
 <p>自定义的命题是宇宙为 <code>Prop</code> 的 enum：</p>
 <pre><code class="language-moonbit">enum And[A : Prop, B : Prop] : Prop {
@@ -202,7 +203,8 @@ lemma and_comm[A : Prop, B : Prop](p : And[A, B]) -&gt; And[B, A] {
 }
 </code></pre>
 <blockquote>
-<p>没有终止检查和严格正性检查：递归函数和递归证明都直接接受，因此可以“证明”假命题。</p>
+<p>默认没有终止检查和严格正性检查：递归函数和递归证明都直接接受，因此可以“证明”假命题。<a href="safe.html">安全模式</a>
+打开这些检查。</p>
 <p>命题是证明无关的：同一命题的两个证明相等，证明只能消去到命题，或者在命题是子单例（至多一个
 构造子、字段都是证明，如 <code>===</code>）时消去到任意类型。所以没有值依赖于证明，编译时所有证明都被
 擦除（见<a href="../interop/compile.html">编译到 MoonBit</a>）。用假证明做的转换（<code>Id::subst</code>）在编译后的

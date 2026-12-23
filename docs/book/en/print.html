@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-1a601d97.js";
+            window.path_to_searchindex_js = "searchindex-7680ea1e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-eff6c2fc.js"></script>
+        <script src="toc-57fce5d9.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -479,7 +479,8 @@ fn main {
 <ul>
 <li><code>Type : Type</code>: types are values, and the type of a type is <code>Type</code>. This makes the logic
 inconsistent (false propositions can be proved), a deliberate trade-off like the lack of
-termination checking; see <a href="#propositions-and-proofs">Propositions and proofs</a>.</li>
+termination checking; see <a href="#propositions-and-proofs">Propositions and proofs</a>. In <a href="#safe-mode">safe mode</a> universes have
+levels, see <a href="#universe-polymorphism">Universe Polymorphism</a>.</li>
 <li><code>Prop : Type</code>: the universe of propositions. Values of types in <code>Prop</code> are proofs; proofs are irrelevant, so any two proofs of the same type are considered equal.
 See <a href="#propositions-and-proofs">Propositions and proofs</a>.</li>
 </ul>
@@ -550,7 +551,8 @@ Here a <a href="#the-return-clause">return clause</a> gives the motive of the ma
 exceptions are run, staying folded when the run cannot finish (see
 <a href="#mutable-state-and-loops">Mutable state and loops</a>).</p>
 <h2 id="time-limits"><a class="header" href="#time-limits">Time limits</a></h2>
-<p>There is no termination checking, so a computation during type checking may never end. The checking
+<p>By default there is no termination checking (see <a href="#safe-mode">Safe Mode</a>), so a computation during type
+checking may never end. The checking
 of each definition is therefore limited in time, 30 seconds by default; beyond that, the definition
 fails, with the function being evaluated at that moment:</p>
 <pre><code class="language-text">t.mbtpp:3:1: error: checking f took more than 30 s (while evaluating T); a definition that does
@@ -580,6 +582,122 @@ written later) have their own limits, and their time does not count for this one
 <li>The playground also stops a whole check or run after 60 seconds, and the VS Code extension stops a
 check after 120 seconds by default (setting <code>mbtpp.checkTimeout</code>).</li>
 </ul>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="universe-polymorphism"><a class="header" href="#universe-polymorphism">Universe Polymorphism</a></h1>
+<p>By default <code>Type : Type</code>, and levels mean nothing: they can be written but are not checked. With
+<code>type-in-type(off)</code> (or <a href="#safe-mode"><code>safe</code></a>), universes have levels, as in Lean 4:</p>
+<ul>
+<li><code>Type</code> is <code>Type(0)</code>, <code>Type(0) : Type(1)</code>, <code>Type(1) : Type(2)</code>, and so on;</li>
+<li><code>Prop : Type</code>.</li>
+</ul>
+<pre><code class="language-text">let t : Type = Type
+</code></pre>
+<pre><code class="language-text">error: in t: type mismatch
+  expected: Type
+  actual:   Type(1)
+</code></pre>
+<p>Without levels one can prove false propositions: Hurkens’ paradox is a <code>lemma</code> of a dozen lines that checks.
+It has no recursion and no negative datatype, so only the check of the levels rejects it.</p>
+<h2 id="level-parameters"><a class="header" href="#level-parameters">Level Parameters</a></h2>
+<p>A definition can hold for all levels. Its level parameters come after its name in <code>.{ }</code>, and can be given in
+the same way where it is used:</p>
+<pre><code class="language-moonbit">#extension(type-in-type(off))
+
+fn[A : Type(u)] id.{u}(x : A) -&gt; A {
+  x
+}
+
+fn[A] same(x : A) -&gt; A {
+  x
+}
+
+let three : Nat = id(3)
+let nat : Type = id(Nat)
+let nat2 : Type = id.{1}(Nat)
+let nat3 : Type = same(Nat)
+
+fn main {
+  println(three)
+}
+</code></pre>
+<ul>
+<li>Levels that are not written are inferred. <code>[A]</code> (a parameter without a type) is at any level, so <code>same</code> is as
+general as <code>id</code>;</li>
+<li><code>Type</code>, when written, is always <code>Type(0)</code>.</li>
+</ul>
+<h2 id="level-expressions"><a class="header" href="#level-expressions">Level Expressions</a></h2>
+<p>Levels are made of numbers, level parameters, <code>u + 1</code> and <code>max(u, v)</code>. A function type is in the larger of the
+universes of its argument and result; if the result is a proposition, so is the function type.</p>
+<pre><code class="language-moonbit">#extension(type-in-type(off))
+
+fn arrow.{u, v}(A : Type(u), B : Type(v)) -&gt; Type(max(u, v)) {
+  (A) -&gt; B
+}
+
+struct Magma.{u} {
+  carrier : Type(u)
+  op : (carrier, carrier) -&gt; carrier
+}
+
+let magmas : Type(2) = Magma.{1}
+
+enum Tree.{u}[A : Type(u)] : Type(u) {
+  Leaf
+  Node(Tree[A], A, Tree[A])
+}
+
+fn main {
+  let f : arrow(Int, Int) = x =&gt; x + 1
+  println(f(1))
+}
+</code></pre>
+<h2 id="levels-of-datatypes"><a class="header" href="#levels-of-datatypes">Levels of Datatypes</a></h2>
+<p>The types of the arguments of a constructor cannot be in a larger universe than the datatype. A GADT whose
+constructors have type parameters is therefore in <code>Type(1)</code>:</p>
+<pre><code class="language-moonbit">#extension(type-in-type(off))
+
+enum Exp : [T] -&gt; Type(1) {
+  Num(Int) : Exp[Int]
+  Less(Exp[Int], Exp[Int]) : Exp[Bool]
+  If[T](Exp[Bool], Exp[T], Exp[T]) : Exp[T]
+}
+
+fn[T] Exp::eval(self : Exp[T]) -&gt; T {
+  match self {
+    Num(n) =&gt; n
+    Less(a, b) =&gt; a.eval() &lt; b.eval()
+    If(c, t, e) =&gt; if c.eval() { t.eval() } else { e.eval() }
+  }
+}
+
+fn main {
+  println(Exp::If(Less(Num(1), Num(2)), Num(10), Num(20)).eval())
+}
+</code></pre>
+<p>With <code>[T] -&gt; Type</code> there is an error, with a hint:</p>
+<pre><code class="language-text">error: in Exp: the universe level 1 is not below 0: the constructor If takes T : Type, which is in
+Type(1), so Exp cannot be in Type
+hint: `enum D : .. -&gt; Type(1)` declares a datatype of that universe
+</code></pre>
+<p>An <code>enum</code> or <code>struct</code> without a universe gets the lowest one that has room for all its arguments:
+<code>struct Magma { carrier : Type; … }</code> is in <code>Type(1)</code>. Datatypes in <code>Prop</code> do not have this restriction, but
+their proofs cannot be eliminated into data.</p>
+<h2 id="no-cumulativity"><a class="header" href="#no-cumulativity">No Cumulativity</a></h2>
+<p>As in Lean, <code>Nat : Type</code> does not mean <code>Nat : Type(1)</code>. Use a polymorphic definition, or wrap the type:</p>
+<pre><code class="language-moonbit">#extension(type-in-type(off))
+
+enum Lift.{u, v}[A : Type(u)] : Type(max(u, v)) {
+  Up(A)
+}
+
+let big : Type(1) = Lift.{0, 1}[Nat]
+
+fn main {
+  println("ok")
+}
+</code></pre>
+<p>The only exception are propositions: the check lets them be used for any parameter in <code>Type(u)</code>.</p>
+<p>Levels are only used for checking. They do not affect how programs run, and are not in the compiled code.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="enum-and-indexed-types"><a class="header" href="#enum-and-indexed-types">enum and Indexed Types</a></h1>
 <h2 id="plain-enums"><a class="header" href="#plain-enums">Plain enums</a></h2>
@@ -1065,6 +1183,7 @@ expressions while checking proofs, so many equalities follow directly by computa
 <li><a href="#lemma">lemma</a>: declaring theorems.</li>
 <li><a href="#tactics">Tactics</a>: building proofs step by step with <code>proof { … }</code>.</li>
 <li><a href="#controlled-unfolding">Controlled Unfolding</a>: <code>#opaque</code> functions that unfold during checking only where asked.</li>
+<li><a href="#safe-mode">Safe Mode</a>: <code>#extension(safe)</code> rules out “proofs” of false propositions.</li>
 </ul>
 <p>User-defined propositions are enums whose universe is <code>Prop</code>:</p>
 <pre><code class="language-moonbit">enum And[A : Prop, B : Prop] : Prop {
@@ -1078,8 +1197,9 @@ lemma and_comm[A : Prop, B : Prop](p : And[A, B]) -&gt; And[B, A] {
 }
 </code></pre>
 <blockquote>
-<p>There is no termination checking and no strict positivity checking: recursive functions and
-recursive proofs are accepted as they are, so false propositions can be “proved”.</p>
+<p>By default there is no termination checking and no strict positivity checking: recursive functions
+and recursive proofs are accepted as they are, so false propositions can be “proved”.
+<a href="#safe-mode">Safe mode</a> switches on these checks.</p>
 <p>Propositions are proof irrelevant: two proofs of a proposition are equal, and a proof is
 eliminated only into a proposition, or into any type when the proposition is a subsingleton (at
 most one constructor, whose fields are proofs, like <code>===</code>). So no value depends on a proof, and
@@ -1475,6 +1595,175 @@ instances of traits) unfold as usual.</li>
 paper, MoonBit++ functions are transparent by default. The design notes are in
 <code>doc/mbtpp/unfolding.md</code> in the repository.</li>
 </ul>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="safe-mode"><a class="header" href="#safe-mode">Safe Mode</a></h1>
+<p>By default MoonBit++ is a programming language with dependent types, not a consistent logic: <code>Type : Type</code>,
+endless recursion and arbitrary axioms can all be used to “prove” false propositions. <strong>Safe mode</strong> removes
+these: in a package that uses it, a <code>lemma</code> that checks is a proof.</p>
+<pre><code class="language-moonbit">#extension(safe)
+
+fn plus(a : Nat, b : Nat) -&gt; Nat {
+  match a {
+    Z =&gt; b
+    S(k) =&gt; S(plus(k, b))
+  }
+}
+
+lemma plus_zero(n : Nat) -&gt; plus(n, 0) === n {
+  match n {
+    Z =&gt; Refl
+    S(k) =&gt; Id::cong(m =&gt; S(m), plus_zero(k))
+  }
+}
+
+fn main {
+  println(plus(2, 3))
+}
+</code></pre>
+<p><code>safe</code> can be used together with <code>cubical</code> or <code>set-level-cubical</code> (see <a href="#cubical-type-theory">Cubical Type Theory</a>). It
+only adds checks: what programs do and the compiled code stay the same.</p>
+<h2 id="switches"><a class="header" href="#switches">Switches</a></h2>
+<p><code>safe</code> switches on all the checks below. Each can also be switched on alone, at the start of a file or in
+<code>"mbtpp-extensions"</code> in <code>moon.pkg</code>:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Switch</th><th>Check</th></tr>
+</thead>
+<tbody>
+<tr><td><code>positivity</code></td><td>Datatypes are strictly positive</td></tr>
+<tr><td><code>termination</code></td><td>Recursion is on parts of the arguments; what may not return has a type with a value</td></tr>
+<tr><td><code>purity</code></td><td>Types do not depend on values only known when the program runs</td></tr>
+<tr><td><code>type-in-type(off)</code></td><td>Universes have levels, see <a href="#universe-polymorphism">Universe Polymorphism</a></td></tr>
+<tr><td><code>axioms(off)</code></td><td>No functions that are only declared, such as <code>= "%axiom"</code></td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-text">#extension(positivity, termination)
+#extension(type-in-type(off))
+</code></pre>
+<p><code>positivity</code> means <code>positivity(on)</code>. <code>safe</code> cannot be combined with a switch that relaxes a check, such as
+<code>termination(off)</code>: if you want only some of the checks, leave out <code>safe</code> and switch on those. All the files
+of a package share the switches.</p>
+<h2 id="strict-positivity"><a class="header" href="#strict-positivity">Strict Positivity</a></h2>
+<p>A datatype cannot occur to the left of an arrow in the arguments of its constructors, nor as an argument of a
+type that does not use it strictly positively. The same holds for <code>struct</code>, <code>suberror</code> and the operations of
+effects.</p>
+<pre><code class="language-text">enum Bad {
+  MkBad((Bad) -&gt; False)
+}
+</code></pre>
+<pre><code class="language-text">error: Bad is not strictly positive: the constructor MkBad takes Bad to the left of an arrow
+</code></pre>
+<h2 id="termination"><a class="header" href="#termination">Termination</a></h2>
+<p>Recursive calls must be on parts of the arguments. Several functions can call each other, and the arguments
+can take turns getting smaller: the checker uses the size-change principle, so the Ackermann function and
+merging two lists are accepted. Local recursive functions, methods and <code>impl</code>s are checked too.</p>
+<p>Recursion on numbers (<code>f(n - 1)</code> with <code>n : Int</code>) is not accepted, as an <code>Int</code> has no “parts”. Use <code>Nat</code> or a
+loop, or write <code>#partial</code>:</p>
+<pre><code class="language-moonbit">#extension(safe)
+
+#partial
+fn collatz(n : Int) -&gt; Int {
+  if n &lt;= 1 {
+    0
+  } else if n % 2 == 0 {
+    1 + collatz(n / 2)
+  } else {
+    1 + collatz(3 * n + 1)
+  }
+}
+
+fn main {
+  println(collatz(27))
+}
+</code></pre>
+<p>A <code>#partial</code> function runs as usual, but the type checker does not compute it, and its type must have a value
+(as for <code>partial</code> in Lean). In proofs it only stands for some unknown value of that type.</p>
+<p><code>abort</code>, <code>panic</code> and <code>xs[i]</code> may not return either, so the type must also have a value where they are used. For
+an array whose element type is unknown, use <code>xs.get(i)</code>, which returns an <code>Option</code>.</p>
+<h2 id="purity"><a class="header" href="#purity">Purity</a></h2>
+<p>A <code>let mut</code> variable, an element of an array, a mutable field or a call with effects may give another value
+each time. The type checker computes with equations, so it would go wrong if types could speak of these:</p>
+<pre><code class="language-text">fn bad() -&gt; Pair {
+  let mut x = 0
+  let f = () =&gt; x
+  let a = f()
+  x = 1
+  let b = f()
+  { a, b, p: Refl }     // p : a === b, but a is 0 and b is 1
+}
+</code></pre>
+<p>In safe mode such a value is an unknown in types, a new one each time it is read. Give it a name with <code>let</code>,
+and types can speak of that name:</p>
+<pre><code class="language-moonbit">#extension(safe)
+
+struct Small {
+  value : Int
+  ok : (value &lt;= 100) === true
+}
+
+fn small(xs : Array[Int], i : Int) -&gt; Option[Small] {
+  match xs.get(i) {
+    None =&gt; None
+    Some(x) =&gt;
+      match reflect(x &lt;= 100) {
+        IsTrue(p) =&gt; Some({ value: x, ok: p })
+        IsFalse(_) =&gt; None
+      }
+  }
+}
+
+fn main {
+  match small([7], 0) {
+    Some(s) =&gt; println(s.value)
+    None =&gt; println("none")
+  }
+}
+</code></pre>
+<ul>
+<li>Functions with loops and <code>let mut</code> are still computed in types: <code>sum_to(5) === 10</code> is proved by <code>Refl</code>.</li>
+<li>If a function has a lambda that uses an outer <code>let mut</code> variable, the type checker does not compute that
+function: the type of the lambda does not say that it changes variables. The arms of effect handlers are not
+restricted.</li>
+<li>The length of a mutable array changes too, so a field saying “the length of <code>data</code> is <code>len</code>” cannot simply be
+proved by <code>Refl</code>.</li>
+</ul>
+<h2 id="imports"><a class="header" href="#imports">Imports</a></h2>
+<p>A safe package can only import safe packages. The checks that are on in a package must also be on in the
+packages it imports; <code>moonpp</code> checks these as well. Ordinary MoonBit packages have no such checks, so a safe
+package cannot import them, including those of <code>moonbitlang/core</code>:</p>
+<pre><code class="language-text">error: a package with #extension(safe) can only import packages with #extension(safe), but
+moonbitlang/core/math is a MoonBit package, which has no such checks
+</code></pre>
+<p>When you need a MoonBit package, put the proofs and algorithms in a safe package, and import that from another
+package that is not safe.</p>
+<h2 id="relation-to-other-features"><a class="header" href="#relation-to-other-features">Relation to Other Features</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Feature</th><th>In safe mode</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="#propositions-and-proofs">Propositions</a></td><td><code>Prop</code> stays impredicative. Proofs cannot be eliminated into data, including proofs inside of data</td></tr>
+<tr><td><a href="#error-handling">Errors</a></td><td>Allowed. A function that returns a proof cannot raise errors</td></tr>
+<tr><td><a href="#algebraic-effects">Algebraic effects</a></td><td>Allowed, and handlers are computed in types as usual; the results of operations are unknowns</td></tr>
+<tr><td><a href="#async-functions">async</a></td><td>Allowed; the type checker never runs async functions</td></tr>
+<tr><td><a href="#staged-metaprogramming">Staging</a></td><td>Allowed; generators have to pass the checks too</td></tr>
+<tr><td><a href="#controlled-unfolding">Controlled unfolding</a></td><td>Does not affect consistency. The checks see the definitions of opaque functions</td></tr>
+<tr><td><a href="#traits">Traits</a></td><td>Allowed; recursion between <code>impl</code>s has to end too. Trait objects are in <code>Type(1)</code></td></tr>
+<tr><td><code>derive</code></td><td>Allowed; a derived method that is not structurally recursive counts as <code>#partial</code></td></tr>
+<tr><td><a href="#cubical-type-theory">Cubical type theory</a></td><td>Univalence and higher inductive types are available; the types of the indices of a proposition must be in <code>Type</code></td></tr>
+<tr><td><a href="#set-level-cubical-type-theory">Set-level</a></td><td>Allowed; the K rule is consistent with having no <code>Glue</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="what-is-trusted"><a class="header" href="#what-is-trusted">What Is Trusted</a></h2>
+<p>The checks are not machine-verified. The claim rests on the type checker itself being correct, where coverage,
+effect rows and the boundaries of path constructors are only checked once; and on the axioms of the Prelude
+about basic types (such as <code>==</code> agreeing with <code>===</code>) and a few recursive functions on numbers, which were
+reviewed by hand. For an imported package, the types are those of its <code>.mbti</code>, so this file must be up to date.</p>
+<p>The design is explained in <code>doc/mbtpp/safe.md</code> in the repository.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="traits"><a class="header" href="#traits">Traits</a></h1>
 <pre><code class="language-moonbit">trait Shape {
@@ -2849,8 +3138,8 @@ enum Torus {
 </code></pre>
 <p>The path may be between paths (<code>Surface</code>), and its ends may mention earlier constructors and the
 arguments of this one. As an expression <code>Circle::Loop</code> is a path, so <code>Loop(i)</code> is an element of
-<code>Circle</code>, and <code>Loop(i0)</code> is <code>Base</code> by definition. As for other types, strict positivity is not
-checked.</p>
+<code>Circle</code>, and <code>Loop(i0)</code> is <code>Base</code> by definition. As for other types, strict positivity is
+only checked with <code>positivity</code> (see <a href="#safe-mode">Safe Mode</a>).</p>
 <h2 id="matching"><a class="header" href="#matching">Matching</a></h2>
 <p>In a pattern a path constructor takes its dimensions as further arguments. The branch must agree with
 the match itself on the boundary of the constructor: a function on <code>Circle</code> is a point and a loop at
@@ -3198,7 +3487,7 @@ say).</p>
 <tr><td><code>String</code></td><td><code>+</code>, <code>==</code>, <code>compare</code>, <code>length</code>, <code>s[i]</code>, <code>substring(start, end)</code>, <code>to_string</code></td></tr>
 <tr><td><code>Char</code></td><td><code>==</code>, <code>compare</code>, <code>to_int</code>, <code>to_string</code></td></tr>
 <tr><td><code>Bool</code></td><td><code>==</code>, <code>not</code>, <code>to_string</code></td></tr>
-<tr><td><code>Array[T]</code></td><td><code>Array::make(n, x)</code>, <code>Array::new()</code>, <code>length</code>, <code>size</code> (<code>Nat</code>), <code>xs[i]</code>, <code>xs[i] = v</code>, <code>push</code></td></tr>
+<tr><td><code>Array[T]</code></td><td><code>Array::make(n, x)</code>, <code>Array::new()</code>, <code>length</code>, <code>size</code> (<code>Nat</code>), <code>xs[i]</code>, <code>xs.get(i)</code> (an <code>Option</code>), <code>xs[i] = v</code>, <code>push</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -3266,7 +3555,8 @@ defaults to the last segment of the path.</li>
 <li>The main package is marked with <code>options("is-main": true)</code>. Newer versions of <code>moon fmt</code> rewrite
 this as <code>pkgtype(kind: "executable")</code>; both forms are accepted.</li>
 <li>All <code>.mbtpp</code> files of a package share one scope; errors point to the specific file.</li>
-<li><code>options("mbtpp-extensions": [ "cubical" ])</code> switches on <a href="#cubical-type-theory">cubical type theory</a> for
+<li><code>options("mbtpp-extensions": [ "cubical" ])</code> switches on <a href="#cubical-type-theory">cubical type theory</a>, and
+<code>"safe"</code> <a href="#safe-mode">safe mode</a> (several can be listed), for
 the package; <code>moon</code> ignores it.</li>
 </ul>
 <h2 id="check-order"><a class="header" href="#check-order">Check order</a></h2>
@@ -3999,7 +4289,8 @@ test file <code>export_wbtest.mbt</code> to the <code>main/</code> directory of 
 <h1 id="known-limitations"><a class="header" href="#known-limitations">Known Limitations</a></h1>
 <h2 id="language"><a class="header" href="#language">Language</a></h2>
 <ul>
-<li>No termination checking or strict positivity checking (by design): you can “prove” false propositions.</li>
+<li>By default there is no termination checking or strict positivity checking (by design): you can “prove” false propositions. For proofs to rely on, use <a href="#safe-mode">safe mode</a>.</li>
+<li>The checks of <a href="#safe-mode">safe mode</a> are not machine-verified; safe packages cannot import MoonBit packages; the termination check does not accept recursion on <code>Int</code>.</li>
 <li>No automation tactics such as <code>simp</code>, <code>omega</code>, or <code>auto</code>. For the limits of algebraic effects, see <a href="#limitations">Algebraic Effects</a>.</li>
 <li>Recursive local functions cannot use the <code>let mut</code> variables around them.</li>
 <li><code>Show</code> does not quote strings and characters inside containers: <code>println(Some("x"))</code> prints
@@ -4030,7 +4321,7 @@ transported along its indices. <code>derive</code> does not support path constru
 pure.</li>
 <li>Time limits are measured in wall-clock time, so a file may time out on a slower machine (see <a href="#time-limits">Time limits</a>).</li>
 </ul>
-<h2 id="imports"><a class="header" href="#imports">Imports</a></h2>
+<h2 id="imports-1"><a class="header" href="#imports-1">Imports</a></h2>
 <ul>
 <li>The interpreter cannot run imported MoonBit functions; they can only be called after compilation.</li>
 <li><code>moonpp test</code> cannot use packages imported for tests only (<code>for "test"</code>).</li>

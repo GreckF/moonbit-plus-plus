@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1a601d97.js";
+            window.path_to_searchindex_js = "../searchindex-7680ea1e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-eff6c2fc.js"></script>
+        <script src="../toc-57fce5d9.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -210,8 +210,8 @@ enum Torus {
 </code></pre>
 <p>The path may be between paths (<code>Surface</code>), and its ends may mention earlier constructors and the
 arguments of this one. As an expression <code>Circle::Loop</code> is a path, so <code>Loop(i)</code> is an element of
-<code>Circle</code>, and <code>Loop(i0)</code> is <code>Base</code> by definition. As for other types, strict positivity is not
-checked.</p>
+<code>Circle</code>, and <code>Loop(i0)</code> is <code>Base</code> by definition. As for other types, strict positivity is
+only checked with <code>positivity</code> (see <a href="safe.html">Safe Mode</a>).</p>
 <h2 id="matching"><a class="header" href="#matching">Matching</a></h2>
 <p>In a pattern a path constructor takes its dimensions as further arguments. The branch must agree with
 the match itself on the boundary of the constructor: a function on <code>Circle</code> is a point and a loop at

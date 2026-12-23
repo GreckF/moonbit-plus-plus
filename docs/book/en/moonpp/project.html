@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1a601d97.js";
+            window.path_to_searchindex_js = "../searchindex-7680ea1e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-eff6c2fc.js"></script>
+        <script src="../toc-57fce5d9.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -220,7 +220,8 @@ defaults to the last segment of the path.</li>
 <li>The main package is marked with <code>options("is-main": true)</code>. Newer versions of <code>moon fmt</code> rewrite
 this as <code>pkgtype(kind: "executable")</code>; both forms are accepted.</li>
 <li>All <code>.mbtpp</code> files of a package share one scope; errors point to the specific file.</li>
-<li><code>options("mbtpp-extensions": [ "cubical" ])</code> switches on <a href="../lang/cubical.html">cubical type theory</a> for
+<li><code>options("mbtpp-extensions": [ "cubical" ])</code> switches on <a href="../lang/cubical.html">cubical type theory</a>, and
+<code>"safe"</code> <a href="../lang/safe.html">safe mode</a> (several can be listed), for
 the package; <code>moon</code> ignores it.</li>
 </ul>
 <h2 id="check-order"><a class="header" href="#check-order">Check order</a></h2>

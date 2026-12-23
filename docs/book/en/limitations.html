@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-1a601d97.js";
+            window.path_to_searchindex_js = "searchindex-7680ea1e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-eff6c2fc.js"></script>
+        <script src="toc-57fce5d9.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -184,7 +184,8 @@
                         <h1 id="known-limitations"><a class="header" href="#known-limitations">Known Limitations</a></h1>
 <h2 id="language"><a class="header" href="#language">Language</a></h2>
 <ul>
-<li>No termination checking or strict positivity checking (by design): you can “prove” false propositions.</li>
+<li>By default there is no termination checking or strict positivity checking (by design): you can “prove” false propositions. For proofs to rely on, use <a href="lang/safe.html">safe mode</a>.</li>
+<li>The checks of <a href="lang/safe.html">safe mode</a> are not machine-verified; safe packages cannot import MoonBit packages; the termination check does not accept recursion on <code>Int</code>.</li>
 <li>No automation tactics such as <code>simp</code>, <code>omega</code>, or <code>auto</code>. For the limits of algebraic effects, see <a href="lang/effects.html#limitations">Algebraic Effects</a>.</li>
 <li>Recursive local functions cannot use the <code>let mut</code> variables around them.</li>
 <li><code>Show</code> does not quote strings and characters inside containers: <code>println(Some("x"))</code> prints
