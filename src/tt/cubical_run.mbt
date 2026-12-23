@@ -74,7 +74,7 @@ pub fn run_with_evaluator(name : String, write : (String) -> Unit) -> String? {
   match r {
     VPrim("%raise", [(e, _), ..]) =>
       Some("uncaught error: " + show_tm([], quote(0, e)))
-    VGlobal(_, _) | VStuck(_, _, _) | VMatch(_, _, _, _) =>
+    VGlobal(_, _) | VStuck(_, _, _) | VMatch(_, _, _, _) | VPrim(_, _) =>
       Some(
         match aborted.val {
           Some(msg) => "runtime error: " + msg

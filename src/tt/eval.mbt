@@ -27,14 +27,15 @@ pub fn eval(env : Env, t : Tm) -> Val {
       v
     }
     Lam(x, i, g, b) => VLam(x, i, g, { env, body: b, })
-    App(f, a, i) => app_val(eval(env, f), eval(env, a), i)
+    App(f, a, Impl) => app_val(eval(env, f), eval(env, a), Impl)
+    App(f, a, i) => app_val(eval(env, f), run_now(eval(env, a)), i)
     Pi(x, i, g, a, b) => VPi(x, i, g, eval(env, a), { env, body: b, })
     Let(_, _, v, b) => {
-      let x = eval(env, v)
+      let x = run_now(eval(env, v))
       match strict(x) {
         Some(r) if is_raise(r) => r
         // the program stops there: no value for the rest
-        Some(r) if is_abort(r) => VStuck(env, t, [])
+        Some(r) if is_abort(r) || is_left(r) => VStuck(env, t, [])
         Some(_) => eval(env_push(env, x), b)
         None => VStuck(env, t, [])
       }
@@ -42,7 +43,8 @@ pub fn eval(env : Env, t : Tm) -> Val {
     U => VU
     PropU => VProp
     Lit(l) => VLit(l)
-    Match(scruts, cls) => match_vals(env, scruts.map(s => eval(env, s)), cls)
+    Match(scruts, cls) =>
+      match_vals(env, scruts.map(s => run_now(eval(env, s))), cls)
     Raises(a, e) => VRaises(eval(env, a), eval(env, e))
     LetMut(_, _, _, _)
     | Assign(_, _)
@@ -54,9 +56,9 @@ pub fn eval(env : Env, t : Tm) -> Val {
     | Defer(_, _) => VStuck(env, t, [])
     // `a; b` where `a` only matters by its errors
     Seq(a, b) =>
-      match strict(eval(env, a)) {
+      match strict(run_now(eval(env, a))) {
         Some(r) if is_raise(r) => r
-        Some(x) if !has_effect(x, true) => eval(env, b)
+        Some(x) if !has_effect(x, true) && !is_left(x) => eval(env, b)
         _ => VStuck(env, t, [])
       }
     Try(b, cls) =>
@@ -64,7 +66,7 @@ pub fn eval(env : Env, t : Tm) -> Val {
         Some(v) => v
         None => VStuck(env, t, [])
       }
-    ArrayLit(es) => VArrLit(es.map(e => eval(env, e)))
+    ArrayLit(es) => VArrLit(es.map(e => run_now(eval(env, e))))
     Native(f) => (f.run)(env[env.length() - 1])
   }
 }
@@ -192,6 +194,12 @@ fn reduce_prim(n : String, sp : Spine, lazily~ : Bool = false) -> Val {
         Some(w) => w
         None => VPrim(n, sp)
       }
+    // an equality that is an axiom holds for the values of a program, where
+    // transport computes on it
+    Some({ kind: GPrim("%axiom", arity), ty, .. }) if cubical() &&
+      unfold_everything.val &&
+      sp.length() == arity &&
+      axiom_refl(ty, sp) is Some(r) => r
     Some({ kind: GPrim(p, arity), .. }) if sp.length() == arity => {
       let lits : Array[Lit] = []
       for a in sp {
@@ -606,5 +614,19 @@ fn is_abort(v : Val) -> Bool {
         _ => false
       }
     _ => false
+  }
+}
+
+///|
+/// `Refl` for the axiom of type `ty` applied to `sp`, if it is an equality.
+fn axiom_refl(ty : Tm, sp : Spine) -> Val? {
+  let mut t = force(eval([], ty))
+  for a in sp {
+    guard t is VPi(_, _, _, _, cl) else { return None }
+    t = force(inst(cl, a.0))
+  }
+  match t {
+    VData("Id", [a, x, _]) => Some(VCon("Id::Refl", [a, (x.0, Impl)]))
+    _ => None
   }
 }

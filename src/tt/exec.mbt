@@ -57,6 +57,113 @@ fn effectful_prim(p : String) -> Bool {
 }
 
 ///|
+/// Does running the global `n` use an effectful primitive? (Known for the
+/// globals asked about.)
+let effect_globals : Map[String, Bool] = @percheck.map()
+
+///|
+fn reaches_effect(n : String) -> Bool {
+  match effect_globals.get(n) {
+    Some(b) => return b
+    None => ()
+  }
+  let seen : Map[String, Bool] = Map([(n, true)])
+  let todo = [n]
+  let mut found = false
+  while !found && todo.pop() is Some(m) {
+    match globals.get(m) {
+      Some({ kind: GPrim(p, _), .. }) => found = effectful_prim(p)
+      Some({ kind: GFunc(Some(b), _, _), .. }) => {
+        let used : Map[String, Bool] = Map([])
+        collect_globals(b, used)
+        for k in used.keys() {
+          if !seen.contains(k) {
+            seen.set(k, true)
+            todo.push(k)
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+  effect_globals.set(n, found)
+  found
+}
+
+///|
+/// May using the value `v` as a function (or a record of functions) have
+/// effects?
+fn carries_effect(v : Val) -> Bool {
+  match v {
+    VLam(_, _, _, cl) => {
+      let used : Map[String, Bool] = Map([])
+      collect_globals(cl.body, used)
+      used.keys().any(reaches_effect) || applies_local(cl.body)
+    }
+    VGlobal(n, sp) => reaches_effect(n) || spine_carries(sp)
+    VCon(_, sp) => spine_carries(sp)
+    VPrim(n, _) => !is_cubical_prim(n) && reaches_effect(n)
+    _ => false
+  }
+}
+
+///|
+fn spine_carries(sp : Spine) -> Bool {
+  sp.iter().any(a => carries_effect(a.0))
+}
+
+///|
+/// Does `t` call a local variable (which may be a function with effects)?
+fn applies_local(t : Tm) -> Bool {
+  match t {
+    App(_, _, _) if flatten_app(t).0 is Var(_) => true
+    App(f, a, _) => applies_local(f) || applies_local(a)
+    Lam(_, _, _, b) => applies_local(b)
+    Let(_, _, v, b) | Seq(v, b) => applies_local(v) || applies_local(b)
+    Match(ss, cls) =>
+      ss.iter().any(applies_local) ||
+      cls.iter().any(cl => applies_local(cl.body))
+    _ => false
+  }
+}
+
+///|
+/// The value of a statement or an argument: a program that runs (a splice, or
+/// see cubical_run.mbt) computes it once, whether or not it is used. What has
+/// no effects is computed when it is used.
+fn run_now(v : Val) -> Val {
+  match v {
+    VGlobal(_, _) | VPrim(_, _) if unfold_everything.val && carries_effect(v) =>
+      force(v)
+    _ => v
+  }
+}
+
+///|
+/// A call with effects that the run could not make (see `run_now`): the
+/// program cannot go on without it.
+fn is_left(v : Val) -> Bool {
+  match v {
+    VGlobal(n, sp) if unfold_everything.val =>
+      match globals.get(n) {
+        Some({ kind: GFunc(_, _, arity), .. }) =>
+          sp.length() >= arity && carries_effect(v)
+        _ => false
+      }
+    VPrim(n, sp) if unfold_everything.val =>
+      match globals.get(n) {
+        Some({ kind: GPrim(p, arity), .. }) =>
+          sp.length() >= arity &&
+          effectful_prim(p) &&
+          // (what the host could not call is reported at the end)
+          (cubical() || !p.has_prefix("@mbt:"))
+        _ => false
+      }
+    _ => false
+  }
+}
+
+///|
 /// Does a value use an effectful primitive (or a mutable array)? With
 /// `print_ok`, a pending `print` is allowed (a discarded result).
 fn has_effect(v : Val, print_ok : Bool) -> Bool {
@@ -84,9 +191,10 @@ fn has_effect(v : Val, print_ok : Bool) -> Bool {
       vs.iter().any(x => has_effect(x, false)) ||
       sp_eff(sp)
     // a function that only a run can run (with mutable state) is only run
-    // when called
+    // when called (`app_val` does in a program that runs)
     VLam(_, _, _, cl) =>
-      needs_run(cl.body) || cl.env.iter().any(x => has_effect(x, false))
+      !unfold_everything.val &&
+      (needs_run(cl.body) || cl.env.iter().any(x => has_effect(x, false)))
     VPi(_, _, _, a, cl) =>
       has_effect(a, false) || cl.env.iter().any(x => has_effect(x, false))
     VRaises(a, e) => has_effect(a, false) || has_effect(e, false)
@@ -194,7 +302,7 @@ fn unit_val() -> Val {
 ///|
 /// Run `t`.
 fn exec(xe : XEnv, t : Tm) -> Val raise ExecStop {
-  let r = exec_term(xe, t)
+  let r = run_now(exec_term(xe, t))
   // a splice runs as the program does: an error that a call gives is
   // thrown, and caught by a `try` of the run (staging.mbt)
   if unfold_everything.val {
@@ -223,10 +331,8 @@ fn exec_term(xe : XEnv, t : Tm) -> Val raise ExecStop {
     LetMut(_, _, v, b) => exec(xe.push(exec(xe, v), true), b)
     Let(_, _, v, b) => {
       let x = exec(xe, v)
-      // a splice runs calls when they are made (staging.mbt)
-      let x = if unfold_everything.val { force(x) } else { x }
       // the run stops at an `abort`
-      if is_abort(x) {
+      if is_abort(x) || is_left(x) {
         raise XStuck
       }
       exec(xe.push(x, false), b)
@@ -247,8 +353,7 @@ fn exec_term(xe : XEnv, t : Tm) -> Val raise ExecStop {
     }
     Seq(a, b) => {
       let x = exec(xe, a)
-      let x = if unfold_everything.val { force(x) } else { x }
-      if has_effect(x, true) {
+      if has_effect(x, true) || is_left(x) {
         raise XStuck
       }
       exec(xe, b)
@@ -264,7 +369,10 @@ fn exec_term(xe : XEnv, t : Tm) -> Val raise ExecStop {
           _ => raise XStuck
         }
         let go_on = try {
-          ignore(exec(xe, body))
+          let x = exec(xe, body)
+          if is_abort(x) || is_left(x) {
+            raise XStuck
+          }
           true
         } catch {
           Brk => false

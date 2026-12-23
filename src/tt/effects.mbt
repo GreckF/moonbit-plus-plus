@@ -854,6 +854,8 @@ fn auto_effects(fd : @parser.FnDecl) -> @parser.FnDecl {
   }
   let transparent = params.map(p => {
     match p.ty {
+      // (a family of types has none)
+      Some(EPi(_, _, _, EType(_) | EProp(_), _)) => false
       Some(EPi(_, _, _, _, raises)) =>
         !(raises is Some(EApp(_, EVar(_, "%Effs" | "%Async"), _, _))) &&
         !escapes(body, p.name)

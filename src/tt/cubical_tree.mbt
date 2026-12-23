@@ -395,12 +395,51 @@ fn split_tree(
 }
 
 ///|
+/// The names of the arguments of the constructor `c` in the first pattern
+/// that matches the variable `l` with it.
+fn names_in_patterns(
+  cxt : Cxt,
+  problem : Array[Val],
+  clauses : Array[Clause],
+  l : Int32,
+  c : String,
+) -> Array[String?] {
+  fn find(v : Val, p : CPat) -> Array[String?]? {
+    match (force(cxt.subst(v)), p) {
+      (VRigid(l2, []), CPCon(c2, qs)) if l2 == l && c2 == c =>
+        Some(qs.map(q => if q is CPVar(x) { Some(x) } else { None }))
+      (VCon(c1, sp), CPCon(c2, qs)) if c1 == c2 && sp.length() >= qs.length() => {
+        let skip = sp.length() - qs.length()
+        for k in 0..<qs.length() {
+          if find(sp[skip + k].0, qs[k]) is Some(r) {
+            return Some(r)
+          }
+        }
+        None
+      }
+      _ => None
+    }
+  }
+
+  for cl in clauses {
+    for k = 0; k < problem.length() && k < cl.pats.length(); k = k + 1 {
+      if find(problem[k], cl.pats[k]) is Some(r) {
+        return r
+      }
+    }
+  }
+  []
+}
+
+///|
 /// Bind the arguments of the constructor `c` after the parameters `ps`: the
-/// context, the constructor applied to them and its type.
+/// context, the constructor applied to them and its type. `names`: how the
+/// patterns call the arguments.
 fn bind_con_args(
   cxt : Cxt,
   c : String,
   ps : Array[Val],
+  names : Array[String?],
 ) -> (Cxt, Val, Val) raise ElabError {
   let ci = con_info(c).unwrap()
   let mut cty = global_entry(cxt, c).vty
@@ -413,6 +452,10 @@ fn bind_con_args(
           cty = inst(cl, ps[k])
         } else {
           let v = v_var(cur.lvl)
+          let x = match names.get(k - ci.nparams) {
+            Some(Some(y)) => y
+            _ => x
+          }
           cur = cur.bind(x, a)
           args.push(v)
           cty = inst(cl, v)
@@ -471,7 +514,8 @@ fn split_on(
   for c in di.cons {
     // the slots of the pattern: the value, then the arguments
     let slot = cxt.lvl
-    let (c1, cv, _) = bind_con_args(cxt.bind("_", ty), c, ps)
+    let names = names_in_patterns(cxt, problem, clauses, l, c)
+    let (c1, cv, _) = bind_con_args(cxt.bind("_", ty), c, ps, names)
     match c1.refine([(v_var(l), cv), (v_var(slot), cv)]) {
       ROk(c2) => {
         let ls = Array::makei(c1.lvl - slot, k => slot + k)
@@ -607,7 +651,8 @@ fn split_special(
   let cons : Array[String] = []
   let whole : Ref[Tm] = Ref(U)
   for c in di.cons {
-    let (c1, cv, ret) = bind_con_args(cxt, c, ps)
+    let names = names_in_patterns(cxt, problem, clauses, l, c)
+    let (c1, cv, ret) = bind_con_args(cxt, c, ps, names)
     let eqs = [(v_var(l), cv)]
     match ret {
       VData(_, rsp) =>
@@ -658,7 +703,7 @@ fn split_special(
   for x in group {
     args.push(node.at(x))
   }
-  let info = {
+  let info : CaseInfo = {
     data: di.name,
     cons,
     idx,

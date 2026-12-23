@@ -59,6 +59,25 @@ fn result_without_args(ty : Val, n : Int32, lvl : Int32) -> Val? {
 }
 
 ///|
+/// If applying `ty` to its next `n` explicit arguments gives a path: its line
+/// of types, if that does not depend on them.
+fn path_line_without_args(ty : Val, n : Int32, lvl : Int32) -> Val? {
+  let mut t = force(ty)
+  for k in 0..<n {
+    guard t is VPi(_, Expl, _, _, cl) else { return None }
+    t = force(inst(cl, v_var(lvl + k)))
+  }
+  guard t is VData("%PathP", [(a, _), ..]) else { return None }
+  let line = quote(lvl + n, a)
+  for k in 0..<n {
+    if tm_occurs(line, k) {
+      return None
+    }
+  }
+  Some(a)
+}
+
+///|
 /// Number of explicit binders in the argument group at the head of `ty`.
 fn group_size(ty : Val, lvl : Int32) -> Int32 {
   let mut n = 0
@@ -196,7 +215,16 @@ fn app_core(
                 _ => restore_metas(snap)
               }
             }
-            None => ()
+            // of a path, its type (`Equal(a, b, r) : Path(Class(a), Class(b))`)
+            None =>
+              if cubical() &&
+                force(e) is VData("%PathP", [(e, _), ..]) &&
+                path_line_without_args(ty, n, cxt.lvl) is Some(r) {
+                let snap = snapshot_metas()
+                cxt.unify(e, r) catch {
+                  _ => restore_metas(snap)
+                }
+              }
           }
         _ => ()
       }

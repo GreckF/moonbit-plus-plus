@@ -87,7 +87,7 @@ fn run_prim(p : String, sp : Spine) -> Val? {
     ("%array_set", 3) =>
       match (arr(0), int(1)) {
         (Some(xs), Some(i)) if i >= 0 && i < xs.length() => {
-          xs[i] = args[2]
+          xs[i] = stored(args[2])
           Some(VLit(LUnit))
         }
         _ => None
@@ -95,7 +95,7 @@ fn run_prim(p : String, sp : Spine) -> Val? {
     ("%array_push", 2) =>
       match arr(0) {
         Some(xs) => {
-          xs.push(args[1])
+          xs.push(stored(args[1]))
           Some(VLit(LUnit))
         }
         None => None
@@ -131,6 +131,16 @@ fn run_prim(p : String, sp : Spine) -> Val? {
       None
     }
     _ => None
+  }
+}
+
+///|
+/// A value to store in an array: computed, since what it waits for may
+/// contain the array.
+fn stored(v : Val) -> Val {
+  match v {
+    VCon(n, sp) => VCon(n, sp.map(a => (stored(a.0), a.1)))
+    _ => force(v)
   }
 }
 

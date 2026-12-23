@@ -1011,3 +1011,115 @@ test "cubical: derive(DecEq) without the K rule" {
     ),
   )
 }
+
+///|
+test "cubical: a program with transport makes each call once, in order" {
+  inspect(
+    @mbtpp.run_source(
+      "t.mbtpp",
+      (
+        #|#extension(cubical)
+        #|fn f(n : Int) -> Int {
+        #|  println("f\{n}")
+        #|  n + 1
+        #|}
+        #|
+        #|fn g(k : Int) -> Int {
+        #|  let x = f(k)
+        #|  x + x
+        #|}
+        #|
+        #|fn main {
+        #|  println(transp((_) => Int, i0, 1))
+        #|  println(g(1))
+        #|  let xs = [f(2)]
+        #|  xs.push(transp((_) => Int, i0, 9))
+        #|  for x in xs {
+        #|    println(x)
+        #|  }
+        #|  println(DecEq::deq((1 : Int), 1) is Yes(_))
+        #|  println(xs)
+        #|  println("a".hash())
+        #|}
+      ),
+    ),
+    content=(
+      #|1
+      #|f1
+      #|4
+      #|f2
+      #|3
+      #|9
+      #|true
+      #|[3, 9]
+      #|97
+      #|
+    ),
+  )
+}
+
+///|
+test "cubical: rewrite" {
+  inspect(
+    @mbtpp.run_source(
+      "t.mbtpp",
+      (
+        #|#extension(cubical)
+        #|lemma pz(n : Nat) -> n + 0 === n {
+        #|  match n {
+        #|    Z => Refl
+        #|    S(k) => Id::cong(S, pz(k))
+        #|  }
+        #|}
+        #|
+        #|lemma q(m : Nat) -> m + 0 === m {
+        #|  proof {
+        #|    rewrite pz(m)
+        #|    rfl
+        #|  }
+        #|}
+        #|
+        #|fn f(n : Nat, m : Nat, p : n === m) -> Nat {
+        #|  match p {
+        #|    Refl => S(n)
+        #|  }
+        #|}
+        #|
+        #|fn main {
+        #|  println(transp((_) => Int, i0, 1))
+        #|  println(f(2, 2, q(2)))
+        #|}
+      ),
+    ),
+    content=(
+      #|1
+      #|3
+      #|
+    ),
+  )
+}
+
+///|
+test "cubical: the expected type gives the parameters of a path constructor" {
+  inspect(
+    cubical(
+      (
+        #|enum Quotient(A : Type, R : (A, A) -> Type) {
+        #|  Class(a : A)
+        #|  Equal(a : A, b : A, r : R(a, b)) : Path(Quotient::Class(a), Quotient::Class(b))
+        #|}
+        #|
+        #|fn Any(a : Nat, b : Nat) -> Type {
+        #|  Path(a, a)
+        #|}
+        #|
+        #|fn p(r : Any(3, 5)) -> Path[Quotient(Nat, Any)](Quotient::Class(3), Quotient::Class(5)) {
+        #|  Quotient::Equal(3, 5, r)
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
