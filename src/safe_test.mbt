@@ -1115,3 +1115,84 @@ test "safe: imports" {
     ),
   )
 }
+
+///|
+/// Hurkens' paradox: a proof of `False` with no recursion, no datatype and no
+/// axiom, which only the universe levels reject.
+test "safe: Hurkens' paradox" {
+  let src =
+    #|// Hurkens, A simplification of Girard's paradox
+    #|fn P(X : Type) -> Type { (X) -> Prop }
+    #|let U : Type = (X : Type) -> ((P(P(X))) -> X) -> P(P(X))
+    #|fn tau(t : P(P(U))) -> U { (X) => (f) => (p) => t((x) => p(f(x(X)(f)))) }
+    #|fn sigma(s : U) -> P(P(U)) { s(U)((t) => tau(t)) }
+    #|fn delta(y : U) -> Prop { ((p : P(U)) -> (sigma(y)(p)) -> p(tau(sigma(y)))) -> False }
+    #|let omega : U = tau((p) => (x : U) -> (sigma(x)(p)) -> p(x))
+    #|lemma lem0(p : P(U), h : (x : U) -> (sigma(x)(p)) -> p(x)) -> p(omega) {
+    #|  h(omega)((x) => h(tau(sigma(x))))
+    #|}
+    #|lemma lem2(d : (p : P(U)) -> (sigma(omega)(p)) -> p(tau(sigma(omega)))) -> False {
+    #|  lem0(delta, (x) => (h2) => (h3) => h3(delta)(h2)((p) => h3((y) => p(tau(sigma(y))))))(d)
+    #|}
+    #|lemma paradox() -> False { lem2((p) => (h) => lem0((y) => p(tau(sigma(y))), h)) }
+  inspect(
+    ext("positivity, termination, purity, axioms(off)", src),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    ext("type-in-type(off)", src),
+    content=(
+      #|t.mbtpp:4:1: error: in U: type mismatch
+      #|  expected: Type
+      #|  actual:   Type(1)
+      #|hint: this is an error because of #extension(type-in-type(off))
+    ),
+  )
+  inspect(
+    ext("safe, set-level-cubical", src),
+    content=(
+      #|t.mbtpp:4:1: error: in U: type mismatch
+      #|  expected: Type
+      #|  actual:   Type(1)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// `Glue(A, ..)` is a copy of `A` where it has no sides, so it is as large.
+test "safe: a glued type is as large as its base" {
+  inspect(
+    ext(
+      "safe, cubical",
+      (
+        #|let Small : Type = Glue(Type, [])
+        #|fn up(s : Small) -> Type { unglue(s) }
+        #|fn down(t : Type) -> Small { glue([], t) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in Small: type mismatch
+      #|  expected: Type
+      #|  actual:   Type(1)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  // univalence, in a larger universe
+  inspect(
+    ext(
+      "safe, cubical",
+      (
+        #|fn[A : Type(1), B : Type(1)] ua1(e : Equiv(A, B)) -> Path(A, B) {
+        #|  (i) => Glue(B, [i = i0 => (A, e), i = i1 => (B, Equiv::id(B))])
+        #|}
+        #|let Copy : Type(1) = Glue(Type, [])
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}

@@ -183,16 +183,20 @@ fn k_cubical(
 
 ///|
 /// `Glue(A, phi, T, e)`: the term, `A`, `phi`, `T`, `e` and the level, that
-/// of `T` (which is equivalent to `A`, whatever the level of `A`).
+/// of `A` and of `T`: where `phi` is false it is a copy of `A`, so with the
+/// level of `T` alone, `Glue(Type, [])` would be a copy of `Type` in `Type`.
 fn k_glue(
   c : Cxt,
   args : Array[(Tm, Icit)],
 ) -> (Tm, Val, Val, Val, Val, Level) raise ElabError {
-  let (base, _) = k_sort(c, args[0].0)
+  let (base, sort) = k_sort(c, args[0].0)
   let bv = c.eval(base)
   let phi = k_check(c, args[1].0, interval())
   let pv = c.eval(phi)
-  let l = fresh_level()
+  let l = match sort {
+    KType(l) => l
+    _ => level_zero
+  }
   let t = k_partial(c, args[2].0, pv, _ => VU(l))
   let tv = c.eval(t)
   ignore(k_use(c, "Equiv", []))
