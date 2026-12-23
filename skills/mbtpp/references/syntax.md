@@ -300,6 +300,40 @@ lemma two() -> add(1, 1) === 2 { unfold(add) { Refl } }
 - `#opaque(sealed)`：除自己的定义体外不能展开。
 - 可以和 `#mbt`、`#timelimit` 一起写。
 
+## 立方类型论（扩展）
+
+文件开头写 `#extension(cubical)`（整个包有效；或 `moon.pkg` 的 `"mbtpp-extensions": [ "cubical" ]`）：
+
+```moonbit
+#extension(cubical)
+
+enum Circle {
+  Base
+  Loop : Path(Circle::Base, Circle::Base)
+}
+
+fn turn(c : Circle, i : I) -> Circle {
+  match c {
+    Base => Loop(i)
+    Loop(j) => hcomp((k) => [
+      i = i0 => Loop(j || !k), i = i1 => Loop(j && k), j = i0 => Loop(i || !k), j = i1 => Loop(i && k),
+    ], Circle::Base)
+  }
+}
+
+fn[A : Type, x : A, y : A] flip(p : Path(x, y)) -> Path(y, x) { (i) => p(!i) }
+```
+
+- 区间 `I`：`i0`、`i1`、`&&`、`||`、`!`。路径 `Path(x, y)`、`PathP((i) => A, x, y)`，用 `(i) => e` 构造、`p(i)` 使用；
+  `Path::refl`、`p.sym()`、`p.trans(q)`、`p.cong(f)`、`p.subst(motive, px)`、`Path::funext(h)`、`transport(p, x)`。
+- `transp((i) => A, phi, x)`、`hcomp((j) => [面 => 侧边, ..], base)`、`hfill`、`comp`、`fill`；
+  `Glue`/`glue`/`unglue`、`Equiv`、`Iso`、`Equiv::from_iso`、`Equiv::ua`、`Equiv::univalence`。
+- 高阶归纳类型：构造子返回 `Path`；模式的最后几个参数是维度，分支必须与边界一致，匹配必须是纯的。
+- 没有 K：不能匹配 `x === x`；`Prop` 的证明不按定义相等。
+- 参数回调有效应时要显式写效应变量 `fn[e] f(g : (A) -> B!e) -> C!e`。
+- `#extension(set-level-cubical)`：端点相同的路径按定义相等，允许 K，没有 `Glue`。
+- 只能 `check`、`run`、`test`，不能 `build`。
+
 ## 分阶段元编程
 
 ```moonbit

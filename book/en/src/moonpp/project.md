@@ -47,6 +47,8 @@ options(
 - The main package is marked with `options("is-main": true)`. Newer versions of `moon fmt` rewrite
   this as `pkgtype(kind: "executable")`; both forms are accepted.
 - All `.mbtpp` files of a package share one scope; errors point to the specific file.
+- `options("mbtpp-extensions": [ "cubical" ])` switches on [cubical type theory](../lang/cubical.md) for
+  the package; `moon` ignores it.
 
 ## Check order
 

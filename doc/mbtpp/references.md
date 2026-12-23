@@ -46,6 +46,29 @@ MoonBit++ 的设计与实现所参考的文献。每条注明用在哪里；采�
    <https://agda.readthedocs.io/en/latest/language/opaque-definitions.html>
    — 不用扩展类型、在展开处检查的实现方式；默认透明（[unfolding.md](unfolding.md)）。
 
+## 立方类型论
+
+19. Cyril Cohen, Thierry Coquand, Simon Huber, Anders Mörtberg. Cubical Type Theory: a constructive
+   interpretation of the univalence axiom. TYPES 2015 会后论文集. arXiv:1611.02108.
+   <https://arxiv.org/abs/1611.02108>
+   — de Morgan 区间、面、复合、`Glue` 与泛等公理的证明（[cubical.md](cubical.md)，`src/tt/cubical.mbt`、
+   `src/tt/cubical_kan.mbt`）。
+20. Thierry Coquand, Simon Huber, Anders Mörtberg. On Higher Inductive Types in Cubical Type Theory.
+   arXiv:1802.01170. <https://arxiv.org/abs/1802.01170>
+   — 高阶归纳类型：自由的 `hcomp`，`transp` 经过路径构造子时对边界的修正（[cubical.md](cubical.md)，
+   `transp_data`）。
+21. Agda 用户手册：Cubical. <https://agda.readthedocs.io/en/latest/language/cubical.html>
+   — `transp` 与 `hcomp` 的分解、系统的语法；Prelude 中的构造仿照它的库
+   （`src/tt/prelude_cubical.mbt`）。
+22. Agda 用户手册：Without K. <https://agda.readthedocs.io/en/latest/language/without-k.html>
+   — 不用 K 的匹配对索引的限制（[cubical.md](cubical.md)，`index_pat`）。
+23. Jonathan Sterling, Carlo Angiuli, Daniel Gratzer. A Cubical Language for Bishop Sets. Logical
+   Methods in Computer Science 18(1), 2022. arXiv:2003.01491. <https://arxiv.org/abs/2003.01491>
+   — XTT：边界分离、沿常值类型族的强制转换是恒等（`#extension(set-level-cubical)`，`separated`、`regular`）。
+24. Jonathan Sterling, Carlo Angiuli, Daniel Gratzer. Cubical Syntax for Reflection-Free Extensional
+   Equality. FSCD 2019. arXiv:1904.08562. <https://arxiv.org/abs/1904.08562>
+   — 同上，会议版本。
+
 ## 分阶段元编程
 
 14. Oleg Kiselyov. The Design and Implementation of BER MetaOCaml: System Description. FLOPS 2014,

@@ -31,6 +31,10 @@
 - [async 函数](lang/async.md)
 - [代数效应](lang/effects.md)
 - [分阶段元编程](lang/staging.md)
+- [立方类型论](lang/cubical.md)
+  - [高阶归纳类型](lang/hits.md)
+  - [不用 K 的匹配](lang/cubical-match.md)
+  - [集合层面的立方类型论](lang/set-level.md)
 - [Prelude](lang/prelude.md)
 
 # moonpp

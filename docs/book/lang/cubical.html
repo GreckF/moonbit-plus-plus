@@ -1,0 +1,404 @@
+<!DOCTYPE HTML>
+<html lang="zh-CN" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>立方类型论 - MoonBit++ 手册</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../theme/moonbit-420fabb4.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-79e12b7a.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-da61bf5f.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">MoonBit++ 手册</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/GreckF/moonbit-plus-plus" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/GreckF/moonbit-plus-plus/edit/main/book/src/lang/cubical.md" title="Suggest an edit" aria-label="Suggest an edit" rel="edit">
+                            <span class=fa-svg id="git-edit-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M421.7 220.3l-11.3 11.3-22.6 22.6-205 205c-6.6 6.6-14.8 11.5-23.8 14.1L30.8 511c-8.4 2.5-17.5 .2-23.7-6.1S-1.5 489.7 1 481.2L38.7 353.1c2.6-9 7.5-17.2 14.1-23.8l205-205 22.6-22.6 11.3-11.3 33.9 33.9 62.1 62.1 33.9 33.9zM96 353.9l-9.3 9.3c-.9 .9-1.6 2.1-2 3.4l-25.3 86 86-25.3c1.3-.4 2.5-1.1 3.4-2l9.3-9.3H112c-8.8 0-16-7.2-16-16V353.9zM453.3 19.3l39.4 39.4c25 25 25 65.5 0 90.5l-14.5 14.5-22.6 22.6-11.3 11.3-33.9-33.9-62.1-62.1L314.3 67.7l11.3-11.3 22.6-22.6 14.5-14.5c25-25 65.5-25 90.5 0z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="立方类型论"><a class="header" href="#立方类型论">立方类型论</a></h1>
+<p>默认情况下，等式 <code>a === b</code> 是命题：它的所有证明都相等，除此之外没有更多信息。<strong>立方类型论</strong>（cubical
+type theory）把它换成<strong>路径</strong>：<code>a</code> 与 <code>b</code> 的相等是一个从区间出发的函数，在一端是 <code>a</code>，在另一端是
+<code>b</code>。于是函数外延性只是一个定义，等价的类型相等（泛等公理，而且可以计算），还可以连同等式一起定义
+类型（商类型、圆）。它是一个需要在包中打开的扩展。</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+fn[A : Type, B : Type, f : (A) -&gt; B, g : (A) -&gt; B] funext(h : (x : A) -&gt; Path(f(x), g(x))) -&gt; Path(f, g) {
+  (i) =&gt; (x) =&gt; h(x)(i)
+}
+
+fn[A : Type, x : A, y : A] reverse(p : Path(x, y)) -&gt; Path(y, x) {
+  (i) =&gt; p(!i)
+}
+</code></pre>
+<h2 id="打开扩展"><a class="header" href="#打开扩展">打开扩展</a></h2>
+<p>在文件开头、所有声明之前写 <code>#extension(cubical)</code>，就为整个包打开这个扩展。也可以写在包的 <code>moon.pkg</code>
+中（<code>moon.pkg.json</code> 中是 <code>"mbtpp-extensions"</code> 字段）：</p>
+<pre><code class="language-text">options(
+  "mbtpp-extensions": [ "cubical" ],
+)
+</code></pre>
+<p>在这样的包中：</p>
+<ul>
+<li>证明不再无关：<code>Prop</code> 的两个元素不再按定义相等；</li>
+<li>模式匹配不使用 K 规则（见<a href="cubical-match.html">不用 K 的匹配</a>）；</li>
+<li>以函数为参数的函数没有隐式的效应变量：如果 <code>f</code> 可以有效应，要写出
+<code>fn[e] each(f : (Int) -&gt; Unit!e) -&gt; Unit!e</code>（见<a href="effects.html">代数效应</a>），因为传给 <code>f</code> 的 lambda
+可能是路径，而路径没有效应；</li>
+<li><code>moonpp check</code>、<code>run</code>、<code>test</code> 可用，<code>moonpp build</code> 不可用：传输要对类型计算，而编译后的程序中没有
+类型。用到传输或复合的程序由类型检查器运行，比解释器慢。</li>
+</ul>
+<p><code>#extension(set-level-cubical)</code> 是等式证明重新唯一的变体，见<a href="set-level.html">集合层面的立方类型论</a>。</p>
+<h2 id="区间与路径"><a class="header" href="#区间与路径">区间与路径</a></h2>
+<p>区间 <code>I</code> 有两个端点 <code>i0</code>、<code>i1</code> 和运算 <code>i &amp;&amp; j</code>（最小值）、<code>i || j</code>（最大值）、<code>!i</code>（反向），它们按定义满足
+de Morgan 代数的定律（<code>i &amp;&amp; !i</code> 不是 <code>i0</code>）。变量 <code>i : I</code> 称为一个<strong>维度</strong>，不能对它做匹配。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>类型</th><th>元素</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Path(x, y)</code></td><td><code>(i) =&gt; e</code>，其中 <code>e</code> 在 <code>i0</code> 处是 <code>x</code>，在 <code>i1</code> 处是 <code>y</code></td></tr>
+<tr><td><code>PathP((i) =&gt; A, x, y)</code></td><td>同上，但类型也沿路径变化：<code>x</code> 属于 <code>i0</code> 处的 <code>A</code>，<code>y</code> 属于 <code>i1</code> 处的 <code>A</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>路径像函数一样应用：<code>p(i)</code>。按定义 <code>p(i0)</code> 就是 <code>x</code>，<code>p(i1)</code> 就是 <code>y</code>。<code>h(x, i)</code> 即 <code>h(x)(i)</code>。</p>
+<p>Prelude 提供常用的引理：</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>引理</th><th>类型</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Path::refl</code></td><td><code>Path(x, x)</code></td></tr>
+<tr><td><code>p.sym()</code>, <code>p.trans(q)</code></td><td>对称、传递</td></tr>
+<tr><td><code>p.cong(f)</code>, <code>p.congd(f)</code></td><td><code>Path(f(x), f(y))</code>；<code>f</code> 是依赖函数时是 <code>PathP</code></td></tr>
+<tr><td><code>Path::funext(h)</code></td><td><code>Path(f, g)</code></td></tr>
+<tr><td><code>p.subst(motive, px)</code></td><td>由 <code>px : motive(x)</code> 得到 <code>motive(y)</code></td></tr>
+<tr><td><code>p.j(motive, d)</code></td><td>路径归纳</td></tr>
+<tr><td><code>transport(p, x)</code></td><td>由 <code>p : Path(A, B)</code> 和 <code>x : A</code> 得到 <code>B</code></td></tr>
+<tr><td><code>Path::from_id(p)</code>, <code>Path::to_id(p)</code></td><td><code>x === y</code> 与 <code>Path(x, y)</code> 互相转换</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>IsProp(A)</code>、<code>IsSet(A)</code>、<code>Contr(A)</code> 分别表示：在路径意义下，<code>A</code> 至多有一个元素、<code>A</code> 的相等证明唯一、
+<code>A</code> 恰好有一个元素。</p>
+<h2 id="传输与复合"><a class="header" href="#传输与复合">传输与复合</a></h2>
+<p><code>transp((i) =&gt; A, phi, x)</code> 把 <code>x</code> 从 <code>i0</code> 处的 <code>A</code> 移到 <code>i1</code> 处的 <code>A</code>。在 <code>phi</code> 为 <code>i1</code> 的地方它是恒等，
+那里 <code>A</code> 必须是常值的；通常 <code>phi</code> 是 <code>i0</code>。它按 <code>A</code> 的形状计算：</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+fn[A : Type, B : Type] through(p : Path(A, B), f : (A) -&gt; A, x : A) -&gt; (B, (B) -&gt; B, Int) {
+  transp((i) =&gt; (p(i), (p(i)) -&gt; p(i), Int), i0, (x, f, 3))
+}
+
+fn[A : Type, B : Type] third(p : Path(A, B), f : (A) -&gt; A, x : A) -&gt; Path(through(p, f, x).2, 3) {
+  (_) =&gt; 3
+}
+</code></pre>
+<p><strong>系统</strong> <code>[面 =&gt; e, ..]</code> 是只在某些面上有定义的元素；面是关于维度的条件，如 <code>i = i0</code>、
+<code>i = i0 &amp;&amp; j = i1</code>、<code>i = i0 || i = i1</code>。子句在重叠处必须一致。它的类型是 <code>Partial(phi, A)</code>，<code>phi</code>
+表示有定义的面：两个子句 <code>i = i0</code>、<code>i = i1</code> 对应 <code>i || !i</code>。</p>
+<p><code>hcomp((j) =&gt; [面 =&gt; 侧边, ..], base)</code> 给一个敞口的盒子加盖：<code>base</code> 是底面，侧边是沿 <code>j</code> 的线，从
+<code>base</code> 出发，结果是盒盖。</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+fn[A : Type, x : A, y : A, z : A] trans(p : Path(x, y), q : Path(y, z)) -&gt; Path(x, z) {
+  (i) =&gt; hcomp((j) =&gt; [i = i0 =&gt; x, i = i1 =&gt; q(j)], p(i))
+}
+
+fn[A : Type, x : A, y : A] trans_refl(p : Path(x, y)) -&gt; Path(p, trans(p, Path::refl)) {
+  (j) =&gt; (i) =&gt; hfill((_) =&gt; [i = i0 =&gt; x, i = i1 =&gt; y], p(i), j)
+}
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>运算</th><th>含义</th></tr>
+</thead>
+<tbody>
+<tr><td><code>hcomp((j) =&gt; [..], base)</code></td><td>复合</td></tr>
+<tr><td><code>hfill((j) =&gt; [..], base, j)</code></td><td>盒子的内部：<code>j = i0</code> 处是 <code>base</code>，<code>j = i1</code> 处是盒盖</td></tr>
+<tr><td><code>comp((j) =&gt; A, (j) =&gt; [..], base)</code></td><td>沿一族类型的复合</td></tr>
+<tr><td><code>fill((j) =&gt; A, (j) =&gt; [..], base, j)</code></td><td>它的填充</td></tr>
+<tr><td><code>Extension(A, phi, u)</code></td><td><code>A</code> 中在 <code>phi</code> 上等于 <code>u : Partial(phi, A)</code> 的元素；用 <code>inS(x)</code> 构造，用 <code>outS(x)</code> 取出</td></tr>
+</tbody>
+</table>
+</div>
+<p>没有类型标注时，复合的类型就是 <code>base</code> 的类型；也可以写 <code>hcomp[A](..)</code> 给出。</p>
+<h2 id="glue-与泛等公理"><a class="header" href="#glue-与泛等公理">Glue 与泛等公理</a></h2>
+<p>如果一个函数的所有纤维都可缩，它就是等价。<code>Equiv(A, B)</code> 有字段 <code>f</code> 和 <code>is_equiv</code>；通常用
+<code>Equiv::from_iso</code> 从一对互逆的函数构造。</p>
+<p><code>Glue(A, [面 =&gt; (T, e), ..])</code>（<code>e : Equiv(T, A)</code>）是一个类型：在面上是 <code>T</code>，其余地方是 <code>A</code>，沿 <code>e</code> 粘合。
+它的元素用 <code>glue([面 =&gt; t, ..], a)</code> 构造，其中 <code>a</code> 在面上是 <code>e.f(t)</code>；<code>unglue(g)</code> 取出 <code>a</code>。用它可以把
+等价变成类型之间的路径：</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+fn[A : Type, B : Type] ua(e : Equiv(A, B)) -&gt; Path(A, B) {
+  (i) =&gt; Glue(B, [i = i0 =&gt; (A, e), i = i1 =&gt; (B, Equiv::id(B))])
+}
+
+fn univalence(A : Type, B : Type) -&gt; Equiv(Path(A, B), Equiv(A, B)) {
+  Equiv::univalence(A, B)
+}
+
+let swap : Iso(Bool, Bool) = {
+  f: (b) =&gt; not(b),
+  g: (b) =&gt; not(b),
+  right: (b) =&gt; match b { true =&gt; (_) =&gt; true; false =&gt; (_) =&gt; false },
+  left: (b) =&gt; match b { true =&gt; (_) =&gt; true; false =&gt; (_) =&gt; false },
+}
+
+fn main {
+  let p : Path(Bool, Bool) = ua(Equiv::from_iso(swap))
+  println(transport(p, true))
+  println(transport(p.trans(p), true))
+  println(transport((i) =&gt; List[p(i)], Cons(true, Cons(false, Nil))))
+}
+</code></pre>
+<pre><code class="language-text">false
+true
+Cons(false, Cons(true, Nil))
+</code></pre>
+<p>泛等在这里不是公理：<code>Equiv::univalence</code> 在 Prelude 中由 <code>Glue</code> 证明，沿 <code>Equiv::ua(e)</code> 传输就是应用 <code>e</code>。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Prelude</th><th>类型</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Equiv::id(A)</code></td><td><code>Equiv(A, A)</code></td></tr>
+<tr><td><code>Equiv::from_iso(s)</code></td><td>由 <code>s : Iso(A, B)</code> 得到 <code>Equiv(A, B)</code></td></tr>
+<tr><td><code>Equiv::from_path(p)</code></td><td>由 <code>p : Path(A, B)</code> 得到 <code>Equiv(A, B)</code></td></tr>
+<tr><td><code>Equiv::ua(e)</code></td><td>由 <code>e : Equiv(A, B)</code> 得到 <code>Path(A, B)</code></td></tr>
+<tr><td><code>Equiv::ua_beta(e, x)</code></td><td><code>Path(transport(Equiv::ua(e), x), e.f(x))</code></td></tr>
+<tr><td><code>Equiv::ext(d, e, h)</code></td><td>由 <code>h : Path(d.f, e.f)</code> 得到 <code>Path(d, e)</code></td></tr>
+<tr><td><code>Equiv::univalence(A, B)</code></td><td><code>Equiv(Path(A, B), Equiv(A, B))</code></td></tr>
+</tbody>
+</table>
+</div>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../lang/staging.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../lang/hits.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../lang/staging.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../lang/hits.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../theme/moonbit-b0ead224.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

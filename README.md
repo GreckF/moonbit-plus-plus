@@ -10,7 +10,10 @@ top of MoonBit's `fn`, `enum`, `struct`, `trait`, `match`, `let mut`, loops,
 errors and `async`, it has dependent types, indexed types, dependent pattern
 matching, propositions and proofs (with a few tactics and controlled
 unfolding), algebraic effects, and staged metaprogramming (`code { e }` and
-`${ c }`, run when the program is checked).
+`${ c }`, run when the program is checked). With `#extension(cubical)` a package
+uses cubical type theory: paths, `Glue` and univalence that computes, higher
+inductive types, matching without K
+([examples/cubical.mbtpp](examples/cubical.mbtpp)).
 It comes with
 
 - a **dependent type checker**;
@@ -136,7 +139,8 @@ and [book/src](book/src) (an [mdBook](https://github.com/rust-lang/mdBook):
 `node scripts/check-book.mjs` checks the examples). The design
 notes are in [doc/mbtpp/proposal.md](doc/mbtpp/proposal.md) (algebraic effects:
 [doc/mbtpp/effects.md](doc/mbtpp/effects.md), staged metaprogramming:
-[doc/mbtpp/staging.md](doc/mbtpp/staging.md), in Chinese), the implementation in
+[doc/mbtpp/staging.md](doc/mbtpp/staging.md), cubical type theory:
+[doc/mbtpp/cubical.md](doc/mbtpp/cubical.md), in Chinese), the implementation in
 [doc/mbtpp/implementation.md](doc/mbtpp/implementation.md), and the references in
 [doc/mbtpp/references.md](doc/mbtpp/references.md).
 

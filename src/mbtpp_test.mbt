@@ -326,6 +326,19 @@ test "example unfolding" {
 }
 
 ///|
+test "example cubical" {
+  inspect(
+    run_example("cubical.mbtpp"),
+    content=(
+      #|2
+      #|-1
+      #|7
+      #|
+    ),
+  )
+}
+
+///|
 test "example effects_dt" {
   inspect(
     run_example("effects_dt.mbtpp"),

@@ -45,6 +45,7 @@ options(
 - main 包用 `options("is-main": true)` 标记。新版 `moon fmt` 会改写成
   `pkgtype(kind: "executable")`，两种写法都认。
 - 一个包的所有 `.mbtpp` 文件共享一个作用域；报错定位到具体文件。
+- `options("mbtpp-extensions": [ "cubical" ])` 为包打开[立方类型论](../lang/cubical.md)；`moon` 会忽略它。
 
 ## 检查顺序
 

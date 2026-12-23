@@ -1004,9 +1004,10 @@ test "cubical: derive(DecEq) without the K rule" {
         #|}
       ),
     ),
-  content=(
-    #|true
-  #|false
-  #|
-  ))
+    content=(
+      #|true
+      #|false
+      #|
+    ),
+  )
 }

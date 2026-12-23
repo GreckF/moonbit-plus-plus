@@ -31,6 +31,10 @@
 - [async Functions](lang/async.md)
 - [Algebraic Effects](lang/effects.md)
 - [Staged Metaprogramming](lang/staging.md)
+- [Cubical Type Theory](lang/cubical.md)
+  - [Higher Inductive Types](lang/hits.md)
+  - [Matching without K](lang/cubical-match.md)
+  - [Set-Level Cubical Type Theory](lang/set-level.md)
 - [Prelude](lang/prelude.md)
 
 # moonpp

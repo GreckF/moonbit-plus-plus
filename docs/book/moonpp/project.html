@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5d6f7d23.js";
+            window.path_to_searchindex_js = "../searchindex-79e12b7a.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-8396c56b.js"></script>
+        <script src="../toc-da61bf5f.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -218,6 +218,7 @@ options(
 <li>main 包用 <code>options("is-main": true)</code> 标记。新版 <code>moon fmt</code> 会改写成
 <code>pkgtype(kind: "executable")</code>，两种写法都认。</li>
 <li>一个包的所有 <code>.mbtpp</code> 文件共享一个作用域；报错定位到具体文件。</li>
+<li><code>options("mbtpp-extensions": [ "cubical" ])</code> 为包打开<a href="../lang/cubical.html">立方类型论</a>；<code>moon</code> 会忽略它。</li>
 </ul>
 <h2 id="检查顺序"><a class="header" href="#检查顺序">检查顺序</a></h2>
 <p>一个包的文件按文件名的字典序依次检查。名字可以互相引用（定义在后面的函数也能调用），但类型

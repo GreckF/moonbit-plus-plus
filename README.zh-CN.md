@@ -8,7 +8,8 @@
 一门使用 MoonBit 语法的小型依赖类型语言，用 MoonBit 编写。在 MoonBit 的 `fn`、`enum`、
 `struct`、`trait`、`match`、`let mut`、循环、错误和 `async` 之上，加入了依赖类型、索引类型、
 依赖模式匹配、命题与证明（以及简单的策略和受控展开）、代数效应，以及分阶段元编程（`code { e }` 与
-`${ c }`，在检查程序时运行）。包括：
+`${ c }`，在检查程序时运行）。写上 `#extension(cubical)` 的包使用立方类型论：路径、`Glue` 与可以计算的
+泛等公理、高阶归纳类型、不用 K 的匹配（[examples/cubical.mbtpp](examples/cubical.mbtpp)）。包括：
 
 - **依赖类型检查器**；
 - 树遍历的**解释器**；

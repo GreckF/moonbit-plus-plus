@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ddd48cab.js";
+            window.path_to_searchindex_js = "searchindex-9b8c39ae.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-f32828f8.js"></script>
+        <script src="toc-eff6c2fc.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -2631,6 +2631,509 @@ apart: a <code>Code[T]</code> can only be spliced and run.</li>
 <li><code>Code[T]</code> uses the uniform representation in compiled programs.</li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
+<h1 id="cubical-type-theory"><a class="header" href="#cubical-type-theory">Cubical Type Theory</a></h1>
+<p>By default an equation <code>a === b</code> is a proposition: all its proofs are equal, and nothing more can be
+said about them. <em>Cubical type theory</em> replaces this by <strong>paths</strong>: an equality of <code>a</code> and <code>b</code> is a
+function from an interval that is <code>a</code> at one end and <code>b</code> at the other. Function extensionality is
+then a definition, equivalent types are equal (univalence, which computes), and types can be defined
+with their equations (quotients, circles). It is an extension that a package switches on.</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+fn[A : Type, B : Type, f : (A) -&gt; B, g : (A) -&gt; B] funext(h : (x : A) -&gt; Path(f(x), g(x))) -&gt; Path(f, g) {
+  (i) =&gt; (x) =&gt; h(x)(i)
+}
+
+fn[A : Type, x : A, y : A] reverse(p : Path(x, y)) -&gt; Path(y, x) {
+  (i) =&gt; p(!i)
+}
+</code></pre>
+<h2 id="switching-it-on"><a class="header" href="#switching-it-on">Switching it on</a></h2>
+<p><code>#extension(cubical)</code> at the top of a file, before its declarations, switches the extension on for the
+whole package. Or list it in the <code>moon.pkg</code> of the package (for a <code>moon.pkg.json</code>, the field
+<code>"mbtpp-extensions"</code>):</p>
+<pre><code class="language-text">options(
+  "mbtpp-extensions": [ "cubical" ],
+)
+</code></pre>
+<p>In such a package:</p>
+<ul>
+<li>proofs are not irrelevant: two elements of a <code>Prop</code> are not equal by definition;</li>
+<li>pattern matching does not use the K rule (see <a href="#matching-without-k">Matching without K</a>);</li>
+<li>a function that takes functions has no implicit effect variable: write <code>fn[e] each(f : (Int) -&gt; Unit!e) -&gt; Unit!e</code>
+if <code>f</code> may have effects (see <a href="#algebraic-effects">Algebraic Effects</a>), because the lambda given for <code>f</code> may be
+a path, and paths have none;</li>
+<li><code>moonpp check</code>, <code>run</code> and <code>test</code> work, <code>moonpp build</code> does not: transport computes on types, which
+compiled programs do not have. Programs that use transport or composition are run by the type
+checker, which is slower than the interpreter.</li>
+</ul>
+<p><code>#extension(set-level-cubical)</code> is a variant where equality proofs are unique again, see
+<a href="#set-level-cubical-type-theory">Set-Level Cubical Type Theory</a>.</p>
+<h2 id="the-interval-and-paths"><a class="header" href="#the-interval-and-paths">The interval and paths</a></h2>
+<p>The interval <code>I</code> has the ends <code>i0</code> and <code>i1</code> and the operations <code>i &amp;&amp; j</code> (minimum), <code>i || j</code> (maximum) and
+<code>!i</code> (reversal), which satisfy the laws of a de Morgan algebra by definition. (<code>i &amp;&amp; !i</code> is not <code>i0</code>.) A
+variable <code>i : I</code> is a <em>dimension</em>; it cannot be matched on.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Type</th><th>Elements</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Path(x, y)</code></td><td><code>(i) =&gt; e</code>, where <code>e</code> is <code>x</code> at <code>i0</code> and <code>y</code> at <code>i1</code></td></tr>
+<tr><td><code>PathP((i) =&gt; A, x, y)</code></td><td>the same in a line of types: <code>x : A</code> at <code>i0</code>, <code>y : A</code> at <code>i1</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>A path is applied like a function: <code>p(i)</code>. <code>p(i0)</code> is <code>x</code> and <code>p(i1)</code> is <code>y</code> by definition. <code>h(x, i)</code> is
+<code>h(x)(i)</code>.</p>
+<p>The Prelude has the usual lemmas:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Lemma</th><th>Type</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Path::refl</code></td><td><code>Path(x, x)</code></td></tr>
+<tr><td><code>p.sym()</code>, <code>p.trans(q)</code></td><td>symmetry, transitivity</td></tr>
+<tr><td><code>p.cong(f)</code>, <code>p.congd(f)</code></td><td><code>Path(f(x), f(y))</code>, and for a dependent <code>f</code> a <code>PathP</code></td></tr>
+<tr><td><code>Path::funext(h)</code></td><td><code>Path(f, g)</code></td></tr>
+<tr><td><code>p.subst(motive, px)</code></td><td><code>motive(y)</code> from <code>px : motive(x)</code></td></tr>
+<tr><td><code>p.j(motive, d)</code></td><td>path induction</td></tr>
+<tr><td><code>transport(p, x)</code></td><td><code>B</code> from <code>p : Path(A, B)</code> and <code>x : A</code></td></tr>
+<tr><td><code>Path::from_id(p)</code>, <code>Path::to_id(p)</code></td><td>between <code>x === y</code> and <code>Path(x, y)</code></td></tr>
+</tbody>
+</table>
+</div>
+<p><code>IsProp(A)</code>, <code>IsSet(A)</code> and <code>Contr(A)</code> say that <code>A</code> has at most one element, that its equality proofs are
+unique, and that it has exactly one element, up to paths.</p>
+<h2 id="transport-and-composition"><a class="header" href="#transport-and-composition">Transport and composition</a></h2>
+<p><code>transp((i) =&gt; A, phi, x)</code> moves <code>x</code> from <code>A</code> at <code>i0</code> to <code>A</code> at <code>i1</code>. Where <code>phi</code> is <code>i1</code> it is the identity,
+and there <code>A</code> must be constant; usually <code>phi</code> is <code>i0</code>. It computes by the form of <code>A</code>:</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+fn[A : Type, B : Type] through(p : Path(A, B), f : (A) -&gt; A, x : A) -&gt; (B, (B) -&gt; B, Int) {
+  transp((i) =&gt; (p(i), (p(i)) -&gt; p(i), Int), i0, (x, f, 3))
+}
+
+fn[A : Type, B : Type] third(p : Path(A, B), f : (A) -&gt; A, x : A) -&gt; Path(through(p, f, x).2, 3) {
+  (_) =&gt; 3
+}
+</code></pre>
+<p>A <em>system</em> <code>[face =&gt; e, ..]</code> is an element that is only defined on some faces: a face is a condition on
+dimensions such as <code>i = i0</code>, <code>i = i0 &amp;&amp; j = i1</code> or <code>i = i0 || i = i1</code>. Clauses must agree where they
+overlap. Its type is <code>Partial(phi, A)</code>, <code>phi</code> being the faces: <code>i || !i</code> for the two clauses
+<code>i = i0</code>, <code>i = i1</code>.</p>
+<p><code>hcomp((j) =&gt; [face =&gt; side, ..], base)</code> closes an open box: <code>base</code> is the bottom, the sides are lines in
+<code>j</code> which start at <code>base</code>, and the result is the lid.</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+fn[A : Type, x : A, y : A, z : A] trans(p : Path(x, y), q : Path(y, z)) -&gt; Path(x, z) {
+  (i) =&gt; hcomp((j) =&gt; [i = i0 =&gt; x, i = i1 =&gt; q(j)], p(i))
+}
+
+fn[A : Type, x : A, y : A] trans_refl(p : Path(x, y)) -&gt; Path(p, trans(p, Path::refl)) {
+  (j) =&gt; (i) =&gt; hfill((_) =&gt; [i = i0 =&gt; x, i = i1 =&gt; y], p(i), j)
+}
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Operation</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>hcomp((j) =&gt; [..], base)</code></td><td>composition</td></tr>
+<tr><td><code>hfill((j) =&gt; [..], base, j)</code></td><td>the inside of the box: <code>base</code> at <code>j = i0</code>, the lid at <code>j = i1</code></td></tr>
+<tr><td><code>comp((j) =&gt; A, (j) =&gt; [..], base)</code></td><td>composition in a line of types</td></tr>
+<tr><td><code>fill((j) =&gt; A, (j) =&gt; [..], base, j)</code></td><td>its filler</td></tr>
+<tr><td><code>Extension(A, phi, u)</code></td><td>the elements of <code>A</code> that are <code>u : Partial(phi, A)</code> on <code>phi</code>; made with <code>inS(x)</code>, used with <code>outS(x)</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Without a type annotation, the type of the composition is that of <code>base</code>; <code>hcomp[A](..)</code> gives it.</p>
+<h2 id="glue-and-univalence"><a class="header" href="#glue-and-univalence">Glue and univalence</a></h2>
+<p>A function is an equivalence if all its fibres are contractible. <code>Equiv(A, B)</code> has the fields <code>f</code> and
+<code>is_equiv</code>; the usual way to make one is from two inverse functions, with <code>Equiv::from_iso</code>.</p>
+<p><code>Glue(A, [face =&gt; (T, e), ..])</code>, with <code>e : Equiv(T, A)</code>, is a type that is <code>T</code> on the face and <code>A</code> elsewhere,
+glued along <code>e</code>. Its elements are made with <code>glue([face =&gt; t, ..], a)</code>, where <code>a</code> is <code>e.f(t)</code> on the
+face, and <code>unglue(g)</code> gives <code>a</code>. With it, an equivalence is made into a path of types:</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+fn[A : Type, B : Type] ua(e : Equiv(A, B)) -&gt; Path(A, B) {
+  (i) =&gt; Glue(B, [i = i0 =&gt; (A, e), i = i1 =&gt; (B, Equiv::id(B))])
+}
+
+fn univalence(A : Type, B : Type) -&gt; Equiv(Path(A, B), Equiv(A, B)) {
+  Equiv::univalence(A, B)
+}
+
+let swap : Iso(Bool, Bool) = {
+  f: (b) =&gt; not(b),
+  g: (b) =&gt; not(b),
+  right: (b) =&gt; match b { true =&gt; (_) =&gt; true; false =&gt; (_) =&gt; false },
+  left: (b) =&gt; match b { true =&gt; (_) =&gt; true; false =&gt; (_) =&gt; false },
+}
+
+fn main {
+  let p : Path(Bool, Bool) = ua(Equiv::from_iso(swap))
+  println(transport(p, true))
+  println(transport(p.trans(p), true))
+  println(transport((i) =&gt; List[p(i)], Cons(true, Cons(false, Nil))))
+}
+</code></pre>
+<pre><code class="language-text">false
+true
+Cons(false, Cons(true, Nil))
+</code></pre>
+<p>Univalence is not an axiom here: <code>Equiv::univalence</code> is proved in the Prelude from <code>Glue</code>, and transport
+along <code>Equiv::ua(e)</code> applies <code>e</code>.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Prelude</th><th>Type</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Equiv::id(A)</code></td><td><code>Equiv(A, A)</code></td></tr>
+<tr><td><code>Equiv::from_iso(s)</code></td><td><code>Equiv(A, B)</code> from <code>s : Iso(A, B)</code></td></tr>
+<tr><td><code>Equiv::from_path(p)</code></td><td><code>Equiv(A, B)</code> from <code>p : Path(A, B)</code></td></tr>
+<tr><td><code>Equiv::ua(e)</code></td><td><code>Path(A, B)</code> from <code>e : Equiv(A, B)</code></td></tr>
+<tr><td><code>Equiv::ua_beta(e, x)</code></td><td><code>Path(transport(Equiv::ua(e), x), e.f(x))</code></td></tr>
+<tr><td><code>Equiv::ext(d, e, h)</code></td><td><code>Path(d, e)</code> from <code>h : Path(d.f, e.f)</code></td></tr>
+<tr><td><code>Equiv::univalence(A, B)</code></td><td><code>Equiv(Path(A, B), Equiv(A, B))</code></td></tr>
+</tbody>
+</table>
+</div>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="higher-inductive-types"><a class="header" href="#higher-inductive-types">Higher Inductive Types</a></h1>
+<p>With <a href="#cubical-type-theory"><code>#extension(cubical)</code></a> a constructor of an <code>enum</code> may return a <strong>path</strong> between elements
+of the type instead of an element. The type then has these equations built in.</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+enum Circle {
+  Base
+  Loop : Path(Circle::Base, Circle::Base)
+}
+
+enum Quotient(A : Type, R : (A, A) -&gt; Type) {
+  Class(a : A)
+  Equal(a : A, b : A, r : R(a, b)) : Path(Quotient::Class(a), Quotient::Class(b))
+}
+
+enum Trunc(A : Type) {
+  In(a : A)
+  Squash(x : Trunc(A), y : Trunc(A)) : Path(x, y)
+}
+
+enum Torus {
+  Point
+  LineA : Path(Torus::Point, Torus::Point)
+  LineB : Path(Torus::Point, Torus::Point)
+  Surface : PathP((i) =&gt; Path(Torus::LineA(i), Torus::LineA(i)), Torus::LineB, Torus::LineB)
+}
+</code></pre>
+<p>The path may be between paths (<code>Surface</code>), and its ends may mention earlier constructors and the
+arguments of this one. As an expression <code>Circle::Loop</code> is a path, so <code>Loop(i)</code> is an element of
+<code>Circle</code>, and <code>Loop(i0)</code> is <code>Base</code> by definition. As for other types, strict positivity is not
+checked.</p>
+<h2 id="matching"><a class="header" href="#matching">Matching</a></h2>
+<p>In a pattern a path constructor takes its dimensions as further arguments. The branch must agree with
+the match itself on the boundary of the constructor: a function on <code>Circle</code> is a point and a loop at
+that point.</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+enum Quotient(A : Type, R : (A, A) -&gt; Type) {
+  Class(a : A)
+  Equal(a : A, b : A, r : R(a, b)) : Path(Quotient::Class(a), Quotient::Class(b))
+}
+
+fn[A : Type, R : (A, A) -&gt; Type, B : Type] lift(f : (A) -&gt; B, h : (a : A, b : A, R(a, b)) -&gt; Path(f(a), f(b)), q : Quotient(A, R)) -&gt; B {
+  match q {
+    Class(a) =&gt; f(a)
+    Equal(a, b, r, i) =&gt; h(a, b, r)(i)
+  }
+}
+</code></pre>
+<p>If they do not agree, it is an error:</p>
+<pre><code class="language-text">fn f(c : Circle) -&gt; Bool {
+  match c {
+    Base =&gt; true
+    Loop(i) =&gt; false
+  }
+}
+
+error: the case of Loop(i) does not agree with its boundary when i = i0:
+  expected: true
+  actual:   false
+</code></pre>
+<p>So <code>c is Base</code>, which is <code>false</code> on <code>Loop(i)</code>, is rejected too. A match on such a type must be pure: without
+effects, errors, <code>return</code> or mutable variables. Its constructors are neither injective nor disjoint
+(<code>Trunc::In(1)</code> and <code>Trunc::In(2)</code> are equal), so equations between them cannot be matched. <code>derive</code>
+does not support path constructors.</p>
+<h2 id="example-the-winding-number"><a class="header" href="#example-the-winding-number">Example: the winding number</a></h2>
+<p>The loops of the circle are the integers: the successor function is an equivalence, so the circle has a
+family of types that is <code>Z2</code> over <code>Base</code> and goes one up along <code>Loop</code>. Transport in it counts how often
+a loop goes around.</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+enum Circle {
+  Base
+  Loop : Path(Circle::Base, Circle::Base)
+}
+
+enum Z2 {
+  Pos(Nat)
+  NegSuc(Nat)
+}
+
+fn suc(x : Z2) -&gt; Z2 {
+  match x {
+    Pos(n) =&gt; Pos(S(n))
+    NegSuc(Z) =&gt; Pos(Z)
+    NegSuc(S(n)) =&gt; NegSuc(n)
+  }
+}
+
+fn pred(x : Z2) -&gt; Z2 {
+  match x {
+    Pos(Z) =&gt; NegSuc(Z)
+    Pos(S(n)) =&gt; Pos(n)
+    NegSuc(n) =&gt; NegSuc(S(n))
+  }
+}
+
+let suc_iso : Iso(Z2, Z2) = {
+  f: suc,
+  g: pred,
+  right: (x) =&gt; match x {
+    Pos(Z) =&gt; Path::refl
+    Pos(S(_)) =&gt; Path::refl
+    NegSuc(_) =&gt; Path::refl
+  },
+  left: (x) =&gt; match x {
+    Pos(_) =&gt; Path::refl
+    NegSuc(Z) =&gt; Path::refl
+    NegSuc(S(_)) =&gt; Path::refl
+  },
+}
+
+fn cover(c : Circle) -&gt; Type {
+  match c {
+    Base =&gt; Z2
+    Loop(i) =&gt; Equiv::ua(Equiv::from_iso(suc_iso))(i)
+  }
+}
+
+fn winding(p : Path(Circle::Base, Circle::Base)) -&gt; Z2 {
+  transp((i) =&gt; cover(p(i)), i0, Pos(Z))
+}
+
+fn show(x : Z2) -&gt; String {
+  match x {
+    Pos(n) =&gt; n.to_string()
+    NegSuc(n) =&gt; "-" + S(n).to_string()
+  }
+}
+
+let loop_ : Path(Circle::Base, Circle::Base) = Circle::Loop
+
+fn main {
+  println(show(winding(loop_.trans(loop_).trans(loop_))))
+  println(show(winding(loop_.sym().trans(loop_.sym()))))
+}
+</code></pre>
+<pre><code class="language-text">3
+-2
+</code></pre>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="matching-without-k"><a class="header" href="#matching-without-k">Matching without K</a></h1>
+<p>Matching a proof of <code>x === x</code> with <code>Refl</code>, as <a href="#dependent-matching-and-refinement">dependent matching</a> normally allows, says
+that <code>Refl</code> is the only one (the <em>K rule</em>). In cubical type theory there may be others: <code>Equiv::ua</code> gives
+two different paths from <code>Bool</code> to <code>Bool</code>. So with <a href="#cubical-type-theory"><code>#extension(cubical)</code></a> matching on
+<a href="#enum-and-indexed-types">indexed types</a> is restricted, and computes on more than constructors.</p>
+<h2 id="what-can-be-matched"><a class="header" href="#what-can-be-matched">What can be matched</a></h2>
+<p>The indices of the type of the scrutinee must be distinct variables, or constructors applied to such, and
+the variables must not occur in the parameters of the type. The usual functions on <code>Vector[T](n)</code>,
+<code>Vector[T](S(n))</code> or <code>x === y</code> are fine:</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+enum Vector[T] : Nat -&gt; Type {
+  Nil : Vector[T](Z)
+  Cons[n : Nat](T, Vector[T](n)) : Vector[T](S(n))
+}
+
+fn[T, n : Nat] tail(v : Vector[T](S(n))) -&gt; Vector[T](n) {
+  match v {
+    Cons(_, xs) =&gt; xs
+  }
+}
+
+fn[A : Type, x : A, y : A, z : A] trans(p : x === y, q : y === z) -&gt; x === z {
+  match p {
+    Refl =&gt; q
+  }
+}
+
+fn[a : Nat, b : Nat] injective(p : S(a) === S(b)) -&gt; a === b {
+  match p {
+    Refl =&gt; Refl
+  }
+}
+
+fn[a : Nat] disjoint(p : Z === S(a)) -&gt; Int {
+  match p {}
+}
+</code></pre>
+<p>Others are refused:</p>
+<pre><code class="language-text">fn[A : Type, x : A] uip(p : x === x) -&gt; p === Refl {
+  match p {
+    Refl =&gt; Refl
+  }
+}
+
+error: cannot match on a value of type x === x without the K rule: the index x is also
+in its parameters. Its indices must be distinct variables or constructors applied to such;
+generalize them with `match e as x in T return R`
+</code></pre>
+<p>When two equations have to be matched, matching the first may identify the ends of the second. Do what
+does not need the second match first, and match the equations last. <code>derive(DecEq)</code> does so, but then
+the type of a field cannot depend on another field.</p>
+<p>The definitions of the Prelude that need K do not exist in these packages; using one is an error that says
+so. (Today every definition of the Prelude passes.)</p>
+<h2 id="transpx"><a class="header" href="#transpx">transpX</a></h2>
+<p>A vector can be transported along a path of lengths. The result need not have the length that <code>Nil</code> and
+<code>Cons</code> give, so it is a new kind of element, as in Cubical Agda: each indexed type has a further
+constructor, <code>transpX(line, phi, x)</code>, which moves <code>x</code> along a line of types where only the indices vary.
+It has no syntax; it appears in error messages. <code>transp</code> first moves the parameters, through the
+constructors, and then puts one <code>transpX</code> on the outside; <code>transpX</code> of a line that is constant on <code>phi = i1</code>
+is <code>x</code>.</p>
+<p>A match needs no branch for it: the compiler adds one, which transports the result of matching <code>x</code> along
+the same path. So functions on indexed types compute on transported values:</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+enum Vector[T] : Nat -&gt; Type {
+  Nil : Vector[T](Z)
+  Cons[n : Nat](T, Vector[T](n)) : Vector[T](S(n))
+}
+
+fn[n : Nat] sum(v : Vector[Int](n)) -&gt; Int {
+  match v {
+    Nil =&gt; 0
+    Cons(x, xs) =&gt; x + sum(xs)
+  }
+}
+
+fn[T, n : Nat] tail(v : Vector[T](S(n))) -&gt; Vector[T](n) {
+  match v {
+    Cons(_, xs) =&gt; xs
+  }
+}
+
+fn plus_zero(n : Nat) -&gt; Path(n + Z, n) {
+  match n {
+    Z =&gt; Path::refl
+    S(m) =&gt; (i) =&gt; S(plus_zero(m)(i))
+  }
+}
+
+let v : Vector[Int](3 + Z) = Cons(1, Cons(2, Cons(3, Nil)))
+
+let w : Vector[Int](3) = transp((i) =&gt; Vector[Int](plus_zero(3)(i)), i0, v)
+
+let computes : Path(sum(tail(w)), 5) = Path::refl
+
+fn main {
+  println(sum(w))
+}
+</code></pre>
+<pre><code class="language-text">6
+</code></pre>
+<h2 id="injectivity"><a class="header" href="#injectivity">Injectivity</a></h2>
+<p>In <code>tail(w)</code> the lengths along the path are <code>S(..)</code>, and the branch for <code>transpX</code> needs the lengths of the
+tail: what is under <code>S</code>. Constructors are injective, also along a path: if both ends of a path of <code>Nat</code>
+are successors so is every point of it, and the predecessor of each point is defined. The checker uses
+this for any path between <code>S(a)</code> and <code>S(b)</code>, also a variable one:</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+enum Vector[T] : Nat -&gt; Type {
+  Nil : Vector[T](Z)
+  Cons[n : Nat](T, Vector[T](n)) : Vector[T](S(n))
+}
+
+fn[T, n : Nat] head(v : Vector[T](S(n))) -&gt; T {
+  match v {
+    Cons(x, _) =&gt; x
+  }
+}
+
+fn[a : Nat, b : Nat] along(q : Path(S(a), S(b)), v : Vector[Int](a)) -&gt; Path(head(transp((j) =&gt; Vector[Int](q(j)), i0, Cons(5, v))), 5) {
+  Path::refl
+}
+</code></pre>
+<p>The constructors of <a href="#higher-inductive-types">higher inductive types</a> are not injective, and an index of such a type can
+only be matched when it is a variable.</p>
+<p>A match with effects, errors or mutable variables, or guards that have them, is run as usual but does
+not compute on <code>transpX</code> in types.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="set-level-cubical-type-theory"><a class="header" href="#set-level-cubical-type-theory">Set-Level Cubical Type Theory</a></h1>
+<p><code>#extension(set-level-cubical)</code> is for those who want function extensionality and quotients but no
+univalence. It is based on XTT, “a cubical language for Bishop sets” by Sterling, Angiuli and Gratzer:
+the paths of <a href="#cubical-type-theory">cubical type theory</a> with <strong>boundary separation</strong>. Two elements that agree at
+both ends of a dimension are equal <em>by definition</em>, so any two paths with the same ends are:</p>
+<pre><code class="language-moonbit">#extension(set-level-cubical)
+
+fn[A : Type, x : A, y : A] unique(p : Path(x, y), q : Path(x, y)) -&gt; p === q {
+  Refl
+}
+
+fn[A : Type, x : A, y : A, z : A, w : A] assoc(p : Path(x, y), q : Path(y, z), r : Path(z, w)) -&gt; p.trans(q).trans(r) === p.trans(q.trans(r)) {
+  Refl
+}
+
+fn[A : Type, B : Type, f : (A) -&gt; B, g : (A) -&gt; B] funext(h : (x : A) -&gt; Path(f(x), g(x))) -&gt; Path(f, g) {
+  (i) =&gt; (x) =&gt; h(x)(i)
+}
+</code></pre>
+<h2 id="differences-from-cubical"><a class="header" href="#differences-from-cubical">Differences from cubical</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th></th><th><code>cubical</code></th><th><code>set-level-cubical</code></th></tr>
+</thead>
+<tbody>
+<tr><td>two paths with the same ends</td><td>may differ</td><td>equal by definition</td></tr>
+<tr><td><code>transp</code> along a line with equal ends</td><td>equal to the identity up to a path</td><td>the identity by definition</td></tr>
+<tr><td>matching with K</td><td>refused</td><td>allowed</td></tr>
+<tr><td><code>Glue</code>, univalence</td><td>yes</td><td>no: it contradicts the uniqueness of paths</td></tr>
+<tr><td>higher inductive types</td><td>yes</td><td>yes, but all types are sets</td></tr>
+</tbody>
+</table>
+</div>
+<p>Proofs of a <code>Prop</code> are not irrelevant by definition in either. Both extensions cannot be used in one
+package. What does not use <code>Glue</code> or K means the same in both.</p>
+<pre><code class="language-moonbit">#extension(set-level-cubical)
+
+fn[A : Type, x : A] k(p : x === x) -&gt; p === Refl {
+  match p {
+    Refl =&gt; Refl
+  }
+}
+
+fn[A : Type] regular(x : A) -&gt; transp((_) =&gt; A, i0, x) === x {
+  Refl
+}
+
+enum Quotient(A : Type, R : (A, A) -&gt; Type) {
+  Class(a : A)
+  Equal(a : A, b : A, r : R(a, b)) : Path(Quotient::Class(a), Quotient::Class(b))
+}
+
+fn[A : Type, R : (A, A) -&gt; Type] effective_set(x : Quotient(A, R), y : Quotient(A, R), p : Path(x, y), q : Path(x, y)) -&gt; Path(p, q) {
+  Path::uip(p, q)
+}
+</code></pre>
+<p>Since the paths of a quotient are unique without adding a constructor for it, functions on it only need to
+respect the relation.</p>
+<p>The interval is still that of cubical type theory, with <code>&amp;&amp;</code>, <code>||</code> and <code>!</code>. (The XTT of the paper has none
+of these operations, and has neither higher inductive types nor the K rule as a principle of matching.)</p>
+<div style="break-before: page; page-break-before: always;"></div>
 <h1 id="prelude"><a class="header" href="#prelude">Prelude</a></h1>
 <p>The Prelude is loaded automatically into every program (<code>moonpp --no-prelude</code> turns it off). A
 declaration of the program with the name of a Prelude type or trait replaces it: the Prelude’s
@@ -2745,6 +3248,8 @@ defaults to the last segment of the path.</li>
 <li>The main package is marked with <code>options("is-main": true)</code>. Newer versions of <code>moon fmt</code> rewrite
 this as <code>pkgtype(kind: "executable")</code>; both forms are accepted.</li>
 <li>All <code>.mbtpp</code> files of a package share one scope; errors point to the specific file.</li>
+<li><code>options("mbtpp-extensions": [ "cubical" ])</code> switches on <a href="#cubical-type-theory">cubical type theory</a> for
+the package; <code>moon</code> ignores it.</li>
 </ul>
 <h2 id="check-order"><a class="header" href="#check-order">Check order</a></h2>
 <p>The files of a package are checked one after another in lexicographic order of file name. Names can
@@ -3490,6 +3995,10 @@ named like the Prelude’s <code>BigInt</code> methods (<code>to_string</code> w
 comparisons and conversions.</li>
 <li>When functions with mutable state are run during type checking, calls that use arrays, imported functions or lambdas capturing <code>let mut</code> variables are not run (see <a href="#mutable-state-and-loops">Mutable State and Loops</a>).</li>
 <li>The limitations of staged metaprogramming are in <a href="#limitations-1">Staged Metaprogramming</a>: imported MoonBit functions can only be called from generators in <code>moonpp</code> (which needs <code>moon</code>); a splice that uses the variables of the code it is in cannot have effects; in generated code, a recursive local function nested in another one is not specialized (its splices are left for run time).</li>
+<li>Packages of <a href="#cubical-type-theory">cubical type theory</a> cannot be compiled to MoonBit; programs that use
+transport or composition are run by the type checker, which is slower, and cannot call imported MoonBit
+functions. <code>derive</code> does not support path constructors, and matches on higher inductive types must be
+pure.</li>
 <li>Time limits are measured in wall-clock time, so a file may time out on a slower machine (see <a href="#time-limits">Time limits</a>).</li>
 </ul>
 <h2 id="imports"><a class="header" href="#imports">Imports</a></h2>

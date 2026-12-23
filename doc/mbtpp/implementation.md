@@ -28,7 +28,15 @@
     expansion of the splices of stage 0 once a package is checked.
   - `ffi.mbt`: calls of imported MoonBit functions by splices, through a
     host (see [staging.md](staging.md)): the text of values, callbacks.
-  - `prelude.mbt`: the prelude, written in MoonBit++.
+  - `cubical*.mbt`, `elab_cubical.mbt`, `pretty_cubical.mbt`: the extensions
+    `cubical` and `set-level-cubical` (see [cubical.md](cubical.md), in
+    Chinese): the interval, paths and `Glue` (`cubical.mbt`), transport and
+    composition (`cubical_kan.mbt`), eliminators of indexed and higher
+    inductive types and the case trees that matches compile to
+    (`cubical_match.mbt`, `cubical_tree.mbt`), running programs with the
+    evaluator (`cubical_run.mbt`), the surface syntax (`elab_cubical.mbt`).
+  - `prelude.mbt`: the prelude, written in MoonBit++; `prelude_cubical.mbt`:
+    what the cubical extensions add to it, with the proof of univalence.
 - `src/interp`: a tree-walking interpreter over elaborated core terms.
 - `src/codegen`: the compiler to MoonBit (see below).
 - `src/moonpp`: the `moonpp` build tool (projects, packages, `moon` calls

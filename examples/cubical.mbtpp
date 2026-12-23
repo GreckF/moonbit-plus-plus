@@ -1,0 +1,115 @@
+// Cubical type theory: paths, univalence that computes, and higher inductive
+// types (see the manual). It is switched on for a package by
+
+#extension(cubical)
+
+// Equality is a path: a function from the interval. So functions that agree
+// everywhere are equal, by swapping the arguments.
+fn[A : Type, B : Type, f : (A) -> B, g : (A) -> B] funext(h : (x : A) -> Path(f(x), g(x))) -> Path(f, g) {
+  (i) => (x) => h(x)(i)
+}
+
+// Glue makes a path of types from an equivalence, and univalence is a theorem.
+fn[A : Type, B : Type] ua(e : Equiv(A, B)) -> Path(A, B) {
+  (i) => Glue(B, [i = i0 => (A, e), i = i1 => (B, Equiv::id(B))])
+}
+
+fn univalence(A : Type, B : Type) -> Equiv(Path(A, B), Equiv(A, B)) {
+  Equiv::univalence(A, B)
+}
+
+// The circle: a point and a path from it to itself.
+enum Circle {
+  Base
+  Loop : Path(Circle::Base, Circle::Base)
+}
+
+// The integers: n, and -(n + 1).
+enum Z2 {
+  Pos(Nat)
+  NegSuc(Nat)
+}
+
+fn suc(x : Z2) -> Z2 {
+  match x {
+    Pos(n) => Pos(S(n))
+    NegSuc(Z) => Pos(Z)
+    NegSuc(S(n)) => NegSuc(n)
+  }
+}
+
+fn pred(x : Z2) -> Z2 {
+  match x {
+    Pos(Z) => NegSuc(Z)
+    Pos(S(n)) => Pos(n)
+    NegSuc(n) => NegSuc(S(n))
+  }
+}
+
+let suc_iso : Iso(Z2, Z2) = {
+  f: suc,
+  g: pred,
+  right: (x) => match x {
+    Pos(Z) => Path::refl
+    Pos(S(_)) => Path::refl
+    NegSuc(_) => Path::refl
+  },
+  left: (x) => match x {
+    Pos(_) => Path::refl
+    NegSuc(Z) => Path::refl
+    NegSuc(S(_)) => Path::refl
+  },
+}
+
+// The universal cover of the circle: going around Loop adds one.
+fn cover(c : Circle) -> Type {
+  match c {
+    Base => Z2
+    Loop(i) => ua(Equiv::from_iso(suc_iso))(i)
+  }
+}
+
+// How often a loop goes around.
+fn winding(p : Path(Circle::Base, Circle::Base)) -> Z2 {
+  transp((i) => cover(p(i)), i0, Pos(Z))
+}
+
+fn show(x : Z2) -> String {
+  match x {
+    Pos(n) => n.to_string()
+    NegSuc(n) => "-" + S(n).to_string()
+  }
+}
+
+let once : Path(Circle::Base, Circle::Base) = Circle::Loop
+
+// Vectors transported along a path of lengths: matching computes on them.
+enum Vector[T] : Nat -> Type {
+  Nil : Vector[T](Z)
+  Cons[n : Nat](T, Vector[T](n)) : Vector[T](S(n))
+}
+
+fn[n : Nat] sum(v : Vector[Int](n)) -> Int {
+  match v {
+    Nil => 0
+    Cons(x, xs) => x + sum(xs)
+  }
+}
+
+fn plus_zero(n : Nat) -> Path(n + Z, n) {
+  match n {
+    Z => Path::refl
+    S(m) => (i) => S(plus_zero(m)(i))
+  }
+}
+
+fn drop_zero(n : Nat, v : Vector[Int](n + Z)) -> Vector[Int](n) {
+  transp((i) => Vector[Int](plus_zero(n)(i)), i0, v)
+}
+
+fn main {
+  println(show(winding(once.trans(once))))
+  println(show(winding(once.sym())))
+  let v : Vector[Int](2 + Z) = Cons(3, Cons(4, Nil))
+  println(sum(drop_zero(2, v)))
+}

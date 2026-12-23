@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-5d6f7d23.js";
+            window.path_to_searchindex_js = "searchindex-79e12b7a.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-8396c56b.js"></script>
+        <script src="toc-da61bf5f.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -2512,6 +2512,486 @@ fn norm() -&gt; Double {
 <li><code>Code[T]</code> 在编译后的程序里使用统一表示。</li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
+<h1 id="立方类型论"><a class="header" href="#立方类型论">立方类型论</a></h1>
+<p>默认情况下，等式 <code>a === b</code> 是命题：它的所有证明都相等，除此之外没有更多信息。<strong>立方类型论</strong>（cubical
+type theory）把它换成<strong>路径</strong>：<code>a</code> 与 <code>b</code> 的相等是一个从区间出发的函数，在一端是 <code>a</code>，在另一端是
+<code>b</code>。于是函数外延性只是一个定义，等价的类型相等（泛等公理，而且可以计算），还可以连同等式一起定义
+类型（商类型、圆）。它是一个需要在包中打开的扩展。</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+fn[A : Type, B : Type, f : (A) -&gt; B, g : (A) -&gt; B] funext(h : (x : A) -&gt; Path(f(x), g(x))) -&gt; Path(f, g) {
+  (i) =&gt; (x) =&gt; h(x)(i)
+}
+
+fn[A : Type, x : A, y : A] reverse(p : Path(x, y)) -&gt; Path(y, x) {
+  (i) =&gt; p(!i)
+}
+</code></pre>
+<h2 id="打开扩展"><a class="header" href="#打开扩展">打开扩展</a></h2>
+<p>在文件开头、所有声明之前写 <code>#extension(cubical)</code>，就为整个包打开这个扩展。也可以写在包的 <code>moon.pkg</code>
+中（<code>moon.pkg.json</code> 中是 <code>"mbtpp-extensions"</code> 字段）：</p>
+<pre><code class="language-text">options(
+  "mbtpp-extensions": [ "cubical" ],
+)
+</code></pre>
+<p>在这样的包中：</p>
+<ul>
+<li>证明不再无关：<code>Prop</code> 的两个元素不再按定义相等；</li>
+<li>模式匹配不使用 K 规则（见<a href="#不用-k-的匹配">不用 K 的匹配</a>）；</li>
+<li>以函数为参数的函数没有隐式的效应变量：如果 <code>f</code> 可以有效应，要写出
+<code>fn[e] each(f : (Int) -&gt; Unit!e) -&gt; Unit!e</code>（见<a href="#代数效应">代数效应</a>），因为传给 <code>f</code> 的 lambda
+可能是路径，而路径没有效应；</li>
+<li><code>moonpp check</code>、<code>run</code>、<code>test</code> 可用，<code>moonpp build</code> 不可用：传输要对类型计算，而编译后的程序中没有
+类型。用到传输或复合的程序由类型检查器运行，比解释器慢。</li>
+</ul>
+<p><code>#extension(set-level-cubical)</code> 是等式证明重新唯一的变体，见<a href="#集合层面的立方类型论">集合层面的立方类型论</a>。</p>
+<h2 id="区间与路径"><a class="header" href="#区间与路径">区间与路径</a></h2>
+<p>区间 <code>I</code> 有两个端点 <code>i0</code>、<code>i1</code> 和运算 <code>i &amp;&amp; j</code>（最小值）、<code>i || j</code>（最大值）、<code>!i</code>（反向），它们按定义满足
+de Morgan 代数的定律（<code>i &amp;&amp; !i</code> 不是 <code>i0</code>）。变量 <code>i : I</code> 称为一个<strong>维度</strong>，不能对它做匹配。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>类型</th><th>元素</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Path(x, y)</code></td><td><code>(i) =&gt; e</code>，其中 <code>e</code> 在 <code>i0</code> 处是 <code>x</code>，在 <code>i1</code> 处是 <code>y</code></td></tr>
+<tr><td><code>PathP((i) =&gt; A, x, y)</code></td><td>同上，但类型也沿路径变化：<code>x</code> 属于 <code>i0</code> 处的 <code>A</code>，<code>y</code> 属于 <code>i1</code> 处的 <code>A</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>路径像函数一样应用：<code>p(i)</code>。按定义 <code>p(i0)</code> 就是 <code>x</code>，<code>p(i1)</code> 就是 <code>y</code>。<code>h(x, i)</code> 即 <code>h(x)(i)</code>。</p>
+<p>Prelude 提供常用的引理：</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>引理</th><th>类型</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Path::refl</code></td><td><code>Path(x, x)</code></td></tr>
+<tr><td><code>p.sym()</code>, <code>p.trans(q)</code></td><td>对称、传递</td></tr>
+<tr><td><code>p.cong(f)</code>, <code>p.congd(f)</code></td><td><code>Path(f(x), f(y))</code>；<code>f</code> 是依赖函数时是 <code>PathP</code></td></tr>
+<tr><td><code>Path::funext(h)</code></td><td><code>Path(f, g)</code></td></tr>
+<tr><td><code>p.subst(motive, px)</code></td><td>由 <code>px : motive(x)</code> 得到 <code>motive(y)</code></td></tr>
+<tr><td><code>p.j(motive, d)</code></td><td>路径归纳</td></tr>
+<tr><td><code>transport(p, x)</code></td><td>由 <code>p : Path(A, B)</code> 和 <code>x : A</code> 得到 <code>B</code></td></tr>
+<tr><td><code>Path::from_id(p)</code>, <code>Path::to_id(p)</code></td><td><code>x === y</code> 与 <code>Path(x, y)</code> 互相转换</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>IsProp(A)</code>、<code>IsSet(A)</code>、<code>Contr(A)</code> 分别表示：在路径意义下，<code>A</code> 至多有一个元素、<code>A</code> 的相等证明唯一、
+<code>A</code> 恰好有一个元素。</p>
+<h2 id="传输与复合"><a class="header" href="#传输与复合">传输与复合</a></h2>
+<p><code>transp((i) =&gt; A, phi, x)</code> 把 <code>x</code> 从 <code>i0</code> 处的 <code>A</code> 移到 <code>i1</code> 处的 <code>A</code>。在 <code>phi</code> 为 <code>i1</code> 的地方它是恒等，
+那里 <code>A</code> 必须是常值的；通常 <code>phi</code> 是 <code>i0</code>。它按 <code>A</code> 的形状计算：</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+fn[A : Type, B : Type] through(p : Path(A, B), f : (A) -&gt; A, x : A) -&gt; (B, (B) -&gt; B, Int) {
+  transp((i) =&gt; (p(i), (p(i)) -&gt; p(i), Int), i0, (x, f, 3))
+}
+
+fn[A : Type, B : Type] third(p : Path(A, B), f : (A) -&gt; A, x : A) -&gt; Path(through(p, f, x).2, 3) {
+  (_) =&gt; 3
+}
+</code></pre>
+<p><strong>系统</strong> <code>[面 =&gt; e, ..]</code> 是只在某些面上有定义的元素；面是关于维度的条件，如 <code>i = i0</code>、
+<code>i = i0 &amp;&amp; j = i1</code>、<code>i = i0 || i = i1</code>。子句在重叠处必须一致。它的类型是 <code>Partial(phi, A)</code>，<code>phi</code>
+表示有定义的面：两个子句 <code>i = i0</code>、<code>i = i1</code> 对应 <code>i || !i</code>。</p>
+<p><code>hcomp((j) =&gt; [面 =&gt; 侧边, ..], base)</code> 给一个敞口的盒子加盖：<code>base</code> 是底面，侧边是沿 <code>j</code> 的线，从
+<code>base</code> 出发，结果是盒盖。</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+fn[A : Type, x : A, y : A, z : A] trans(p : Path(x, y), q : Path(y, z)) -&gt; Path(x, z) {
+  (i) =&gt; hcomp((j) =&gt; [i = i0 =&gt; x, i = i1 =&gt; q(j)], p(i))
+}
+
+fn[A : Type, x : A, y : A] trans_refl(p : Path(x, y)) -&gt; Path(p, trans(p, Path::refl)) {
+  (j) =&gt; (i) =&gt; hfill((_) =&gt; [i = i0 =&gt; x, i = i1 =&gt; y], p(i), j)
+}
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>运算</th><th>含义</th></tr>
+</thead>
+<tbody>
+<tr><td><code>hcomp((j) =&gt; [..], base)</code></td><td>复合</td></tr>
+<tr><td><code>hfill((j) =&gt; [..], base, j)</code></td><td>盒子的内部：<code>j = i0</code> 处是 <code>base</code>，<code>j = i1</code> 处是盒盖</td></tr>
+<tr><td><code>comp((j) =&gt; A, (j) =&gt; [..], base)</code></td><td>沿一族类型的复合</td></tr>
+<tr><td><code>fill((j) =&gt; A, (j) =&gt; [..], base, j)</code></td><td>它的填充</td></tr>
+<tr><td><code>Extension(A, phi, u)</code></td><td><code>A</code> 中在 <code>phi</code> 上等于 <code>u : Partial(phi, A)</code> 的元素；用 <code>inS(x)</code> 构造，用 <code>outS(x)</code> 取出</td></tr>
+</tbody>
+</table>
+</div>
+<p>没有类型标注时，复合的类型就是 <code>base</code> 的类型；也可以写 <code>hcomp[A](..)</code> 给出。</p>
+<h2 id="glue-与泛等公理"><a class="header" href="#glue-与泛等公理">Glue 与泛等公理</a></h2>
+<p>如果一个函数的所有纤维都可缩，它就是等价。<code>Equiv(A, B)</code> 有字段 <code>f</code> 和 <code>is_equiv</code>；通常用
+<code>Equiv::from_iso</code> 从一对互逆的函数构造。</p>
+<p><code>Glue(A, [面 =&gt; (T, e), ..])</code>（<code>e : Equiv(T, A)</code>）是一个类型：在面上是 <code>T</code>，其余地方是 <code>A</code>，沿 <code>e</code> 粘合。
+它的元素用 <code>glue([面 =&gt; t, ..], a)</code> 构造，其中 <code>a</code> 在面上是 <code>e.f(t)</code>；<code>unglue(g)</code> 取出 <code>a</code>。用它可以把
+等价变成类型之间的路径：</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+fn[A : Type, B : Type] ua(e : Equiv(A, B)) -&gt; Path(A, B) {
+  (i) =&gt; Glue(B, [i = i0 =&gt; (A, e), i = i1 =&gt; (B, Equiv::id(B))])
+}
+
+fn univalence(A : Type, B : Type) -&gt; Equiv(Path(A, B), Equiv(A, B)) {
+  Equiv::univalence(A, B)
+}
+
+let swap : Iso(Bool, Bool) = {
+  f: (b) =&gt; not(b),
+  g: (b) =&gt; not(b),
+  right: (b) =&gt; match b { true =&gt; (_) =&gt; true; false =&gt; (_) =&gt; false },
+  left: (b) =&gt; match b { true =&gt; (_) =&gt; true; false =&gt; (_) =&gt; false },
+}
+
+fn main {
+  let p : Path(Bool, Bool) = ua(Equiv::from_iso(swap))
+  println(transport(p, true))
+  println(transport(p.trans(p), true))
+  println(transport((i) =&gt; List[p(i)], Cons(true, Cons(false, Nil))))
+}
+</code></pre>
+<pre><code class="language-text">false
+true
+Cons(false, Cons(true, Nil))
+</code></pre>
+<p>泛等在这里不是公理：<code>Equiv::univalence</code> 在 Prelude 中由 <code>Glue</code> 证明，沿 <code>Equiv::ua(e)</code> 传输就是应用 <code>e</code>。</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Prelude</th><th>类型</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Equiv::id(A)</code></td><td><code>Equiv(A, A)</code></td></tr>
+<tr><td><code>Equiv::from_iso(s)</code></td><td>由 <code>s : Iso(A, B)</code> 得到 <code>Equiv(A, B)</code></td></tr>
+<tr><td><code>Equiv::from_path(p)</code></td><td>由 <code>p : Path(A, B)</code> 得到 <code>Equiv(A, B)</code></td></tr>
+<tr><td><code>Equiv::ua(e)</code></td><td>由 <code>e : Equiv(A, B)</code> 得到 <code>Path(A, B)</code></td></tr>
+<tr><td><code>Equiv::ua_beta(e, x)</code></td><td><code>Path(transport(Equiv::ua(e), x), e.f(x))</code></td></tr>
+<tr><td><code>Equiv::ext(d, e, h)</code></td><td>由 <code>h : Path(d.f, e.f)</code> 得到 <code>Path(d, e)</code></td></tr>
+<tr><td><code>Equiv::univalence(A, B)</code></td><td><code>Equiv(Path(A, B), Equiv(A, B))</code></td></tr>
+</tbody>
+</table>
+</div>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="高阶归纳类型"><a class="header" href="#高阶归纳类型">高阶归纳类型</a></h1>
+<p>打开 <a href="#立方类型论"><code>#extension(cubical)</code></a> 后，<code>enum</code> 的构造子可以不返回该类型的元素，而返回元素之间的
+<strong>路径</strong>：类型自带这些等式。</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+enum Circle {
+  Base
+  Loop : Path(Circle::Base, Circle::Base)
+}
+
+enum Quotient(A : Type, R : (A, A) -&gt; Type) {
+  Class(a : A)
+  Equal(a : A, b : A, r : R(a, b)) : Path(Quotient::Class(a), Quotient::Class(b))
+}
+
+enum Trunc(A : Type) {
+  In(a : A)
+  Squash(x : Trunc(A), y : Trunc(A)) : Path(x, y)
+}
+
+enum Torus {
+  Point
+  LineA : Path(Torus::Point, Torus::Point)
+  LineB : Path(Torus::Point, Torus::Point)
+  Surface : PathP((i) =&gt; Path(Torus::LineA(i), Torus::LineA(i)), Torus::LineB, Torus::LineB)
+}
+</code></pre>
+<p>路径可以是路径之间的路径（<code>Surface</code>），端点可以用到前面的构造子和这个构造子自己的参数。作为表达式，
+<code>Circle::Loop</code> 是一条路径，所以 <code>Loop(i)</code> 是 <code>Circle</code> 的元素，而 <code>Loop(i0)</code> 按定义就是 <code>Base</code>。与其他类型
+一样，不做严格正性检查。</p>
+<h2 id="匹配"><a class="header" href="#匹配">匹配</a></h2>
+<p>在模式中，路径构造子把维度作为额外的参数。它的分支在构造子的边界上必须与整个匹配一致：<code>Circle</code> 上的
+函数就是一个点和这个点上的一条回路。</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+enum Quotient(A : Type, R : (A, A) -&gt; Type) {
+  Class(a : A)
+  Equal(a : A, b : A, r : R(a, b)) : Path(Quotient::Class(a), Quotient::Class(b))
+}
+
+fn[A : Type, R : (A, A) -&gt; Type, B : Type] lift(f : (A) -&gt; B, h : (a : A, b : A, R(a, b)) -&gt; Path(f(a), f(b)), q : Quotient(A, R)) -&gt; B {
+  match q {
+    Class(a) =&gt; f(a)
+    Equal(a, b, r, i) =&gt; h(a, b, r)(i)
+  }
+}
+</code></pre>
+<p>如果不一致，就会报错：</p>
+<pre><code class="language-text">fn f(c : Circle) -&gt; Bool {
+  match c {
+    Base =&gt; true
+    Loop(i) =&gt; false
+  }
+}
+
+error: the case of Loop(i) does not agree with its boundary when i = i0:
+  expected: true
+  actual:   false
+</code></pre>
+<p>所以 <code>c is Base</code>（它在 <code>Loop(i)</code> 上是 <code>false</code>）也会被拒绝。对这种类型的匹配必须是纯的：没有效应、错误、
+<code>return</code> 和可变变量。它的构造子既不是单射也不互斥（<code>Trunc::In(1)</code> 与 <code>Trunc::In(2)</code> 相等），所以不能匹配
+它们之间的等式。<code>derive</code> 不支持路径构造子。</p>
+<h2 id="例子环绕数"><a class="header" href="#例子环绕数">例子：环绕数</a></h2>
+<p>圆的回路就是整数：后继函数是等价，所以圆上有一族类型，在 <code>Base</code> 处是 <code>Z2</code>，沿 <code>Loop</code> 走一圈就加一。
+在这族类型中传输，就数出了一条回路绕了几圈。</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+enum Circle {
+  Base
+  Loop : Path(Circle::Base, Circle::Base)
+}
+
+enum Z2 {
+  Pos(Nat)
+  NegSuc(Nat)
+}
+
+fn suc(x : Z2) -&gt; Z2 {
+  match x {
+    Pos(n) =&gt; Pos(S(n))
+    NegSuc(Z) =&gt; Pos(Z)
+    NegSuc(S(n)) =&gt; NegSuc(n)
+  }
+}
+
+fn pred(x : Z2) -&gt; Z2 {
+  match x {
+    Pos(Z) =&gt; NegSuc(Z)
+    Pos(S(n)) =&gt; Pos(n)
+    NegSuc(n) =&gt; NegSuc(S(n))
+  }
+}
+
+let suc_iso : Iso(Z2, Z2) = {
+  f: suc,
+  g: pred,
+  right: (x) =&gt; match x {
+    Pos(Z) =&gt; Path::refl
+    Pos(S(_)) =&gt; Path::refl
+    NegSuc(_) =&gt; Path::refl
+  },
+  left: (x) =&gt; match x {
+    Pos(_) =&gt; Path::refl
+    NegSuc(Z) =&gt; Path::refl
+    NegSuc(S(_)) =&gt; Path::refl
+  },
+}
+
+fn cover(c : Circle) -&gt; Type {
+  match c {
+    Base =&gt; Z2
+    Loop(i) =&gt; Equiv::ua(Equiv::from_iso(suc_iso))(i)
+  }
+}
+
+fn winding(p : Path(Circle::Base, Circle::Base)) -&gt; Z2 {
+  transp((i) =&gt; cover(p(i)), i0, Pos(Z))
+}
+
+fn show(x : Z2) -&gt; String {
+  match x {
+    Pos(n) =&gt; n.to_string()
+    NegSuc(n) =&gt; "-" + S(n).to_string()
+  }
+}
+
+let loop_ : Path(Circle::Base, Circle::Base) = Circle::Loop
+
+fn main {
+  println(show(winding(loop_.trans(loop_).trans(loop_))))
+  println(show(winding(loop_.sym().trans(loop_.sym()))))
+}
+</code></pre>
+<pre><code class="language-text">3
+-2
+</code></pre>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="不用-k-的匹配"><a class="header" href="#不用-k-的匹配">不用 K 的匹配</a></h1>
+<p><a href="#依赖匹配与细化">依赖匹配</a>通常允许用 <code>Refl</code> 匹配 <code>x === x</code> 的证明，这等于说 <code>Refl</code> 是唯一的证明（<strong>K
+规则</strong>）。立方类型论中可以有别的证明：<code>Equiv::ua</code> 给出了从 <code>Bool</code> 到 <code>Bool</code> 的两条不同的路径。所以打开
+<a href="#立方类型论"><code>#extension(cubical)</code></a> 后，对<a href="#enum-与索引类型">索引类型</a>的匹配有限制，并且不只在构造子上计算。</p>
+<h2 id="什么可以匹配"><a class="header" href="#什么可以匹配">什么可以匹配</a></h2>
+<p>被匹配值的类型中，索引必须是互不相同的变量，或者作用在这样的变量上的构造子，而且这些变量不能出现在类型
+的参数中。<code>Vector[T](n)</code>、<code>Vector[T](S(n))</code>、<code>x === y</code> 上的常见函数都没有问题：</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+enum Vector[T] : Nat -&gt; Type {
+  Nil : Vector[T](Z)
+  Cons[n : Nat](T, Vector[T](n)) : Vector[T](S(n))
+}
+
+fn[T, n : Nat] tail(v : Vector[T](S(n))) -&gt; Vector[T](n) {
+  match v {
+    Cons(_, xs) =&gt; xs
+  }
+}
+
+fn[A : Type, x : A, y : A, z : A] trans(p : x === y, q : y === z) -&gt; x === z {
+  match p {
+    Refl =&gt; q
+  }
+}
+
+fn[a : Nat, b : Nat] injective(p : S(a) === S(b)) -&gt; a === b {
+  match p {
+    Refl =&gt; Refl
+  }
+}
+
+fn[a : Nat] disjoint(p : Z === S(a)) -&gt; Int {
+  match p {}
+}
+</code></pre>
+<p>其他的会被拒绝：</p>
+<pre><code class="language-text">fn[A : Type, x : A] uip(p : x === x) -&gt; p === Refl {
+  match p {
+    Refl =&gt; Refl
+  }
+}
+
+error: cannot match on a value of type x === x without the K rule: the index x is also
+in its parameters. Its indices must be distinct variables or constructors applied to such;
+generalize them with `match e as x in T return R`
+</code></pre>
+<p>要匹配两个等式时，匹配第一个之后，第二个等式的两端可能变得相同。先做不需要第二个匹配的事，最后再匹配
+这些等式。<code>derive(DecEq)</code> 就是这样做的，因此字段的类型不能依赖别的字段。</p>
+<p>Prelude 中需要 K 的定义在这些包中不存在，使用它们时报错会说明原因。（目前 Prelude 的所有定义都能通过。）</p>
+<h2 id="transpx"><a class="header" href="#transpx">transpX</a></h2>
+<p>向量可以沿长度之间的路径传输。结果的长度不一定是 <code>Nil</code>、<code>Cons</code> 给出的形式，所以它是一种新的元素，做法与
+Cubical Agda 相同：每个索引类型都多一个构造子 <code>transpX(line, phi, x)</code>，它把 <code>x</code> 沿一族只有索引变化的类型
+移动。它没有语法，只会出现在错误信息中。<code>transp</code> 先把参数的变化推进构造子内部，再在最外层放一个
+<code>transpX</code>；在 <code>phi = i1</code> 处（那里这族类型必须是常值的），<code>transpX</code> 就是 <code>x</code>。</p>
+<p>匹配不需要为它写分支：编译器会补上，它把匹配 <code>x</code> 的结果沿同一条路径传输。所以索引类型上的函数在传输过
+的值上也能计算：</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+enum Vector[T] : Nat -&gt; Type {
+  Nil : Vector[T](Z)
+  Cons[n : Nat](T, Vector[T](n)) : Vector[T](S(n))
+}
+
+fn[n : Nat] sum(v : Vector[Int](n)) -&gt; Int {
+  match v {
+    Nil =&gt; 0
+    Cons(x, xs) =&gt; x + sum(xs)
+  }
+}
+
+fn[T, n : Nat] tail(v : Vector[T](S(n))) -&gt; Vector[T](n) {
+  match v {
+    Cons(_, xs) =&gt; xs
+  }
+}
+
+fn plus_zero(n : Nat) -&gt; Path(n + Z, n) {
+  match n {
+    Z =&gt; Path::refl
+    S(m) =&gt; (i) =&gt; S(plus_zero(m)(i))
+  }
+}
+
+let v : Vector[Int](3 + Z) = Cons(1, Cons(2, Cons(3, Nil)))
+
+let w : Vector[Int](3) = transp((i) =&gt; Vector[Int](plus_zero(3)(i)), i0, v)
+
+let computes : Path(sum(tail(w)), 5) = Path::refl
+
+fn main {
+  println(sum(w))
+}
+</code></pre>
+<pre><code class="language-text">6
+</code></pre>
+<h2 id="单射性"><a class="header" href="#单射性">单射性</a></h2>
+<p>在 <code>tail(w)</code> 中，路径上的长度都是 <code>S(..)</code>，而 <code>transpX</code> 的分支需要尾部的长度，也就是 <code>S</code> 里面的部分。构造子
+是单射，沿路径也是：如果一条 <code>Nat</code> 中的路径两端都是后继，那么它的每个点都是，每个点的前驱都有定义。
+检查器对 <code>S(a)</code> 与 <code>S(b)</code> 之间的任何路径都使用这一点，包括作为变量的路径：</p>
+<pre><code class="language-moonbit">#extension(cubical)
+
+enum Vector[T] : Nat -&gt; Type {
+  Nil : Vector[T](Z)
+  Cons[n : Nat](T, Vector[T](n)) : Vector[T](S(n))
+}
+
+fn[T, n : Nat] head(v : Vector[T](S(n))) -&gt; T {
+  match v {
+    Cons(x, _) =&gt; x
+  }
+}
+
+fn[a : Nat, b : Nat] along(q : Path(S(a), S(b)), v : Vector[Int](a)) -&gt; Path(head(transp((j) =&gt; Vector[Int](q(j)), i0, Cons(5, v))), 5) {
+  Path::refl
+}
+</code></pre>
+<p><a href="#高阶归纳类型">高阶归纳类型</a>的构造子不是单射；这种类型的索引只有是变量时才能匹配。</p>
+<p>带有效应、错误或可变变量的匹配照常运行，但在类型中不会对 <code>transpX</code> 计算。</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="集合层面的立方类型论"><a class="header" href="#集合层面的立方类型论">集合层面的立方类型论</a></h1>
+<p><code>#extension(set-level-cubical)</code> 适合想要函数外延性和商类型、但不需要泛等公理的人。它基于 XTT（Sterling、
+Angiuli、Gratzer 的“Bishop 集合的立方语言”）：<a href="#立方类型论">立方类型论</a>的路径，加上<strong>边界分离</strong>（boundary
+separation）。两个元素如果在一个维度的两端都一致，就<strong>按定义</strong>相等，所以端点相同的任意两条路径都相等：</p>
+<pre><code class="language-moonbit">#extension(set-level-cubical)
+
+fn[A : Type, x : A, y : A] unique(p : Path(x, y), q : Path(x, y)) -&gt; p === q {
+  Refl
+}
+
+fn[A : Type, x : A, y : A, z : A, w : A] assoc(p : Path(x, y), q : Path(y, z), r : Path(z, w)) -&gt; p.trans(q).trans(r) === p.trans(q.trans(r)) {
+  Refl
+}
+
+fn[A : Type, B : Type, f : (A) -&gt; B, g : (A) -&gt; B] funext(h : (x : A) -&gt; Path(f(x), g(x))) -&gt; Path(f, g) {
+  (i) =&gt; (x) =&gt; h(x)(i)
+}
+</code></pre>
+<h2 id="与-cubical-的区别"><a class="header" href="#与-cubical-的区别">与 cubical 的区别</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th></th><th><code>cubical</code></th><th><code>set-level-cubical</code></th></tr>
+</thead>
+<tbody>
+<tr><td>端点相同的两条路径</td><td>可以不同</td><td>按定义相等</td></tr>
+<tr><td>沿两端相等的类型族的 <code>transp</code></td><td>与恒等相差一条路径</td><td>按定义是恒等</td></tr>
+<tr><td>使用 K 的匹配</td><td>拒绝</td><td>允许</td></tr>
+<tr><td><code>Glue</code>、泛等公理</td><td>有</td><td>没有：它与路径的唯一性矛盾</td></tr>
+<tr><td>高阶归纳类型</td><td>有</td><td>有，但所有类型都是集合</td></tr>
+</tbody>
+</table>
+</div>
+<p>两者中 <code>Prop</code> 的证明都不按定义无关。一个包不能同时使用两个扩展。不用 <code>Glue</code> 和 K 的代码在两者中含义
+相同。</p>
+<pre><code class="language-moonbit">#extension(set-level-cubical)
+
+fn[A : Type, x : A] k(p : x === x) -&gt; p === Refl {
+  match p {
+    Refl =&gt; Refl
+  }
+}
+
+fn[A : Type] regular(x : A) -&gt; transp((_) =&gt; A, i0, x) === x {
+  Refl
+}
+
+enum Quotient(A : Type, R : (A, A) -&gt; Type) {
+  Class(a : A)
+  Equal(a : A, b : A, r : R(a, b)) : Path(Quotient::Class(a), Quotient::Class(b))
+}
+
+fn[A : Type, R : (A, A) -&gt; Type] effective_set(x : Quotient(A, R), y : Quotient(A, R), p : Path(x, y), q : Path(x, y)) -&gt; Path(p, q) {
+  Path::uip(p, q)
+}
+</code></pre>
+<p>商类型的路径不需要额外的构造子就是唯一的，所以它上面的函数只需要保持关系。</p>
+<p>区间仍是立方类型论的区间，有 <code>&amp;&amp;</code>、<code>||</code> 和 <code>!</code>。（论文中的 XTT 没有这些运算，也没有高阶归纳类型，
+没有把 K 规则作为匹配的规则。）</p>
+<div style="break-before: page; page-break-before: always;"></div>
 <h1 id="prelude"><a class="header" href="#prelude">Prelude</a></h1>
 <p>每个程序都自动加载 Prelude（<code>moonpp --no-prelude</code> 可以关闭）。程序中与 Prelude 的类型或 trait 同名的
 声明取代它：Prelude 中这个类型的方法、实例和用到它的定义都不再存在（例如自己定义的 <code>HashMap</code>）。</p>
@@ -2620,6 +3100,7 @@ options(
 <li>main 包用 <code>options("is-main": true)</code> 标记。新版 <code>moon fmt</code> 会改写成
 <code>pkgtype(kind: "executable")</code>，两种写法都认。</li>
 <li>一个包的所有 <code>.mbtpp</code> 文件共享一个作用域；报错定位到具体文件。</li>
+<li><code>options("mbtpp-extensions": [ "cubical" ])</code> 为包打开<a href="#立方类型论">立方类型论</a>；<code>moon</code> 会忽略它。</li>
 </ul>
 <h2 id="检查顺序"><a class="header" href="#检查顺序">检查顺序</a></h2>
 <p>一个包的文件按文件名的字典序依次检查。名字可以互相引用（定义在后面的函数也能调用），但类型
@@ -3315,6 +3796,8 @@ MoonBit 的 <code>Map</code>、<code>HashMap</code>：参数或返回值是 Moon
 <li>分阶段元编程的限制见<a href="#限制-1">分阶段元编程</a>：导入的 MoonBit 函数只能在 <code>moonpp</code> 里
 （需要 <code>moon</code>）在生成器中调用；用到所在代码变量的拼接不能有效应；生成代码里嵌套在另一个局部递归函数中的
 局部递归函数不会被特化（它的拼接留到运行时）。</li>
+<li><a href="#立方类型论">立方类型论</a>的包不能编译到 MoonBit；用到传输或复合的程序由类型检查器运行，较慢，并且
+不能调用导入的 MoonBit 函数。<code>derive</code> 不支持路径构造子；对高阶归纳类型的匹配必须是纯的。</li>
 <li>检查时限按实际时间计算，同一个文件在较慢的机器上可能超时（见<a href="#检查时限">检查时限</a>）。</li>
 </ul>
 <h2 id="导入"><a class="header" href="#导入">导入</a></h2>
