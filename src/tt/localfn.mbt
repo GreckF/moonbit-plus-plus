@@ -372,12 +372,27 @@ fn subst_go(t : Tm, n : Int32, g : String, d : Int32) -> Tm {
     ArrayLit(es) => ArrayLit(es.map(e => go(e, 0)))
     Seq(a, b) => Seq(go(a, 0), go(b, 0))
     Defer(a, b) => Defer(go(a, 0), go(b, 0))
-    InsertedMeta(m, mask) =>
-      // the function's own slot is dropped from the mask
-      if mask.length() > n {
-        InsertedMeta(m, mask[0:n].to_owned() + mask[n + 1:].to_owned())
+    // a term written in the program (a goal of a tactic), see `note_given`
+    InsertedMeta(m, _) if given_terms.get(m) is Some((l, u)) && l == n + 1 + d =>
+      go(u, 0)
+    InsertedMeta(m, mask) if mask.length() > n =>
+      if mask[n] {
+        // the metavariable is a function of the function's own slot too
+        let len = mask.length() - 1
+        let mut u = Meta(m)
+        for j = 0; j <= len; j = j + 1 {
+          if mask[j] {
+            let x = if j == n {
+              apps(Global(g), Array::makei(n, k => (Var(len - 1 - k), Expl)))
+            } else {
+              Var(len - 1 - (if j < n { j } else { j - 1 }))
+            }
+            u = App(u, x, Expl)
+          }
+        }
+        u
       } else {
-        t
+        InsertedMeta(m, mask[0:n].to_owned() + mask[n + 1:].to_owned())
       }
     _ => t
   }
