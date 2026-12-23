@@ -283,12 +283,25 @@ fn write_file(path : String, content : String) -> Unit raise Failure {
 }
 
 ///|
+/// The directories of `path`, from the outermost one to `path` itself
+/// (`/a/b`: `/a`, `/a/b`).
+fn dir_prefixes(path : String) -> Array[String] {
+  let out : Array[String] = []
+  let mut d = if path.has_prefix("/") { "/" } else { "" }
+  for p in path.split("/") {
+    let p = p.to_owned()
+    if p != "" {
+      d = if d == "" || d.has_suffix("/") { d + p } else { d + "/" + p }
+      out.push(d)
+    }
+  }
+  out
+}
+
+///|
 fn make_dirs(path : String) -> Unit {
-  let parts = path.split("/").map(s => s.to_owned()).to_array()
-  let mut d = ""
-  for p in parts {
-    d = if d == "" { p } else { d + "/" + p }
-    if d != "" && d != "." && !@fs.path_exists(d) {
+  for d in dir_prefixes(path) {
+    if d != "." && !@fs.path_exists(d) {
       @fs.create_dir(d) catch {
         _ => ()
       }

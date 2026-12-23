@@ -237,3 +237,25 @@ test "config: workspaces and local packages" {
     ),
   )
 }
+
+///|
+test "the directories of a path" {
+  debug_inspect(
+    dir_prefixes("/tmp/out/p"),
+    content=(
+      #|["/tmp", "/tmp/out", "/tmp/out/p"]
+    ),
+  )
+  debug_inspect(
+    dir_prefixes("C:/tmp//out/"),
+    content=(
+      #|["C:", "C:/tmp", "C:/tmp/out"]
+    ),
+  )
+  debug_inspect(
+    dir_prefixes("./mbtpp_out/main"),
+    content=(
+      #|[".", "./mbtpp_out", "./mbtpp_out/main"]
+    ),
+  )
+}
