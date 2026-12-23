@@ -10,6 +10,9 @@ pub fn prim_pure(name : String, args : Array[Lit]) -> Lit? {
     ("%int_div", [LInt(a), LInt(b)]) =>
       if b == 0 {
         None
+      } else if b == -1 {
+        // (the least number divided by -1 is itself, but traps in wasm)
+        Some(LInt(-a))
       } else {
         Some(LInt(a / b))
       }
@@ -80,6 +83,9 @@ pub fn prim_pure(name : String, args : Array[Lit]) -> Lit? {
     ("%int64_div", [LInt64(a), LInt64(b)]) =>
       if b == 0L {
         None
+      } else if b == -1L {
+        // (the least number divided by -1 is itself, but traps in wasm)
+        Some(LInt64(-a))
       } else {
         Some(LInt64(a / b))
       }

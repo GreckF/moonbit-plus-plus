@@ -159,6 +159,20 @@ let runtime_src : String =
   #|fn int_div(a : Int, b : Int) -> Int {
   #|  if b == 0 {
   #|    rt_stop("division by zero")
+  #|  } else if b == -1 {
+  #|    // (the least number divided by -1 is itself, but traps in wasm)
+  #|    -a
+  #|  } else {
+  #|    a / b
+  #|  }
+  #|}
+  #|
+  #|fn int64_div(a : Int64, b : Int64) -> Int64 {
+  #|  if b == 0L {
+  #|    rt_stop("division by zero")
+  #|  } else if b == -1L {
+  #|    // (the least number divided by -1 is itself, but traps in wasm)
+  #|    -a
   #|  } else {
   #|    a / b
   #|  }
@@ -568,7 +582,7 @@ let runtime_src : String =
   #|    ("%int_shr", [VInt(a), VInt(b)]) => VInt(a >> b)
   #|    ("%int_div", [VInt(_), VInt(0)]) | ("%int_mod", [VInt(_), VInt(0)]) =>
   #|      rt_fail("division by zero")
-  #|    ("%int_div", [VInt(a), VInt(b)]) => VInt(a / b)
+  #|    ("%int_div", [VInt(a), VInt(b)]) => VInt(int_div(a, b))
   #|    ("%int_mod", [VInt(a), VInt(b)]) => VInt(a % b)
   #|    ("%int_neg", [VInt(a)]) => VInt(-a)
   #|    ("%int_eq", [VInt(a), VInt(b)]) => VBool(a == b)
@@ -624,7 +638,7 @@ let runtime_src : String =
   #|    ("%int64_sub", [VInt64(a), VInt64(b)]) => VInt64(a - b)
   #|    ("%int64_mul", [VInt64(a), VInt64(b)]) => VInt64(a * b)
   #|    ("%int64_div", [VInt64(_), VInt64(b)]) if b == 0L => rt_fail("division by zero")
-  #|    ("%int64_div", [VInt64(a), VInt64(b)]) => VInt64(a / b)
+  #|    ("%int64_div", [VInt64(a), VInt64(b)]) => VInt64(int64_div(a, b))
   #|    ("%int64_mod", [VInt64(_), VInt64(b)]) if b == 0L => rt_fail("division by zero")
   #|    ("%int64_mod", [VInt64(a), VInt64(b)]) => VInt64(a % b)
   #|    ("%int64_neg", [VInt64(a)]) => VInt64(-a)

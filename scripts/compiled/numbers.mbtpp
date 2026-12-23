@@ -1,0 +1,19 @@
+// numbers whose printed form or division is special in MoonBit
+suberror Zero { Zero }
+struct Op { run : (Int, Int) -> Int raise }
+fn div(a : Int, b : Int) -> Int raise Zero { if b == 0 { raise Zero } else { a / b } }
+fn least(n : Int) -> Int { if n == 0 { -2147483648 } else { least(n - 1) } }
+fn least64(n : Int) -> Int64 { if n == 0 { -9223372036854775808L } else { least64(n - 1) } }
+fn main {
+  println(1.0e21)
+  println(1.0e-7)
+  println(-2.5e300)
+  println(least(3) / -1)
+  println(least(3) % -1)
+  println(least64(3) / -1L)
+  println(7 / -2)
+  // a function that raises one error, where any may be raised
+  let op : Op = { run: div }
+  println(try? (op.run)(least(1), -1))
+  println(try? (op.run)(1, 0))
+}

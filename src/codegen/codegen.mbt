@@ -266,8 +266,13 @@ fn double_lit(d : Double) -> String {
     "(-1.0 / 0.0)"
   } else if s == "NaN" {
     "(0.0 / 0.0)"
-  } else if s.contains(".") || s.contains("e") {
+  } else if s.contains(".") {
     s
+  } else if s.find("e") is Some(i) {
+    // (`1e+21` is not a literal of MoonBit)
+    s.unsafe_substring(start=0, end=i) +
+    ".0" +
+    s.unsafe_substring(start=i, end=s.length())
   } else {
     s + ".0"
   }
@@ -904,7 +909,7 @@ fn Gen::app(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
 /// `Gen::app`).
 fn nat_prim(h : @tt.Tm) -> (String, Int32)? {
   match h {
-    Global(n) if @tt.prelude_nat.val => @tt.nat_natives.get(n)
+    Global(n) => @tt.nat_native(n)
     _ => None
   }
 }

@@ -104,7 +104,7 @@ let native_prims : Map[String, (String, Array[NTy], NTy)] = {
   "%int64_add": ("($0 + $1)", [NInt64, NInt64], NInt64),
   "%int64_sub": ("($0 - $1)", [NInt64, NInt64], NInt64),
   "%int64_mul": ("($0 * $1)", [NInt64, NInt64], NInt64),
-  "%int64_div": ("($0 / $1)", [NInt64, NInt64], NInt64),
+  "%int64_div": ("int64_div($0, $1)", [NInt64, NInt64], NInt64),
   "%int64_mod": ("($0 % $1)", [NInt64, NInt64], NInt64),
   "%int64_neg": ("(-$0)", [NInt64], NInt64),
   "%int64_land": ("($0 & $1)", [NInt64, NInt64], NInt64),
