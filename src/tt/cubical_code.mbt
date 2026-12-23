@@ -142,11 +142,11 @@ pub fn[T] with_plain_globals(f : () -> T raise?) -> T raise? {
   for x in saved {
     let (n, g) = x
     if g.kind is GFunc(Some(b), y, z) {
-      globals.set(n, { ..g, kind: GFunc(Some(plain_tm(b)), y, z), })
+      set_global(n, { ..g, kind: GFunc(Some(plain_tm(b)), y, z), })
     }
   }
   defer (for x in saved {
-    globals.set(x.0, x.1)
+    set_global(x.0, x.1)
   })
   f()
 }

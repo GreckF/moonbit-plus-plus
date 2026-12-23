@@ -82,6 +82,8 @@ pub fn global_val(String) -> Val
 
 pub let globals : Map[String, GEntry]
 
+pub fn head_tm(Int32, Tm) -> Tm
+
 pub let import_skipped : Array[String]
 
 pub fn infer(Cxt, @parser.Expr) -> (Tm, Val) raise ElabError
@@ -237,6 +239,12 @@ pub fn unfold_any(String, Array[(Val, Icit)]) -> Val?
 pub let unfolded_too_early : Array[String]
 
 pub fn unify(Array[Val?], Val, Val) -> Unit raise UnifyError
+
+pub fn v_global(String, Array[(Val, Icit)]) -> Val
+
+pub fn v_match(Array[Val], Array[Val], Array[Clause], Array[(Val, Icit)]) -> Val
+
+pub fn v_prim(String, Array[(Val, Icit)]) -> Val
 
 pub fn v_var(Int32) -> Val
 
@@ -414,6 +422,12 @@ pub(all) struct MbtInfo {
   read_only : Bool
 }
 
+pub(all) enum Memo {
+  Unknown
+  Whnf(Val, Int32)
+  Stuck(Int32)
+}
+
 pub(all) struct MetaEntry {
   mut sol : Val?
   mut lax : Bool
@@ -476,17 +490,17 @@ pub fn Tm::to_repr(Self) -> @debug.Repr
 pub(all) enum Val {
   VRigid(Int32, Array[(Val, Icit)])
   VFlex(Int32, Array[(Val, Icit)])
-  VGlobal(String, Array[(Val, Icit)])
+  VGlobal(String, Array[(Val, Icit)], mut memo~ : Memo)
   VData(String, Array[(Val, Icit)])
   VCon(String, Array[(Val, Icit)])
-  VPrim(String, Array[(Val, Icit)])
+  VPrim(String, Array[(Val, Icit)], mut memo~ : Memo)
   VLam(String, Icit, Bool, Closure)
   VPi(String, Icit, Bool, Val, Closure)
   VU
   VProp
   VLit(@parser.Lit)
   VRaises(Val, Val)
-  VMatch(Array[Val], Array[Val], Array[Clause], Array[(Val, Icit)])
+  VMatch(Array[Val], Array[Val], Array[Clause], Array[(Val, Icit)], mut memo~ : Memo)
   VStuck(Array[Val], Tm, Array[(Val, Icit)])
   VArrLit(Array[Val])
 }

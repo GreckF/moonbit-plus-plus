@@ -40,6 +40,15 @@ let unfold_frames : Array[UFrame] = @percheck.array()
 let blocked_opaque : Array[String] = @percheck.array()
 
 ///|
+fn clear_blocked() -> Unit {
+  if !blocked_opaque.is_empty() {
+    blocked_opaque.clear()
+    // (what is stuck is computed again, and noted again)
+    reduces_more()
+  }
+}
+
+///|
 /// Record and remove the `#opaque` and `#unfold` attributes of a
 /// declaration.
 fn strip_unfold_attrs(d : @parser.Decl) -> @parser.Decl {
@@ -134,6 +143,13 @@ fn push_frame(owner : String, explicit : Array[String]) -> Unit {
     set: unfold_closure(explicit),
     helpers: [],
   })
+  reduces_less()
+}
+
+///|
+fn pop_frame() -> UFrame? {
+  reduces_less()
+  unfold_frames.pop()
 }
 
 ///|
@@ -153,7 +169,7 @@ fn with_unfolding(
   } catch {
     ElabError(p, m) => Err(ElabError(p, m))
   }
-  let f = unfold_frames.pop().unwrap()
+  let f = pop_frame().unwrap()
   // the functions made from the definition unfold what it unfolds
   let deps = [owner, ..unfold_deps.get(owner).unwrap_or([])]
   for h in f.helpers {
@@ -179,7 +195,7 @@ fn with_no_unfolding(th : () -> Unit raise ElabError) -> Unit raise ElabError {
   } catch {
     ElabError(p, m) => Err(ElabError(p, m))
   }
-  ignore(unfold_frames.pop())
+  ignore(pop_frame())
   match res {
     Ok(_) => ()
     Err(e) => raise e
@@ -229,7 +245,7 @@ fn with_extra_unfolding(
   let res : Result[(Tm, Val), ElabError] = Ok(th()) catch {
     ElabError(p, m) => Err(ElabError(p, m))
   }
-  ignore(unfold_frames.pop())
+  ignore(pop_frame())
   match res {
     Ok(r) => r
     Err(e) => raise e
@@ -262,6 +278,7 @@ fn extend_unfolding(names : Array[String]) -> Unit {
         explicit,
         set: unfold_closure(explicit),
       }
+      reduces_less()
     }
     None => ()
   }
@@ -277,7 +294,7 @@ fn with_frame_copy(th : () -> Tm raise ElabError) -> Tm raise ElabError {
   let res : Result[Tm, ElabError] = Ok(th()) catch {
     ElabError(p, m) => Err(ElabError(p, m))
   }
-  ignore(unfold_frames.pop())
+  ignore(pop_frame())
   match res {
     Ok(r) => r
     Err(e) => raise e

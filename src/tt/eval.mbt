@@ -7,7 +7,7 @@ pub fn eval(env : Env, t : Tm) -> Val {
   }
   match t {
     Var(ix) => env[env.length() - 1 - ix]
-    Global("%raise") => VPrim("%raise", [])
+    Global("%raise") => v_prim("%raise", [])
     Global(n) => global_val(n)
     Meta(m) =>
       match metas[m].sol {
@@ -76,12 +76,12 @@ pub fn global_val(n : String) -> Val {
   match globals.get(n) {
     Some(g) =>
       match g.kind {
-        GFunc(_, _, _) => VGlobal(n, [])
+        GFunc(_, _, _) => v_global(n, [])
         GData(_) => VData(n, [])
         GCon(_) => VCon(n, [])
-        GPrim(_, _) => VPrim(n, [])
+        GPrim(_, _) => v_prim(n, [])
       }
-    None => VGlobal(n, [])
+    None => v_global(n, [])
   }
 }
 
@@ -117,13 +117,13 @@ pub fn app_val(f : Val, a : Val, i : Icit) -> Val {
         None => delayed_app(f, a, i)
       }
     VLam(_, _, _, cl) => inst(cl, a)
-    VPrim("%raise", sp) if sp.length() > 0 => f
+    VPrim("%raise", sp, ..) if sp.length() > 0 => f
     VRigid(l, sp) => VRigid(l, sp_push(sp, a, i))
     VFlex(m, sp) => VFlex(m, sp_push(sp, a, i))
     // the marks of calls (ctl.mbt) say nothing about the value; the checks of
     // boundaries evaluate terms that still have them
-    VGlobal("%mcall" | "%mbody", [_]) if cubical() && i == Expl => a
-    VGlobal(n, sp) => VGlobal(n, sp_push(sp, a, i))
+    VGlobal("%mcall" | "%mbody", [_], ..) if cubical() && i == Expl => a
+    VGlobal(n, sp, ..) => v_global(n, sp_push(sp, a, i))
     VData(n, sp) => VData(n, sp_push(sp, a, i))
     VCon(n, sp) if i != Impl =>
       match strict(a) {
@@ -132,8 +132,8 @@ pub fn app_val(f : Val, a : Val, i : Icit) -> Val {
         None => delayed_app(f, a, i)
       }
     VCon(n, sp) => con_val(n, sp_push(sp, a, i))
-    VPrim(n, sp) => reduce_prim(n, sp_push(sp, a, i), lazily=true)
-    VMatch(env, vs, cls, sp) => VMatch(env, vs, cls, sp_push(sp, a, i))
+    VPrim(n, sp, ..) => reduce_prim(n, sp_push(sp, a, i), lazily=true)
+    VMatch(env, vs, cls, sp, ..) => v_match(env, vs, cls, sp_push(sp, a, i))
     VStuck(env, t, sp) => VStuck(env, t, sp_push(sp, a, i))
     _ => VStuck([], Lit(LUnit), [(f, Expl), (a, i)])
   }
@@ -176,7 +176,7 @@ pub fn app_spine(f : Val, sp : Spine) -> Val {
 fn reduce_prim(n : String, sp : Spine, lazily~ : Bool = false) -> Val {
   // the primitives of cubical type theory (cubical.mbt)
   if is_cubical_prim(n) {
-    return cub_step(n, sp, lazily).unwrap_or(VPrim(n, sp))
+    return cub_step(n, sp, lazily).unwrap_or(v_prim(n, sp))
   }
   match globals.get(n) {
     // `${ c }`, `c.run()`: the code `c` is run (see staging.mbt)
@@ -192,7 +192,7 @@ fn reduce_prim(n : String, sp : Spine, lazily~ : Bool = false) -> Val {
     Some({ kind: GPrim("%splice" | "%run", arity), .. }) if sp.length() >= arity =>
       match splice_val(sp, arity, lazily) {
         Some(w) => w
-        None => VPrim(n, sp)
+        None => v_prim(n, sp)
       }
     // an equality that is an axiom holds for the values of a program, where
     // transport computes on it
@@ -205,76 +205,70 @@ fn reduce_prim(n : String, sp : Spine, lazily~ : Bool = false) -> Val {
       for a in sp {
         if a.1 == Expl {
           if lazily &&
-            !(a.0 is (VLit(_) | VPrim("%raise", _))) &&
+            !(a.0 is (VLit(_) | VPrim("%raise", _, ..))) &&
             !may_raise(a.0) {
-            return VPrim(n, sp)
+            return v_prim(n, sp)
           }
           match force(a.0) {
             VLit(l) => lits.push(l)
-            VPrim("%raise", [_, ..]) as r => return r
-            _ => return VPrim(n, sp)
+            VPrim("%raise", [_, ..], ..) as r => return r
+            _ => return v_prim(n, sp)
           }
         }
       }
       match prim_pure(p, lits) {
         Some(l) => VLit(l)
-        None => VPrim(n, sp)
+        None => v_prim(n, sp)
       }
     }
-    _ => VPrim(n, sp)
+    _ => v_prim(n, sp)
   }
 }
 
 ///|
-/// Weak head normal form, as far as metas and folded applications allow.
-pub fn force(v : Val) -> Val {
+/// The weak head normal form of `v`, or `None` if it is `v` itself (see
+/// `force` in sharing.mbt, which remembers the answer).
+fn compute(v : Val) -> Val? {
   match v {
     VFlex(m, sp) =>
       match metas[m].sol {
-        Some(s) => force(subst_spine(s, sp))
-        None => v
+        Some(s) => Some(force(subst_spine(s, sp)))
+        None => None
       }
-    VGlobal(n, sp) =>
+    VGlobal(n, sp, ..) =>
       match unfold(n, sp) {
         Some(w) => {
           let w = force(w)
           if is_blocked(w) {
-            v
+            None
           } else {
-            w
+            Some(w)
           }
         }
-        None => v
+        None => None
       }
-    VMatch(env, vs, cls, sp) =>
+    VMatch(env, vs, cls, sp, ..) =>
       match match_vals_opt(env, vs, cls) {
-        Some(r) => force(app_spine(r, sp))
-        None => v
+        Some(r) => Some(force(app_spine(r, sp)))
+        None => None
       }
     // a splice of known code is that code (staging.mbt)
-    VPrim(n, sp) if splice_arity(n) is Some(arity) && sp.length() >= arity =>
-      match splice_val(sp, arity, false) {
-        Some(w) => force(w)
-        None => v
-      }
+    VPrim(n, sp, ..) if splice_arity(n) is Some(arity) && sp.length() >= arity =>
+      splice_val(sp, arity, false).map(force)
     // (the result may be another primitive: `glue`, a path, ...)
-    VPrim(n, sp) if is_cubical_prim(n) =>
-      match cub_step(n, sp, false) {
-        Some(w) => force(w)
-        None => v
-      }
+    VPrim(n, sp, ..) if is_cubical_prim(n) => cub_step(n, sp, false).map(force)
     // a path constructor whose dimensions are known now
     VCon(n, sp) if path_cons.contains(n) =>
       match con_val(n, sp) {
-        VCon(m, _) if m == n => v
-        w => force(w)
+        VCon(m, _) if m == n => None
+        w => Some(force(w))
       }
-    VPrim(n, sp) =>
+    VPrim(n, sp, ..) =>
       match reduce_prim(n, sp) {
-        VPrim(_, _) => v
-        w => w
+        VPrim(_, _, ..) => None
+        w => Some(w)
       }
-    _ => v
+    _ => None
   }
 }
 
@@ -287,17 +281,17 @@ pub fn force_meta(v : Val) -> Val {
         Some(s) => force_meta(subst_spine(s, sp))
         None => v
       }
-    VMatch(env, vs, cls, sp) =>
+    VMatch(env, vs, cls, sp, ..) =>
       match match_vals_opt(env, vs, cls) {
         Some(r) => force_meta(app_spine(r, sp))
         None => v
       }
-    VPrim(n, sp) if splice_arity(n) is Some(arity) && sp.length() >= arity =>
+    VPrim(n, sp, ..) if splice_arity(n) is Some(arity) && sp.length() >= arity =>
       match splice_val(sp, arity, true) {
         Some(w) => force_meta(w)
         None => v
       }
-    VPrim(n, sp) if is_cubical_prim(n) =>
+    VPrim(n, sp, ..) if is_cubical_prim(n) =>
       match cub_step(n, sp, true) {
         Some(w) => force_meta(w)
         None => v
@@ -308,9 +302,9 @@ pub fn force_meta(v : Val) -> Val {
         w => force_meta(w)
       }
     // (arguments that are folded applications are not computed either)
-    VPrim(n, sp) =>
+    VPrim(n, sp, ..) =>
       match reduce_prim(n, sp, lazily=true) {
-        VPrim(_, _) => v
+        VPrim(_, _, ..) => v
         w => w
       }
     _ => v
@@ -322,10 +316,10 @@ pub fn force_meta(v : Val) -> Val {
 fn is_blocked(v : Val) -> Bool {
   match v {
     // an error, and quoted code, are values
-    VPrim("%raise" | "%quote", _) => false
+    VPrim("%raise" | "%quote", _, ..) => false
     // types, paths, ... of cubical type theory are values too
-    VPrim(n, sp) if is_cubical_prim(n) => !is_cubical_value(n, sp)
-    VMatch(_, _, _, _) | VPrim(_, _) | VStuck(_, _, _) => true
+    VPrim(n, sp, ..) if is_cubical_prim(n) => !is_cubical_value(n, sp)
+    VMatch(_, _, _, _, ..) | VPrim(_, _, ..) | VStuck(_, _, _) => true
     _ => false
   }
 }
@@ -337,6 +331,17 @@ fn is_blocked(v : Val) -> Bool {
 /// Not reset by `setup`: cleared in `elab_decl.mbt` at the start of each
 /// declaration.
 pub let unfolded_too_early : Array[String] = []
+
+///|
+/// Forget what could not be unfolded, before checking a declaration.
+fn clear_notes() -> Unit {
+  if !unfolded_too_early.is_empty() {
+    unfolded_too_early.clear()
+    // (what is stuck is computed again, and noted again)
+    reduces_more()
+  }
+  clear_blocked()
+}
 
 ///|
 fn note_no_body(n : String) -> Unit {
@@ -357,6 +362,8 @@ pub fn unfold(n : String, sp : Spine) -> Val? {
     return None
   }
   match globals.get(n) {
+    Some({ kind: GFunc(Some(body), imperative, 0), .. }) =>
+      constant_val(n, body, imperative).map(v => app_spine(v, sp))
     Some({ kind: GFunc(Some(body), false, arity), .. }) if sp.length() >= arity => {
       last_unfolded.val = Some(n)
       Some(app_spine(eval([], body), sp))
@@ -408,6 +415,8 @@ pub fn unfold_any(n : String, sp : Spine) -> Val? {
     return None
   }
   match globals.get(n) {
+    Some({ kind: GFunc(Some(body), imperative, 0), .. }) =>
+      constant_val(n, body, imperative).map(v => app_spine(v, sp))
     Some({ kind: GFunc(Some(body), false, _), .. }) =>
       Some(app_spine(eval([], body), sp))
     Some({ kind: GFunc(Some(body), true, arity), .. }) if sp.length() >= arity =>
@@ -520,7 +529,7 @@ pub fn match_vals_opt(env : Env, vs : Array[Val], cls : Array[Clause]) -> Val? {
 fn match_vals(env : Env, vs : Array[Val], cls : Array[Clause]) -> Val {
   match match_vals_opt(env, vs, cls) {
     Some(v) => v
-    None => VMatch(env, vs, cls, [])
+    None => v_match(env, vs, cls, [])
   }
 }
 
@@ -574,7 +583,7 @@ fn quote_with(lvl : Int32, v : Val, full : Bool) -> Tm {
   match (if full { force(v) } else { force_meta(v) }) {
     VRigid(l, sp) => quote_sp(lvl, Var(lvl - 1 - l), sp, full)
     VFlex(m, sp) => quote_sp(lvl, Meta(m), sp, full)
-    VGlobal(n, sp) | VData(n, sp) | VCon(n, sp) | VPrim(n, sp) =>
+    VGlobal(n, sp, ..) | VData(n, sp) | VCon(n, sp) | VPrim(n, sp, ..) =>
       quote_sp(lvl, Global(n), sp, full)
     VLam(x, i, g, cl) => Lam(x, i, g, q(lvl + 1, inst(cl, v_var(lvl))))
     VPi(x, i, g, a, cl) =>
@@ -583,7 +592,7 @@ fn quote_with(lvl : Int32, v : Val, full : Bool) -> Tm {
     VProp => PropU
     VLit(l) => Lit(l)
     VRaises(a, e) => Raises(q(lvl, a), q(lvl, e))
-    VMatch(env, vs, cls, sp) => {
+    VMatch(env, vs, cls, sp, ..) => {
       let cls2 = cls.map(cl => {
         let l2 = lvl + pats_slots(cl.pats)
         {
@@ -600,6 +609,14 @@ fn quote_with(lvl : Int32, v : Val, full : Bool) -> Tm {
 }
 
 ///|
+/// `t`, under `lvl` variables, with its head computed: the arguments stay as
+/// they are written (computing them too can take very long, and give a very
+/// large term: the ends of a path between transported values, say).
+pub fn head_tm(lvl : Int32, t : Tm) -> Tm {
+  quote(lvl, force(eval(fresh_vars(0, lvl), t)))
+}
+
+///|
 pub fn nf(env : Env, t : Tm) -> Tm {
   quote(env.length(), eval(env, t))
 }
@@ -608,7 +625,7 @@ pub fn nf(env : Env, t : Tm) -> Tm {
 /// A call of `abort` or `panic`: the program stops.
 fn is_abort(v : Val) -> Bool {
   match force(v) {
-    VPrim(n, _) =>
+    VPrim(n, _, ..) =>
       match globals.get(n) {
         Some({ kind: GPrim(p, _), .. }) => p == "%abort" || p == "%panic"
         _ => false

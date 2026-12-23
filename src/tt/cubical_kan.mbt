@@ -371,7 +371,7 @@ fn transp_rule(l : Val, phi : Val, x : Val) -> Val? {
           })
           Some(VArrLit(xs.map(v => vp("%transp", [elem, phi, v]))))
         }
-        VPrim("%raise", _) as r => Some(r)
+        VPrim("%raise", _, ..) as r => Some(r)
         _ => None
       }
     // the result of a call that has effects
@@ -383,11 +383,11 @@ fn transp_rule(l : Val, phi : Val, x : Val) -> Val? {
         }
       })
       match force(x) {
-        VPrim("%raise", _) as r => Some(r)
+        VPrim("%raise", _, ..) as r => Some(r)
         x => Some(vp("%transp", [result, phi, x]))
       }
     }
-    VPrim("%Glue", sp) => {
+    VPrim("%Glue", sp, ..) => {
       let sp = sp.map(a => a.0)
       Some(transp_glue(r => sp.map(a => vsubst(d, r, a)), phi, x))
     }
@@ -535,7 +535,7 @@ fn transp_data(
   let again = (ix : Array[Val], phi : Val, r : Val, y : Val) => {
     let l2 = match indices {
       None =>
-        if r is VPrim("%i0", _) {
+        if r is VPrim("%i0", _, ..) {
           l
         } else {
           line(i => ap(l, imax(i, r)))
@@ -548,7 +548,7 @@ fn transp_data(
     vp(head, [l2, phi, y])
   }
   match force(x0) {
-    VPrim("%raise", _) as r => Some(r)
+    VPrim("%raise", _, ..) as r => Some(r)
     VLit(_) as v => Some(v)
     VCon(c, sp) => {
       let tl = telescope(c)
@@ -596,7 +596,7 @@ fn transp_data(
         }
       }
     }
-    VPrim("%transpX", [(m, _), (psi, _), (y, _)]) if indices is Some(_) => {
+    VPrim("%transpX", [(m, _), (psi, _), (y, _)], ..) if indices is Some(_) => {
       let ix = (k : Val) => {
         match force(ap(m, k)) {
           VData(_, sp) => vals(sp[np:])
@@ -611,7 +611,9 @@ fn transp_data(
         ]),
       )
     }
-    VPrim("%hcomp", [(m, _), (psi, _), (u, _), (u0, _)]) if is_special_data(d) => {
+    VPrim("%hcomp", [(m, _), (psi, _), (u, _), (u0, _)], ..) if is_special_data(
+        d,
+      ) => {
       let ix = match force(m) {
         VData(_, sp) => vals(sp[np:])
         _ => []
@@ -667,7 +669,7 @@ fn hcomp_rule(ty0 : Val, phi : Val, u : Val, u0 : Val) -> Val? {
           phi,
           line_partial(() => at(i1())),
           line_partial(() => {
-            VGlobal("Equiv::from_line", [(line(i => at(ineg(i))), Expl)])
+            v_global("Equiv::from_line", [(line(i => at(ineg(i))), Expl)])
           }),
         ]),
       )
@@ -700,7 +702,7 @@ fn hcomp_rule(ty0 : Val, phi : Val, u : Val, u0 : Val) -> Val? {
           )
         }),
       )
-    VPrim("%Glue", [(a, _), (psi, _), (t, _), (e, _)]) => {
+    VPrim("%Glue", [(a, _), (psi, _), (t, _), (e, _)], ..) => {
       let un = (g : Val) => vp("%unglue", [a, psi, t, e, g])
       // on `psi`: the composition in `T`, up to `r`
       let top = (r : Val) => {
@@ -762,7 +764,7 @@ fn hcomp_rule(ty0 : Val, phi : Val, u : Val, u0 : Val) -> Val? {
         None => ()
       }
       match force(u0) {
-        VPrim("%raise", _) as r => Some(r)
+        VPrim("%raise", _, ..) as r => Some(r)
         VLit(v) as w =>
           if tube_all(phi, u, s => s is VLit(v2) && lit_same(v, v2)) {
             Some(w)

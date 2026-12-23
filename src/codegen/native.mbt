@@ -344,8 +344,7 @@ fn Gen::native_ty_in(self : Gen, ctx : Array[TyCtx], t : @tt.Tm) -> NTy? {
         // fields): its definition
         Global(n) if @tt.globals.get(n)
           is Some({ kind: GFunc(Some(_), _, _), .. }) => {
-          let env = Array::makei(ctx.length(), i => @tt.v_var(i))
-          let t2 = @tt.quote_full(ctx.length(), @tt.eval(env, t))
+          let t2 = @tt.head_tm(ctx.length(), t)
           if flatten_app(t2).0 is Global(m) && m == n {
             None
           } else {

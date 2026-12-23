@@ -100,9 +100,9 @@ fn carries_effect(v : Val) -> Bool {
       collect_globals(cl.body, used)
       used.keys().any(reaches_effect) || applies_local(cl.body)
     }
-    VGlobal(n, sp) => reaches_effect(n) || spine_carries(sp)
+    VGlobal(n, sp, ..) => reaches_effect(n) || spine_carries(sp)
     VCon(_, sp) => spine_carries(sp)
-    VPrim(n, _) => !is_cubical_prim(n) && reaches_effect(n)
+    VPrim(n, _, ..) => !is_cubical_prim(n) && reaches_effect(n)
     _ => false
   }
 }
@@ -133,8 +133,8 @@ fn applies_local(t : Tm) -> Bool {
 /// no effects is computed when it is used.
 fn run_now(v : Val) -> Val {
   match v {
-    VGlobal(_, _) | VPrim(_, _) if unfold_everything.val && carries_effect(v) =>
-      force(v)
+    VGlobal(_, _, ..) | VPrim(_, _, ..) if unfold_everything.val &&
+      carries_effect(v) => force(v)
     _ => v
   }
 }
@@ -144,13 +144,13 @@ fn run_now(v : Val) -> Val {
 /// program cannot go on without it.
 fn is_left(v : Val) -> Bool {
   match v {
-    VGlobal(n, sp) if unfold_everything.val =>
+    VGlobal(n, sp, ..) if unfold_everything.val =>
       match globals.get(n) {
         Some({ kind: GFunc(_, _, arity), .. }) =>
           sp.length() >= arity && carries_effect(v)
         _ => false
       }
-    VPrim(n, sp) if unfold_everything.val =>
+    VPrim(n, sp, ..) if unfold_everything.val =>
       match globals.get(n) {
         Some({ kind: GPrim(p, arity), .. }) =>
           sp.length() >= arity &&
@@ -170,8 +170,8 @@ fn has_effect(v : Val, print_ok : Bool) -> Bool {
   let sp_eff = (sp : Spine) => sp.iter().any(a => has_effect(a.0, false))
   match v {
     // quoted code is not run by what makes it (staging.mbt)
-    VPrim("%quote", [_, (s, _), (f, _)]) => quoted_effect(s, f)
-    VPrim(n, sp) =>
+    VPrim("%quote", [_, (s, _), (f, _)], ..) => quoted_effect(s, f)
+    VPrim(n, sp, ..) =>
       match globals.get(n) {
         Some({ kind: GPrim(p, _), .. }) =>
           if p == "%print" && print_ok {
@@ -183,10 +183,10 @@ fn has_effect(v : Val, print_ok : Bool) -> Bool {
       }
     VRigid(_, sp)
     | VFlex(_, sp)
-    | VGlobal(_, sp)
+    | VGlobal(_, sp, ..)
     | VData(_, sp)
     | VCon(_, sp) => sp_eff(sp)
-    VMatch(env, vs, _, sp) =>
+    VMatch(env, vs, _, sp, ..) =>
       env.iter().any(x => has_effect(x, false)) ||
       vs.iter().any(x => has_effect(x, false)) ||
       sp_eff(sp)
@@ -307,7 +307,7 @@ fn exec(xe : XEnv, t : Tm) -> Val raise ExecStop {
   // thrown, and caught by a `try` of the run (staging.mbt)
   if unfold_everything.val {
     match r {
-      VPrim("%raise", [(e, _), ..]) => raise Thrown(e)
+      VPrim("%raise", [(e, _), ..], ..) => raise Thrown(e)
       _ => ()
     }
   }
@@ -623,10 +623,10 @@ fn has_xclo(v : Val) -> Bool {
     | VData(_, sp)
     | VRigid(_, sp)
     | VFlex(_, sp)
-    | VGlobal(_, sp)
-    | VPrim(_, sp) => sp_has(sp)
+    | VGlobal(_, sp, ..)
+    | VPrim(_, sp, ..) => sp_has(sp)
     VLam(_, _, _, cl) => cl.env.iter().any(has_xclo)
-    VMatch(env, vs, _, sp) =>
+    VMatch(env, vs, _, sp, ..) =>
       env.iter().any(has_xclo) || vs.iter().any(has_xclo) || sp_has(sp)
     VArrLit(vs) => vs.iter().any(has_xclo)
     _ => false

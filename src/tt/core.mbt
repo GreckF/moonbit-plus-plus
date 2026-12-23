@@ -123,10 +123,10 @@ pub(all) enum Val {
   VRigid(Int32, Spine)
   VFlex(Int32, Spine)
   /// A function application that is kept folded (see `force`).
-  VGlobal(String, Spine)
+  VGlobal(String, Spine, mut memo~ : Memo)
   VData(String, Spine)
   VCon(String, Spine)
-  VPrim(String, Spine)
+  VPrim(String, Spine, mut memo~ : Memo)
   VLam(String, Icit, Bool, Closure)
   VPi(String, Icit, Bool, Val, Closure)
   VU
@@ -134,7 +134,7 @@ pub(all) enum Val {
   VLit(Lit)
   VRaises(Val, Val)
   /// A match blocked on its scrutinees, applied to a spine.
-  VMatch(Env, Array[Val], Array[Clause], Spine)
+  VMatch(Env, Array[Val], Array[Clause], Spine, mut memo~ : Memo)
   /// An imperative construct; never reduces during type checking.
   VStuck(Env, Tm, Spine)
   /// An array literal (arrays are mutable, so nothing reduces on it).
@@ -310,8 +310,16 @@ pub fn snapshot_metas() -> Array[Val?] {
 
 ///|
 pub fn restore_metas(s : Array[Val?]) -> Unit {
+  let mut changed = false
   for i = 0; i < metas.length(); i = i + 1 {
-    metas[i].sol = if i < s.length() { s[i] } else { None }
+    let before = if i < s.length() { s[i] } else { None }
+    if before is None && metas[i].sol is Some(_) {
+      changed = true
+    }
+    metas[i].sol = before
+  }
+  if changed {
+    reduces_less()
   }
 }
 

@@ -118,8 +118,8 @@ fn restrict(cxt : Cxt, f : Face) -> Cxt? raise ElabError {
   let mut cur = cxt
   for x in f {
     match force(cur.subst(x.0)) {
-      VPrim("%i0", _) => if x.1 { return None }
-      VPrim("%i1", _) => if !x.1 { return None }
+      VPrim("%i0", _, ..) => if x.1 { return None }
+      VPrim("%i1", _, ..) => if !x.1 { return None }
       VRigid(l, []) if cur.bound[l] => cur = cur.define_var(l, face_const(x.1))
       v =>
         cxt.fail(
@@ -339,7 +339,7 @@ fn check_partial(
 ) -> Tm raise ElabError {
   match (system_of(e), e) {
     (Some(cls), _) => {
-      let ty = a(VPrim("%one", []))
+      let ty = a(v_prim("%one", []))
       let cls = elab_clauses(cxt, check_faces(cxt, cls), (c, x) => {
         [check(c, x, c.subst(ty))]
       })
@@ -698,7 +698,7 @@ fn elab_cubical_op(
     "%glue" => {
       arity([2], "glue([face => t, ..], a)")
       match expected.map(force) {
-        Some(VPrim("%Glue", [(a, _), (phi, _), (t, _), (e, _)]) as g) => {
+        Some(VPrim("%Glue", [(a, _), (phi, _), (t, _), (e, _)], ..) as g) => {
           let tx = check(cxt, args[0], partial_type(phi, o => ap(t, o)))
           let tb = check(cxt, args[1], a)
           let x = cxt.eval(tx)
@@ -729,7 +729,7 @@ fn elab_cubical_op(
       arity([1], "unglue(g)")
       let (tg, ty) = infer_ins(cxt, args[0])
       match force(ty) {
-        VPrim("%Glue", [(a, _), (phi, _), (t, _), (e, _)]) =>
+        VPrim("%Glue", [(a, _), (phi, _), (t, _), (e, _)], ..) =>
           (
             prim(n, [
               cxt.quote(a),

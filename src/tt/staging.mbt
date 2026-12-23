@@ -485,9 +485,9 @@ fn splice_arity(n : String) -> Int32? {
 fn splice_val(sp : Spine, arity : Int32, delay : Bool) -> Val? {
   let c = if delay { force_meta(sp[1].0) } else { force(sp[1].0) }
   match c {
-    VPrim("%quote", [_, (s, _), (f, _)]) =>
+    VPrim("%quote", [_, (s, _), (f, _)], ..) =>
       Some(app_spine(app_val(f, s, Expl), sp[arity:].to_owned()))
-    VPrim("%raise", [_, ..]) => Some(c)
+    VPrim("%raise", [_, ..], ..) => Some(c)
     _ => None
   }
 }
@@ -497,7 +497,7 @@ fn splice_val(sp : Spine, arity : Int32, delay : Bool) -> Val? {
 /// of it).
 fn spliced_code(v : Val) -> Val? {
   match v {
-    VPrim(n, sp) if splice_arity(n) is Some(arity) && sp.length() == arity =>
+    VPrim(n, sp, ..) if splice_arity(n) is Some(arity) && sp.length() == arity =>
       Some(sp[1].0)
     _ => None
   }
@@ -983,7 +983,7 @@ fn splice_code(
   let lvl = names.length()
   let v = force(eval(env, c))
   match v {
-    VPrim("%quote", [_, (s, _), (f, _)]) =>
+    VPrim("%quote", [_, (s, _), (f, _)], ..) =>
       match force(f) {
         // a `return` in the code leaves the code, not the function it is
         // spliced in: it is the body of a function, called
@@ -1001,7 +1001,7 @@ fn splice_code(
         VLam(_, _, _, cl) => expand(names, env_push(cl.env, s), 0, cl.body)
         _ => unstage_fail(pos, "internal error: the body of quoted code")
       }
-    VPrim("%raise", [(e, _), ..]) =>
+    VPrim("%raise", [(e, _), ..], ..) =>
       unstage_fail(
         pos,
         "this splice raised an error when it was run: " +
@@ -1046,7 +1046,7 @@ fn reify(names : Scope, v : Val) -> Tm raise ElabError {
           "generated code uses a variable outside of its scope",
         )
       }
-    VGlobal(n, sp) | VData(n, sp) | VCon(n, sp) | VPrim(n, sp) =>
+    VGlobal(n, sp, ..) | VData(n, sp) | VCon(n, sp) | VPrim(n, sp, ..) =>
       sp_tm(Global(n), sp)
     VLit(l) => Lit(l)
     VLam(x, i, g, cl) =>
@@ -1061,7 +1061,7 @@ fn reify(names : Scope, v : Val) -> Tm raise ElabError {
           cl.body,
         ),
       )
-    VMatch(env, vs, cls, sp) => {
+    VMatch(env, vs, cls, sp, ..) => {
       let cls2 = cls.map(cl => {
         let xs : Array[String] = []
         for p in cl.pats {
@@ -1100,7 +1100,7 @@ fn nat_val(v : Val) -> Int32? {
   let mut cur = v
   while true {
     match force_meta(cur) {
-      VGlobal("int_to_nat", [(a, _)]) =>
+      VGlobal("int_to_nat", [(a, _)], ..) =>
         match force(a) {
           VLit(LInt(k)) if k >= 0 => return Some(n + k)
           _ => return None
@@ -1367,7 +1367,7 @@ fn unstage_all() -> Unit raise ElabError {
           continue
         }
         unstage_owner.val = n
-        unfold_everything.val = true
+        set_running(true)
         let res : Result[Tm, ElabError] = try {
           let mut out = body
           with_time_limit(n, () => {
@@ -1393,9 +1393,9 @@ fn unstage_all() -> Unit raise ElabError {
         } catch {
           ElabError(p, m) => Err(ElabError(p, m))
         }
-        unfold_everything.val = false
+        set_running(false)
         match res {
-          Ok(t) => g.kind = GFunc(Some(t), contains_imperative(t), arity)
+          Ok(t) => g.set_kind(GFunc(Some(t), contains_imperative(t), arity))
           Err(e) => raise e
         }
         // an imported function that the host could not call

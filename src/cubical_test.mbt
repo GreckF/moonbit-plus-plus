@@ -1123,3 +1123,65 @@ test "cubical: the expected type gives the parameters of a path constructor" {
     ),
   )
 }
+
+///|
+test "cubical: the evaluator computes values and constants once" {
+  // `flip` is transported along `ua`; each use of `x` in `twice` would double
+  // the work without sharing
+  inspect(
+    @mbtpp.run_source(
+      "t.mbtpp",
+      (
+        #|#extension(cubical)
+        #|fn neg(b : Bool) -> Bool {
+        #|  !b
+        #|}
+        #|
+        #|fn neg_neg(b : Bool) -> Path(neg(neg(b)), b) {
+        #|  match b {
+        #|    true => Path::refl
+        #|    false => Path::refl
+        #|  }
+        #|}
+        #|
+        #|let iso : Iso(Bool, Bool) = {
+        #|  f: neg,
+        #|  g: neg,
+        #|  right: neg_neg,
+        #|  left: neg_neg,
+        #|}
+        #|
+        #|let flip : Path(Bool, Bool) = Equiv::ua(Equiv::from_iso(iso))
+        #|
+        #|fn twice(x : Bool) -> Bool {
+        #|  let y = transport(flip, x)
+        #|  match y {
+        #|    true => !y
+        #|    false => !y && !y
+        #|  }
+        #|}
+        #|
+        #|fn times(n : Nat, x : Bool) -> Bool {
+        #|  match n {
+        #|    Z => x
+        #|    S(m) => twice(times(m, x))
+        #|  }
+        #|}
+        #|
+        #|let log : Array[Int] = []
+        #|
+        #|fn main {
+        #|  println(times(40, true))
+        #|  log.push(1)
+        #|  log.push(2)
+        #|  println(log.length())
+        #|}
+      ),
+    ),
+    content=(
+      #|true
+      #|2
+      #|
+    ),
+  )
+}

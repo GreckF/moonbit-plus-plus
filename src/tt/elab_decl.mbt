@@ -1,7 +1,7 @@
 ///|
 /// Top-level declarations.
 fn register(name : String, ty : Tm, kind : GKind) -> Unit {
-  globals.set(name, { name, ty, vty: eval([], ty), kind, })
+  set_global(name, { name, ty, vty: eval([], ty), kind, })
 }
 
 ///|
@@ -12,7 +12,7 @@ fn set_body(name : String, body : Tm, arity : Int32) -> Unit {
       // the splices of code run when the code is made (staging.mbt); the
       // marks of effects are lowered (ctl.mbt)
       let body = lower_body(name, hoist_splices(body))
-      g.kind = GFunc(Some(body), contains_imperative(body), arity)
+      g.set_kind(GFunc(Some(body), contains_imperative(body), arity))
     }
     None => ()
   }
@@ -136,7 +136,7 @@ fn finish(
       for _ in 0..<n {
         t = Lam("_", Expl, true, t)
       }
-      metas[m].sol = Some(eval([], t))
+      solve_meta(m, eval([], t))
     }
   }
   st.type_defaults.clear()
@@ -315,7 +315,7 @@ fn elab_fn_body(fd : @parser.FnDecl) -> Unit raise ElabError {
   }
   let t = mark_body(bc, check(bc, body, body_ty), codomain_row(rty))
   let res = finish(cxt, fd.name, [wrap_lams(bs, t), g.ty])
-  globals.set(fd.name, {
+  set_global(fd.name, {
     name: fd.name,
     ty: res[1],
     vty: eval([], res[1]),
@@ -635,7 +635,7 @@ fn elab_struct_decl(sd : @parser.StructDecl) -> Unit raise ElabError {
     register(fname, pty, GFunc(Some(body), false, np + 1))
     // later fields see this field as its projection
     let pv = app_spine(
-      VGlobal(fname, []),
+      v_global(fname, []),
       concat(fresh_vars(0, np).map(v => (v, Impl)), [(v_var(np), Expl)]),
     )
     match force(cty) {
@@ -1100,8 +1100,7 @@ pub fn check_decls(
     }
   }
   for name in types {
-    unfolded_too_early.clear()
-    blocked_opaque.clear()
+    clear_notes()
     if lenient {
       ensure(nowhere, name) catch {
         _ => skipped.push(name)
@@ -1112,8 +1111,7 @@ pub fn check_decls(
   }
   check_mbt_decls(marked, lenient)
   for k = 0; k < steps.length(); k = k + 1 {
-    unfolded_too_early.clear()
-    blocked_opaque.clear()
+    clear_notes()
     if lenient {
       let npending = st.pending.length()
       steps[k]() catch {

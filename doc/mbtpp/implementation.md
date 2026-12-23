@@ -11,6 +11,9 @@
   - `eval.mbt`: normalisation by evaluation. Global functions are kept folded
     (`VGlobal`) and unfolded on demand by `force`; a function stays folded when
     its unfolding is stuck on a `match`.
+  - `sharing.mbt`: evaluation is call by need: a value remembers what `force`
+    found, until something that it depends on changes (the solution of a meta,
+    what may be unfolded), and a global constant is computed once.
   - `unify.mbt`: pattern unification with a first-order fallback (used to infer
     higher-kinded arguments such as `M[T] = Option[Int]`) and definitional
     proof irrelevance.

@@ -723,7 +723,7 @@ fn close_open_rows() -> Unit {
       for _ in 0..<n {
         t = Lam("_", Expl, true, t)
       }
-      metas[m].sol = Some(eval([], t))
+      solve_meta(m, eval([], t))
     }
   }
   open_rows.clear()

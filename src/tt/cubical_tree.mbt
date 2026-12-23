@@ -725,7 +725,7 @@ fn split_special(
       },
     ].join(";")
   case_infos.set(key, info)
-  globals.set(key, {
+  set_global(key, {
     name: key,
     ty: U,
     vty: VU,

@@ -153,7 +153,7 @@ fn put_val(out : StringBuilder, v : Val, ty : Val?) -> Bool {
         }
         _ => return false
       }
-    VPrim("%foreign", [(h, _)]) =>
+    VPrim("%foreign", [(h, _)], ..) =>
       match force(h) {
         VLit(LInt(id)) => out.write_string("h" + id.to_string() + ";")
         _ => return false
@@ -293,7 +293,7 @@ fn get_val(r : Reader, ty : Val) -> Val raise ReadFail {
         ),
       )
     'n' => eval([], nat_tm(r.int(';')))
-    'h' => VPrim("%foreign", [(VLit(LInt(r.int(';'))), Expl)])
+    'h' => v_prim("%foreign", [(VLit(LInt(r.int(';'))), Expl)])
     'a' => {
       let k = r.int(';')
       let elem = match force(ty) {
@@ -592,7 +592,7 @@ pub fn ffi_callback(id : Int32, args : String) -> String {
   let res = run_callback(f, vals)
   let out = StringBuilder()
   match res {
-    Some(VPrim("%raise", [(e, _), ..])) => {
+    Some(VPrim("%raise", [(e, _), ..], ..)) => {
       out.write_string("r")
       let msg = match force(e) {
         VLit(LStr(s)) => s

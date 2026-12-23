@@ -1069,7 +1069,7 @@ fn var_count(t : Tm, d : Int32) -> Int32 {
 /// the result is stuck on a `match` (to find a term hidden in a definition).
 fn quote_open(lvl : Int32, v : Val, depth : Int32) -> Tm {
   match force_meta(v) {
-    VGlobal(n, sp) if depth > 0 =>
+    VGlobal(n, sp, ..) if depth > 0 =>
       match unfold(n, sp) {
         Some(w) => quote_open(lvl, w, depth - 1)
         None =>
@@ -1082,7 +1082,7 @@ fn quote_open(lvl : Int32, v : Val, depth : Int32) -> Tm {
             _ => quote(lvl, v)
           }
       }
-    VMatch(env, vs, cls, sp) => {
+    VMatch(env, vs, cls, sp, ..) => {
       let cls2 = cls.map(cl => {
         let l2 = lvl + pats_slots(cl.pats)
         {
@@ -1097,7 +1097,7 @@ fn quote_open(lvl : Int32, v : Val, depth : Int32) -> Tm {
       }
       t
     }
-    VData(n, sp) | VCon(n, sp) | VGlobal(n, sp) | VPrim(n, sp) => {
+    VData(n, sp) | VCon(n, sp) | VGlobal(n, sp, ..) | VPrim(n, sp, ..) => {
       let mut t = Global(n)
       for a in sp {
         t = App(t, quote_open(lvl, a.0, depth), a.1)

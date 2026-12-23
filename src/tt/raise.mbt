@@ -18,19 +18,19 @@
 
 ///|
 pub fn raise_val(e : Val) -> Val {
-  VPrim("%raise", [(e, Expl)])
+  v_prim("%raise", [(e, Expl)])
 }
 
 ///|
 pub fn is_raise(v : Val) -> Bool {
-  v is VPrim("%raise", _)
+  v is VPrim("%raise", _, ..)
 }
 
 ///|
 /// An application that waits for an argument that may raise: `%app(f, a)`
 /// is `f(a)` once `a` is known (a value or an error).
 fn delayed_app(f : Val, a : Val, i : Icit) -> Val {
-  VGlobal("%app", [(f, Expl), (a, i)])
+  v_global("%app", [(f, Expl), (a, i)])
 }
 
 ///|
@@ -74,21 +74,21 @@ fn sp_may_raise(sp : Spine) -> Bool {
 /// `%app`.
 pub fn may_raise(v : Val) -> Bool {
   // (the primitives of cubical type theory do not raise)
-  if v is VPrim(n, _) && is_cubical_prim(n) {
+  if v is VPrim(n, _, ..) && is_cubical_prim(n) {
     return false
   }
   match force_meta(v) {
-    VPrim("%raise", _) => true
-    VGlobal(n, sp) =>
+    VPrim("%raise", _, ..) => true
+    VGlobal(n, sp, ..) =>
       (
         sp.length() >= global_arity(n) &&
         (global_raises(n) || call_raises(n, sp))
       ) ||
       sp_may_raise(sp)
     // code that is not known yet may raise when it is run (staging.mbt)
-    VPrim(n, sp) if splice_may_raise(n, sp) => true
-    VRigid(_, sp) | VFlex(_, sp) | VPrim(_, sp) => sp_may_raise(sp)
-    VMatch(_, vs, cls, sp) =>
+    VPrim(n, sp, ..) if splice_may_raise(n, sp) => true
+    VRigid(_, sp) | VFlex(_, sp) | VPrim(_, sp, ..) => sp_may_raise(sp)
+    VMatch(_, vs, cls, sp, ..) =>
       vs.iter().any(may_raise) ||
       sp_may_raise(sp) ||
       cls
@@ -195,7 +195,7 @@ fn strict_args(sp : Spine) -> ArgsRes {
 /// known whether `body` raises.
 fn try_val(env : Env, b : Val, cls : Array[Clause]) -> Val? {
   match strict(b) {
-    Some(VPrim("%raise", [(e, _), ..]) as r) =>
+    Some(VPrim("%raise", [(e, _), ..], ..) as r) =>
       match match_vals_opt(env, [e], cls) {
         Some(v) => Some(v)
         // no arm applies: the error goes on

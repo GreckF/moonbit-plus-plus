@@ -124,7 +124,7 @@ fn case_rule(n : String, ci : CaseInfo, sp : Spine) -> Val? {
     for v in concat(concat(ys, [x]), zs) {
       sp2.push((v, Expl))
     }
-    cub_step(n, sp2, true).unwrap_or(VPrim(n, sp2))
+    cub_step(n, sp2, true).unwrap_or(v_prim(n, sp2))
   }
   // the dependents, moved from `i1` to `r` along `ys` and `x`
   let deps_at = (ys_at : (Val) -> Array[Val], x_at : (Val) -> Val, phi : Val) => {
@@ -151,7 +151,7 @@ fn case_rule(n : String, ci : CaseInfo, sp : Spine) -> Val? {
     (r : Val) => go(r, nd)
   }
   match force(sp[xpos].0) {
-    VPrim("%raise", _) as r => Some(r)
+    VPrim("%raise", _, ..) as r => Some(r)
     VCon(c, csp) as x => {
       let k = match ci.cons.search(c) {
         Some(k) => k
@@ -162,7 +162,7 @@ fn case_rule(n : String, ci : CaseInfo, sp : Spine) -> Val? {
         subst_all(sp[1 + nd + k].0, concat(concat(concat(ys, [x]), zs), args)),
       )
     }
-    VPrim("%transpX", [(m, _), (phi, _), (y, _)]) => {
+    VPrim("%transpX", [(m, _), (phi, _), (y, _)], ..) => {
       let np = telescope(ci.data).nparams
       let ys_of = (r : Val, inside : Bool) => {
         let out : Array[Val] = []
@@ -207,7 +207,7 @@ fn case_rule(n : String, ci : CaseInfo, sp : Spine) -> Val? {
         },
       )
     }
-    VPrim("%hcomp", [(ty, _), (phi, _), (u, _), (u0, _)]) => {
+    VPrim("%hcomp", [(ty, _), (phi, _), (u, _), (u0, _)], ..) => {
       let at = (i : Val) => pel(ap(u, i))
       let x_at = (r : Val) => {
         hcomp_v(ty, [(phi, i => at(imin(r, i))), (ineg(r), _ => u0)], u0)

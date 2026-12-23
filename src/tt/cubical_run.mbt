@@ -60,21 +60,24 @@ pub fn run_with_evaluator(name : String, write : (String) -> Unit) -> String? {
   staging_echo.val = false
   staging_output.clear()
   aborted.val = None
-  unfold_everything.val = true
+  set_running(true)
   let r = match force(global_val(name)) {
-    VPrim("%raise", [(e, _), ..]) => raise_val(computed(e))
+    VPrim("%raise", [(e, _), ..], ..) => raise_val(computed(e))
     r => r
   }
-  unfold_everything.val = false
+  set_running(false)
   staging_echo.val = echo
   for s in staging_output {
     write(s)
   }
   staging_output.clear()
   match r {
-    VPrim("%raise", [(e, _), ..]) =>
+    VPrim("%raise", [(e, _), ..], ..) =>
       Some("uncaught error: " + show_tm([], quote(0, e)))
-    VGlobal(_, _) | VStuck(_, _, _) | VMatch(_, _, _, _) | VPrim(_, _) =>
+    VGlobal(_, _, ..)
+    | VStuck(_, _, _)
+    | VMatch(_, _, _, _, ..)
+    | VPrim(_, _, ..) =>
       Some(
         match aborted.val {
           Some(msg) => "runtime error: " + msg

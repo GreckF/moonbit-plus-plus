@@ -1,0 +1,124 @@
+// Values are computed once, however often they are used: operations moved
+// along `ua` are applied to the results of each other, and appear in the types
+// of functions (`right_law`, `four`), which are not computed further than
+// their heads.
+
+#extension(cubical)
+
+// a copy of `Nat`
+enum Tally {
+  Empty
+  Mark(Tally)
+}
+
+fn count(t : Tally) -> Nat {
+  match t {
+    Empty => Z
+    Mark(u) => S(count(u))
+  }
+}
+
+fn tally(n : Nat) -> Tally {
+  match n {
+    Z => Empty
+    S(m) => Mark(tally(m))
+  }
+}
+
+fn count_tally(n : Nat) -> Path(count(tally(n)), n) {
+  match n {
+    Z => Path::refl
+    S(m) => count_tally(m).cong((k) => S(k))
+  }
+}
+
+fn tally_count(t : Tally) -> Path(tally(count(t)), t) {
+  match t {
+    Empty => Path::refl
+    Mark(u) => tally_count(u).cong((v) => Mark(v))
+  }
+}
+
+let nat_is_tally : Path(Nat, Tally) = Equiv::ua(Equiv::from_iso({
+  f: tally,
+  g: count,
+  right: tally_count,
+  left: count_tally,
+}))
+
+struct Monoid(A : Type) {
+  unit : A
+  op : (A, A) -> A
+  right : (x : A) -> Path(op(x, unit), x)
+  assoc : (x : A, y : A, z : A) -> Path(op(op(x, y), z), op(x, op(y, z)))
+}
+
+fn plus_zero(n : Nat) -> Path(n + Z, n) {
+  match n {
+    Z => Path::refl
+    S(m) => plus_zero(m).cong((k) => S(k))
+  }
+}
+
+fn plus_assoc(a : Nat, b : Nat, c : Nat) -> Path((a + b) + c, a + (b + c)) {
+  match a {
+    Z => Path::refl
+    S(k) => plus_assoc(k, b, c).cong((x) => S(x))
+  }
+}
+
+let nat_monoid : Monoid(Nat) = {
+  unit: Z,
+  op: (a, b) => a + b,
+  right: plus_zero,
+  assoc: plus_assoc,
+}
+
+let monoid : Monoid(Tally) = transport((i) => Monoid(nat_is_tally(i)), nat_monoid)
+
+fn right_law(t : Tally) -> Path((monoid.op)(t, monoid.unit), t) {
+  monoid.right(t)
+}
+
+fn[A : Type] four(m : Monoid(A), a : A, b : A, c : A, d : A) -> Path((m.op)((m.op)((m.op)(a, b), c), d), (m.op)(a, (m.op)(b, (m.op)(c, d)))) {
+  m.assoc((m.op)(a, b), c, d).trans(m.assoc(a, b, (m.op)(c, d)))
+}
+
+fn tally_four(a : Tally, b : Tally, c : Tally, d : Tally) -> Path((monoid.op)((monoid.op)((monoid.op)(a, b), c), d), (monoid.op)(a, (monoid.op)(b, (monoid.op)(c, d)))) {
+  four(monoid, a, b, c, d)
+}
+
+// each constant is used twice by the next one
+let one : Tally = Mark(Empty)
+
+let two : Tally = (monoid.op)(one, one)
+
+let four_marks : Tally = (monoid.op)(two, two)
+
+let eight : Tally = (monoid.op)(four_marks, four_marks)
+
+let sixteen : Tally = (monoid.op)(eight, eight)
+
+// one array, although it is a constant of the program
+let log : Array[Int] = []
+
+fn show(t : Tally) -> String {
+  match t {
+    Empty => "."
+    Mark(u) => "|" + show(u)
+  }
+}
+
+fn main {
+  let op = monoid.op
+  let three = Mark(Mark(one))
+  println(show(op(three, op(three, two))))
+  println(show(op(op(op(two, three), op(three, two)), op(op(one, two), three))))
+  println(show(sixteen))
+  println(show(right_law(op(two, three))(i1)))
+  println(show(tally_four(one, two, three, op(one, one))(i0)))
+  println(show(tally_four(one, two, three, op(one, one))(i1)))
+  log.push(1)
+  log.push(2)
+  println(log.length())
+}

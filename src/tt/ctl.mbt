@@ -158,11 +158,10 @@ fn ensure_ctl_runtime() -> Unit {
   let def = (name : String, params : Array[String], body : N) => {
     register(name, fn_ty(params.length()), GFunc(None, false, params.length()))
     let t = n_tm(NLam(params, body), [])
-    globals.get(name).unwrap().kind = GFunc(
-      Some(t),
-      contains_imperative(t),
-      params.length(),
-    )
+    globals
+    .get(name)
+    .unwrap()
+    .set_kind(GFunc(Some(t), contains_imperative(t), params.length()))
   }
   register(
     "%effect_marker",
@@ -543,7 +542,7 @@ fn make_m(name : String) -> Unit {
       match g.kind {
         GFunc(_, _, n) => {
           let t = lower(body, true)
-          g.kind = GFunc(Some(t), contains_imperative(t), n)
+          g.set_kind(GFunc(Some(t), contains_imperative(t), n))
           // unfolded where the function is (controlled unfolding)
           unfold_deps.set(m, [name])
         }

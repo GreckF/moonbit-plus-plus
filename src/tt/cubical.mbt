@@ -173,7 +173,7 @@ fn is_cubical_value(n : String, sp : Spine) -> Bool {
 ///|
 fn vp(n : String, args : Array[Val]) -> Val {
   let sp : Spine = args.map(a => (a, Expl))
-  cub_step(n, sp, true).unwrap_or(VPrim(n, sp))
+  cub_step(n, sp, true).unwrap_or(v_prim(n, sp))
 }
 
 ///|
@@ -193,12 +193,12 @@ fn ap(f : Val, a : Val) -> Val {
 
 ///|
 fn i0() -> Val {
-  VPrim("%i0", [])
+  v_prim("%i0", [])
 }
 
 ///|
 fn i1() -> Val {
-  VPrim("%i1", [])
+  v_prim("%i1", [])
 }
 
 ///|
@@ -224,7 +224,7 @@ fn ineg(a : Val) -> Val {
 ///|
 /// A partial element where its face is true.
 fn pel(u : Val) -> Val {
-  ap(u, VPrim("%one", []))
+  ap(u, v_prim("%one", []))
 }
 
 ///|
@@ -234,13 +234,13 @@ fn papp(a : Val, x : Val, y : Val, p : Val, r : Val) -> Val {
 
 ///|
 fn plam(a : Val, x : Val, y : Val, f : (Val) -> Val) -> Val {
-  VPrim("%plam", [(a, Expl), (x, Expl), (y, Expl), (line(f), Expl)])
+  v_prim("%plam", [(a, Expl), (x, Expl), (y, Expl), (line(f), Expl)])
 }
 
 ///|
 /// The partial element that is `u()` where `φ` is true, for each `(φ, u)`.
 fn system(cls : Array[(Val, () -> Val)]) -> Val {
-  let mut s = VPrim("%nil", [])
+  let mut s = v_prim("%nil", [])
   for k = cls.length() - 1; k >= 0; k = k - 1 {
     let u = cls[k].1
     s = vp("%sys", [cls[k].0, VLam("o", Expl, true, native(_ => u())), s])
@@ -321,13 +321,13 @@ fn vsubst(l : Int32, r : Val, v : Val) -> Val {
         VRigid(k, gsp(sp))
       }
     VFlex(m, sp) => VFlex(m, gsp(sp))
-    VGlobal(n, sp) => VGlobal(n, gsp(sp))
+    VGlobal(n, sp, ..) => v_global(n, gsp(sp))
     VData(n, sp) => VData(n, gsp(sp))
     VCon(n, sp) => con_val(n, gsp(sp))
-    VPrim(n, sp) => {
+    VPrim(n, sp, ..) => {
       let sp = gsp(sp)
       if is_cubical_prim(n) {
-        cub_step(n, sp, true).unwrap_or(VPrim(n, sp))
+        cub_step(n, sp, true).unwrap_or(v_prim(n, sp))
       } else {
         reduce_prim(n, sp, lazily=true)
       }
@@ -335,7 +335,7 @@ fn vsubst(l : Int32, r : Val, v : Val) -> Val {
     VLam(x, i, g, cl) => VLam(x, i, g, gcl(cl))
     VPi(x, i, g, a, cl) => VPi(x, i, g, go(a), gcl(cl))
     VRaises(a, e) => VRaises(go(a), go(e))
-    VMatch(env, vs, cls, sp) =>
+    VMatch(env, vs, cls, sp, ..) =>
       app_spine(match_vals(env.map(go), vs.map(go), cls), gsp(sp))
     VStuck(env, t, sp) => VStuck(env.map(go), t, gsp(sp))
     VArrLit(vs) => VArrLit(vs.map(go))
@@ -368,15 +368,15 @@ fn conv(a : Val, b : Val) -> Bool {
 ///|
 fn is_i1(v : Val) -> Bool {
   match v {
-    VPrim("%i1", _) => true
-    VPrim("%i0", _) => false
-    _ => force(v) is VPrim("%i1", _)
+    VPrim("%i1", _, ..) => true
+    VPrim("%i0", _, ..) => false
+    _ => force(v) is VPrim("%i1", _, ..)
   }
 }
 
 ///|
 fn is_interval_op(v : Val) -> Bool {
-  v is VPrim("%i0" | "%i1" | "%imin" | "%imax" | "%ineg", _)
+  v is VPrim("%i0" | "%i1" | "%imin" | "%imax" | "%ineg", _, ..)
 }
 
 ///|
@@ -421,16 +421,16 @@ fn dnf(v : Val, pos : Bool) -> Array[Face] {
     absorb(out)
   }
   match force(v) {
-    VPrim("%i0", _) => if pos { [] } else { [[]] }
-    VPrim("%i1", _) => if pos { [[]] } else { [] }
-    VPrim("%ineg", [(a, _)]) => dnf(a, !pos)
-    VPrim("%imin", [(a, _), (b, _)]) =>
+    VPrim("%i0", _, ..) => if pos { [] } else { [[]] }
+    VPrim("%i1", _, ..) => if pos { [[]] } else { [] }
+    VPrim("%ineg", [(a, _)], ..) => dnf(a, !pos)
+    VPrim("%imin", [(a, _), (b, _)], ..) =>
       if pos {
         both(a, b)
       } else {
         either(a, b)
       }
-    VPrim("%imax", [(a, _), (b, _)]) =>
+    VPrim("%imax", [(a, _), (b, _)], ..) =>
       if pos {
         either(a, b)
       } else {
@@ -534,8 +534,8 @@ fn cub_step(n : String, sp : Spine, lazily : Bool) -> Val? {
   // `[i1 => u, ..]` is `u`, `[i0 => u, ..rest]` is `rest`
   if n == "%sys" && sp.length() == 3 {
     return match force(sp[0].0) {
-      VPrim("%i1", _) => Some(sp[1].0)
-      VPrim("%i0", _) => Some(sp[2].0)
+      VPrim("%i1", _, ..) => Some(sp[1].0)
+      VPrim("%i0", _, ..) => Some(sp[2].0)
       _ => None
     }
   }
@@ -577,7 +577,7 @@ fn cub_step(n : String, sp : Spine, lazily : Bool) -> Val? {
 /// apply.
 fn system_at(s : Val) -> Val? {
   match force(s) {
-    VPrim("%sys", [(phi, _), (u, _), (rest, _)]) =>
+    VPrim("%sys", [(phi, _), (u, _), (rest, _)], ..) =>
       if is_i1(phi) {
         Some(pel(u))
       } else {
@@ -595,32 +595,32 @@ fn cub_rule(n : String, sp : Spine, lazily : Bool) -> Val? {
   match n {
     "%imin" =>
       match (force(a(0)), force(a(1))) {
-        (VPrim("%i0", _), _) | (_, VPrim("%i0", _)) => Some(i0())
-        (VPrim("%i1", _), y) => Some(y)
-        (x, VPrim("%i1", _)) => Some(x)
+        (VPrim("%i0", _, ..), _) | (_, VPrim("%i0", _, ..)) => Some(i0())
+        (VPrim("%i1", _, ..), y) => Some(y)
+        (x, VPrim("%i1", _, ..)) => Some(x)
         _ => None
       }
     "%imax" =>
       match (force(a(0)), force(a(1))) {
-        (VPrim("%i1", _), _) | (_, VPrim("%i1", _)) => Some(i1())
-        (VPrim("%i0", _), y) => Some(y)
-        (x, VPrim("%i0", _)) => Some(x)
+        (VPrim("%i1", _, ..), _) | (_, VPrim("%i1", _, ..)) => Some(i1())
+        (VPrim("%i0", _, ..), y) => Some(y)
+        (x, VPrim("%i0", _, ..)) => Some(x)
         _ => None
       }
     "%ineg" =>
       match force(a(0)) {
-        VPrim("%i0", _) => Some(i1())
-        VPrim("%i1", _) => Some(i0())
-        VPrim("%ineg", [(x, _)]) => Some(x)
+        VPrim("%i0", _, ..) => Some(i1())
+        VPrim("%i1", _, ..) => Some(i0())
+        VPrim("%ineg", [(x, _)], ..) => Some(x)
         _ => None
       }
     "%papp" =>
       match force(a(4)) {
-        VPrim("%i0", _) => Some(a(1))
-        VPrim("%i1", _) => Some(a(2))
+        VPrim("%i0", _, ..) => Some(a(1))
+        VPrim("%i1", _, ..) => Some(a(2))
         r =>
           match (if lazily { a(3) } else { force(a(3)) }) {
-            VPrim("%plam", [_, _, _, (f, _)]) => Some(ap(f, r))
+            VPrim("%plam", [_, _, _, (f, _)], ..) => Some(ap(f, r))
             _ => None
           }
       }
@@ -670,7 +670,7 @@ fn cub_rule(n : String, sp : Spine, lazily : Bool) -> Val? {
         Some(equiv_fun(pel(a(2)), a(0), pel(a(3)), a(4)))
       } else {
         match (if lazily { a(4) } else { force(a(4)) }) {
-          VPrim("%glue", [_, _, _, _, _, (x, _)]) => Some(x)
+          VPrim("%glue", [_, _, _, _, _, (x, _)], ..) => Some(x)
           _ => None
         }
       }
@@ -679,7 +679,7 @@ fn cub_rule(n : String, sp : Spine, lazily : Bool) -> Val? {
         Some(pel(a(2)))
       } else {
         match (if lazily { a(3) } else { force(a(3)) }) {
-          VPrim("%inS", [_, _, (x, _)]) => Some(x)
+          VPrim("%inS", [_, _, (x, _)], ..) => Some(x)
           _ => None
         }
       }
@@ -699,7 +699,7 @@ fn cub_rule(n : String, sp : Spine, lazily : Bool) -> Val? {
 ///|
 /// The function of an equivalence, applied.
 fn equiv_fun(t : Val, a : Val, e : Val, x : Val) -> Val {
-  ap(VGlobal("Equiv::f", [(t, Impl), (a, Impl), (e, Expl)]), x)
+  ap(v_global("Equiv::f", [(t, Impl), (a, Impl), (e, Expl)]), x)
 }
 
 ///|
@@ -716,7 +716,7 @@ fn regular(l : Val) -> Bool {
 /// Is `v` a proof that a face is true? They are all equal.
 fn is_face_proof(ts : LTypes, v : Val) -> Bool {
   match v {
-    VPrim("%one", []) => true
+    VPrim("%one", [], ..) => true
     VRigid(l, []) if l >= lvl_base.val && l < types_lvl(ts) =>
       ts[l - lvl_base.val] is Some(t) && force(t) is VData("%IsOne", _)
     _ => false
@@ -755,46 +755,49 @@ fn unify_cubical(ts : LTypes, t : Val, u : Val) -> Bool raise UnifyError {
   let d = v_var(types_lvl(ts))
   let ts2 = () => types_push(ts, Some(interval()))
   match (t, u) {
-    (VPrim("%plam", [_, _, _, (f, _)]), VPrim("%plam", [_, _, _, (g, _)])) => {
+    (
+      VPrim("%plam", [_, _, _, (f, _)], ..),
+      VPrim("%plam", [_, _, _, (g, _)], ..),
+    ) => {
       unify(ts2(), ap(f, d), ap(g, d))
       true
     }
-    (VPrim("%plam", [(a, _), (x, _), (y, _), (f, _)]), p) => {
+    (VPrim("%plam", [(a, _), (x, _), (y, _), (f, _)], ..), p) => {
       unify(ts2(), ap(f, d), papp(a, x, y, p, d))
       true
     }
-    (p, VPrim("%plam", [(a, _), (x, _), (y, _), (f, _)])) => {
+    (p, VPrim("%plam", [(a, _), (x, _), (y, _), (f, _)], ..)) => {
       unify(ts2(), papp(a, x, y, p, d), ap(f, d))
       true
     }
-    (VPrim("%glue", [(a, _), (phi, _), (ty, _), (e, _), (x, _), (b, _)]), g) => {
+    (VPrim("%glue", [(a, _), (phi, _), (ty, _), (e, _), (x, _), (b, _)], ..), g) => {
       unify_on(ts, phi, pel(x), g)
       unify(ts, b, vp("%unglue", [a, phi, ty, e, g]))
       true
     }
-    (g, VPrim("%glue", [(a, _), (phi, _), (ty, _), (e, _), (x, _), (b, _)])) => {
+    (g, VPrim("%glue", [(a, _), (phi, _), (ty, _), (e, _), (x, _), (b, _)], ..)) => {
       unify_on(ts, phi, g, pel(x))
       unify(ts, vp("%unglue", [a, phi, ty, e, g]), b)
       true
     }
-    (VPrim("%inS", [(a, _), (phi, _), (x, _)]), s) => {
+    (VPrim("%inS", [(a, _), (phi, _), (x, _)], ..), s) => {
       unify(ts, x, vp("%outS", [a, phi, system([(phi, () => x)]), s]))
       true
     }
-    (s, VPrim("%inS", [(a, _), (phi, _), (x, _)])) => {
+    (s, VPrim("%inS", [(a, _), (phi, _), (x, _)], ..)) => {
       unify(ts, vp("%outS", [a, phi, system([(phi, () => x)]), s]), x)
       true
     }
-    (VPrim("%sys", [_, _, _]) | VPrim("%nil", []) as s, _)
-    | (_, VPrim("%sys", [_, _, _]) | VPrim("%nil", []) as s) => {
+    (VPrim("%sys", [_, _, _], ..) | VPrim("%nil", [], ..) as s, _)
+    | (_, VPrim("%sys", [_, _, _], ..) | VPrim("%nil", [], ..) as s) => {
       let mut s = s
-      while force(s) is VPrim("%sys", [(phi, _), _, (rest, _)]) {
+      while force(s) is VPrim("%sys", [(phi, _), _, (rest, _)], ..) {
         unify_on(ts, phi, pel(t), pel(u))
         s = rest
       }
       true
     }
-    (VPrim(n, sp1), VPrim(m, sp2)) if n == m &&
+    (VPrim(n, sp1, ..), VPrim(m, sp2, ..)) if n == m &&
       sp1.length() == sp2.length() &&
       cub_arity.get(n) is Some(k) &&
       sp1.length() >= k => {
@@ -901,7 +904,7 @@ fn project(
     VCon(_, sp) => sp[params.length() + k].0
     _ => {
       let i = if data_info(d) is Some(di) && di.is_trait { Inst } else { Expl }
-      VGlobal(
+      v_global(
         d + "::" + fields[k],
         concat(params.map(p => (p.0, Impl)), [(x, i)]),
       )

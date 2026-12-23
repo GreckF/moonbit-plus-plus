@@ -84,13 +84,13 @@ fn rename(p : PRen, v : Val) -> Tm raise UnifyError {
         Some(y) => rename_sp(p, Var(p.dom - 1 - y), sp)
         None => raise UnifyError("variable escapes its scope")
       }
-    VGlobal(n, sp) as w =>
+    VGlobal(n, sp, ..) as w =>
       rename_sp(p, Global(n), sp) catch {
         e =>
           match unfold_any(n, sp) {
             Some(u) => {
               let u = force(u)
-              if u is VGlobal(_, _) {
+              if u is VGlobal(_, _, ..) {
                 raise e
               }
               ignore(w)
@@ -99,7 +99,7 @@ fn rename(p : PRen, v : Val) -> Tm raise UnifyError {
             None => raise e
           }
       }
-    VData(n, sp) | VCon(n, sp) | VPrim(n, sp) => rename_sp(p, Global(n), sp)
+    VData(n, sp) | VCon(n, sp) | VPrim(n, sp, ..) => rename_sp(p, Global(n), sp)
     VLam(x, i, g, cl) =>
       Lam(x, i, g, rename(lift_pren(p), inst(cl, v_var(p.cod))))
     VPi(x, i, g, a, cl) =>
@@ -108,7 +108,7 @@ fn rename(p : PRen, v : Val) -> Tm raise UnifyError {
     VProp => PropU
     VLit(l) => Lit(l)
     VRaises(a, e) => Raises(rename(p, a), rename(p, e))
-    VMatch(env, vs, cls, sp) => {
+    VMatch(env, vs, cls, sp, ..) => {
       let scr = vs.map(x => rename(p, x))
       let cls2 = cls.map(cl => {
         let k = pats_slots(cl.pats)
@@ -149,7 +149,7 @@ fn solve(
   for k = sp.length() - 1; k >= 0; k = k - 1 {
     t = Lam("x" + k.to_string(), sp[k].1, true, t)
   }
-  metas[m].sol = Some(eval([], t))
+  solve_meta(m, eval([], t))
 }
 
 ///|
@@ -169,7 +169,7 @@ fn solve_fo(
         VData(n, sp2) => (s => VData(n, s), sp2)
         VCon(n, sp2) => (s => VCon(n, s), sp2)
         VRigid(x, sp2) => (s => VRigid(x, s), sp2)
-        VGlobal(n, sp2) => (s => VGlobal(n, s), sp2)
+        VGlobal(n, sp2, ..) => (s => v_global(n, s), sp2)
         _ => return solve(lvl, m, sp, rhs, prune=true)
       }
       for j = 1; j <= sp.length() && j <= sp2.length(); j = j + 1 {
@@ -251,7 +251,8 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
   // unfolding (a large `Nat` literal `int_to_nat(n)` against itself, say);
   // only when no meta is solved by it (no first-order approximation)
   match (force_meta(t0), force_meta(u0)) {
-    (VGlobal(a, sp1), VGlobal(b, sp2)) if a == b && sp1.length() == sp2.length() => {
+    (VGlobal(a, sp1, ..), VGlobal(b, sp2, ..)) if a == b &&
+      sp1.length() == sp2.length() => {
       let snap = snapshot_metas()
       let same = try {
         unify_sp(ts, sp1, sp2)
@@ -270,7 +271,8 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
   // unfold to large terms (`Equiv::ua`, ..)
   if cubical() {
     match (force_meta(t0), force_meta(u0)) {
-      (VFlex(m, sp), VGlobal(_, _) as g) | (VGlobal(_, _) as g, VFlex(m, sp)) => {
+      (VFlex(m, sp), VGlobal(_, _, ..) as g)
+      | (VGlobal(_, _, ..) as g, VFlex(m, sp)) => {
         let snap = snapshot_metas()
         try {
           solve(lvl, m, sp, g)
@@ -336,14 +338,14 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
       unify_sp(ts, sp1, sp2)
     // two splices are the same when their code is, wherever they are
     // written (staging.mbt)
-    (VPrim(_, _), VPrim(_, _)) if spliced_code(t) is Some(c1) &&
+    (VPrim(_, _, ..), VPrim(_, _, ..)) if spliced_code(t) is Some(c1) &&
       spliced_code(u) is Some(c2) => unify(ts, c1, c2)
-    (VPrim(a, sp1), VPrim(b, sp2)) if a == b => unify_sp(ts, sp1, sp2)
+    (VPrim(a, sp1, ..), VPrim(b, sp2, ..)) if a == b => unify_sp(ts, sp1, sp2)
     (VArrLit(xs), VArrLit(ys)) if xs.length() == ys.length() =>
       for k = 0; k < xs.length(); k = k + 1 {
         unify(ts, xs[k], ys[k])
       }
-    (VGlobal(a, sp1), VGlobal(b, sp2)) => {
+    (VGlobal(a, sp1, ..), VGlobal(b, sp2, ..)) => {
       if a == b {
         let snap = snapshot_metas()
         try {
@@ -360,26 +362,26 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
         (None, None) => raise UnifyError("different functions")
       }
     }
-    (VGlobal(a, sp), other) | (other, VGlobal(a, sp)) =>
+    (VGlobal(a, sp, ..), other) | (other, VGlobal(a, sp, ..)) =>
       match unfold_any(a, sp) {
         Some(x) =>
           match force(x) {
-            VGlobal(_, _) => raise UnifyError("stuck function")
+            VGlobal(_, _, ..) => raise UnifyError("stuck function")
             x2 => unify_struct(ts, x2, other)
           }
         None => raise UnifyError("stuck function")
       }
     // `code { e }` against other code `c`: `e` against `${ c }`
-    (VPrim("%quote", [(a, _), (s, _), (f, _)]), other)
-    | (other, VPrim("%quote", [(a, _), (s, _), (f, _)])) => {
+    (VPrim("%quote", [(a, _), (s, _), (f, _)], ..), other)
+    | (other, VPrim("%quote", [(a, _), (s, _), (f, _)], ..)) => {
       let zero = (VLit(LInt(0)), Expl)
       unify(
         ts,
         app_val(f, s, Expl),
-        VPrim("%splice", [(a, Impl), (other, Expl), zero, zero]),
+        v_prim("%splice", [(a, Impl), (other, Expl), zero, zero]),
       )
     }
-    (VMatch(env1, vs1, cls1, sp1), VMatch(env2, vs2, cls2, sp2)) => {
+    (VMatch(env1, vs1, cls1, sp1, ..), VMatch(env2, vs2, cls2, sp2, ..)) => {
       if cls1.length() != cls2.length() || vs1.length() != vs2.length() {
         raise UnifyError("different matches")
       }
@@ -443,8 +445,8 @@ pub fn type_of(ts : LTypes, v : Val) -> Val? {
       } else {
         None
       }
-    VPrim(n, sp) if is_cubical_prim(n) => cub_type_of(n, sp)
-    VGlobal(n, sp) | VData(n, sp) | VCon(n, sp) | VPrim(n, sp) =>
+    VPrim(n, sp, ..) if is_cubical_prim(n) => cub_type_of(n, sp)
+    VGlobal(n, sp, ..) | VData(n, sp) | VCon(n, sp) | VPrim(n, sp, ..) =>
       match globals.get(n) {
         Some(g) => instantiate(g.vty, sp)
         None => None

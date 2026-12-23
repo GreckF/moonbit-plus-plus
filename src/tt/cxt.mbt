@@ -172,7 +172,7 @@ pub fn Cxt::unify(
   actual : Val,
 ) -> Unit raise ElabError {
   // the hint about opaque functions is about the failing unification
-  blocked_opaque.clear()
+  clear_blocked()
   unify(self.ltypes(), expected, actual) catch {
     UnifyError(_) =>
       self.fail(
@@ -182,7 +182,7 @@ pub fn Cxt::unify(
         self.show(actual),
       )
   }
-  blocked_opaque.clear()
+  clear_blocked()
 }
 
 ///|
@@ -222,16 +222,17 @@ fn occurs(lvl : Int32, x : Int32, v : Val) -> Bool {
   match force_meta(v) {
     VRigid(y, sp) => y == x || sp_occ(sp)
     VFlex(_, sp)
-    | VGlobal(_, sp)
+    | VGlobal(_, sp, ..)
     | VData(_, sp)
     | VCon(_, sp)
-    | VPrim(_, sp)
+    | VPrim(_, sp, ..)
     | VStuck(_, _, sp) => sp_occ(sp)
     VArrLit(vs) => vs.iter().any(a => occurs(lvl, x, a))
     VLam(_, _, _, cl) => occurs(lvl + 1, x, inst(cl, v_var(lvl)))
     VPi(_, _, _, a, cl) =>
       occurs(lvl, x, a) || occurs(lvl + 1, x, inst(cl, v_var(lvl)))
-    VMatch(_, vs, _, sp) => vs.iter().any(a => occurs(lvl, x, a)) || sp_occ(sp)
+    VMatch(_, vs, _, sp, ..) =>
+      vs.iter().any(a => occurs(lvl, x, a)) || sp_occ(sp)
     VRaises(a, b) => occurs(lvl, x, a) || occurs(lvl, x, b)
     VU | VProp | VLit(_) => false
   }
@@ -282,10 +283,10 @@ pub fn Cxt::refine(self : Cxt, eqs0 : Array[(Val, Val)]) -> Refined {
       (VLit(_), VCon(_, _)) | (VCon(_, _), VLit(_)) => return RConflict
       // an error is not a value, and errors are equal when they are the same
       // error (see raise.mbt)
-      (VPrim("%raise", [(e1, _), ..]), VPrim("%raise", [(e2, _), ..])) =>
+      (VPrim("%raise", [(e1, _), ..], ..), VPrim("%raise", [(e2, _), ..], ..)) =>
         eqs.push((e1, e2))
-      (VPrim("%raise", _), VLit(_) | VCon(_, _))
-      | (VLit(_) | VCon(_, _), VPrim("%raise", _)) => return RConflict
+      (VPrim("%raise", _, ..), VLit(_) | VCon(_, _))
+      | (VLit(_) | VCon(_, _), VPrim("%raise", _, ..)) => return RConflict
       _ =>
         if !cur.try_unify(a, b) {
           return RStuck(cur.show(a) + " = " + cur.show(b))
