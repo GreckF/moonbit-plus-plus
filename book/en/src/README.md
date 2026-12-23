@@ -13,6 +13,8 @@ It includes:
 - **`moonpp`**: a `moon`-like command-line tool for managing projects, dependencies, and builds.
 
 > This is a purely vibe-coded fun project. Please don't take it seriously.
+>
+> MoonBit++ is an unofficial project, not affiliated with or endorsed by the MoonBit team.
 
 This manual has three parts:
 

@@ -4,6 +4,8 @@ English | [中文](README.zh-CN.md)
 
 > **Disclaimer: this is a pure vibe-coding project for fun; please don't take it seriously.**
 > The code has not been carefully reviewed.
+>
+> **MoonBit++ is an unofficial project, not affiliated with or endorsed by the MoonBit team.**
 
 A small dependently typed language with MoonBit syntax, written in MoonBit. On
 top of MoonBit's `fn`, `enum`, `struct`, `trait`, `match`, `let mut`, loops,
@@ -147,3 +149,8 @@ notes are in [doc/mbtpp/proposal.md](doc/mbtpp/proposal.md) (algebraic effects:
 [`skills/mbtpp`](skills/mbtpp/SKILL.md) is a skill for AI coding agents such as Claude Code: a MoonBit++
 syntax reference, how to use `moonpp` and read its errors, and guidelines for reporting issues (written in
 Chinese). Copy it to `~/.claude/skills/mbtpp` (or a project's `.claude/skills/mbtpp`) to use it.
+
+## License
+
+Apache-2.0 ([LICENSE](LICENSE)). The built JavaScript contains code of MoonBit's standard
+library; its notices are in [NOTICE](NOTICE).

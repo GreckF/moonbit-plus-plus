@@ -3,6 +3,8 @@
 // - docs/mbtpp.js: src/web compiled to JavaScript;
 // - docs/examples.js: the examples, grouped by examples/index.json, and the
 //   programs of the home page (scripts/home/), which are checked here;
+// - docs/LICENSE.txt, docs/NOTICE.txt: copies of LICENSE and NOTICE, for the
+//   library code in docs/mbtpp.js;
 // - the version in the install command of docs/index.html.
 // The pages themselves (docs/*.html, *.css, *.js) are written by hand; the
 // manual is built by scripts/build-book.mjs.
@@ -20,6 +22,7 @@ const programs = (dir) =>
 
 execSync("moon build --target js --release", { cwd: root, stdio: "inherit" });
 copyFileSync(join(root, "_build/js/release/build/web/web.js"), join(root, "docs/mbtpp.js"));
+for (const f of ["LICENSE", "NOTICE"]) copyFileSync(join(root, f), join(root, "docs", f + ".txt"));
 
 // ---- examples ----
 

@@ -56,7 +56,8 @@ This is a [MoonBit](https://docs.moonbitlang.com) project.
   code and out-of-date `.mbti` files.
   CI pins the MoonBit toolchain (`MOONBIT_INSTALL_VERSION` in the workflows);
   to upgrade it, install the new version locally, make `moon fmt`,
-  `moon check --deny-warn` and `moon test` pass, and change the pin.
+  `moon check --deny-warn` and `moon test` pass, change the pin, and update the
+  copy of `~/.moon/lib/core/NOTICE` at the end of `NOTICE`.
 
 - When writing tests, you are encouraged to use `inspect` (`debug_inspect` for
   arrays, tuples and options) and run

@@ -1,5 +1,8 @@
 # MoonBit++ for VS Code
 
+MoonBit++ is an unofficial project, not affiliated with or endorsed by the
+MoonBit team.
+
 Support for MoonBit++ (`.mbtpp`) files:
 
 - **Highlighting**: keywords, types and constructors, `fn`/`lemma` names,

@@ -4,6 +4,8 @@
 
 > **声明：这是一个纯 vibe coding 的娱乐项目，请不要认真看待。**
 > 代码未经严格审查。
+>
+> **MoonBit++ 是非官方项目，与 MoonBit 官方团队无关，也未获其认可。**
 
 一门使用 MoonBit 语法的小型依赖类型语言，用 MoonBit 编写。在 MoonBit 的 `fn`、`enum`、
 `struct`、`trait`、`match`、`let mut`、循环、错误和 `async` 之上，加入了
@@ -127,3 +129,8 @@ moonpp run --compiled          # 编译到 MoonBit 并用 `moon run` 运行
 [`skills/mbtpp`](skills/mbtpp/SKILL.md) 是给 AI 编程助手（如 Claude Code）用的 skill：MoonBit++ 语法速查、
 `moonpp` 的用法与常见报错、issue 报告守则。复制到 `~/.claude/skills/mbtpp`（或项目的
 `.claude/skills/mbtpp`）即可使用。
+
+## 许可证
+
+Apache-2.0（[LICENSE](LICENSE)）。构建出的 JavaScript 含有 MoonBit 标准库的代码，其声明见
+[NOTICE](NOTICE)。

@@ -8,6 +8,7 @@
     "moonpp": "bin/moonpp.js"
   },
   "files": [
+    "NOTICE",
     "bin/",
     "_build/js/release/build/moonpp/moonpp.js"
   ],
