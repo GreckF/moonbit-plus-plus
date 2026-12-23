@@ -1,0 +1,18 @@
+// x^n, with the recursion done by the generator
+fn power(n : Nat, x : Code[Int]) -> Code[Int] {
+  match n {
+    Z => code { 1 }
+    S(k) => code { ${x} * ${power(k, x)} }
+  }
+}
+
+// becomes x * (x * (x * 1)) when the program is checked
+fn cube(x : Int) -> Int {
+  ${ power(3, code { x }) }
+}
+
+lemma cube_2 : cube(2) === 8 = Refl
+
+fn main {
+  println(cube(3))
+}

@@ -1,0 +1,23 @@
+effect Choose {
+  ctl Choose() -> Bool
+}
+
+fn coins(n : Int) -> String!Choose {
+  if n == 0 {
+    ""
+  } else {
+    let side = if perform Choose() { "H" } else { "T" }
+    side + coins(n - 1)
+  }
+}
+
+// the handler resumes twice, so it finds every outcome
+fn outcomes(n : Int) -> List[String] {
+  try { Cons(coins(n), Nil) } catch {
+    Choose() => resume(true).append(resume(false))
+  }
+}
+
+fn main {
+  println(outcomes(2))
+}

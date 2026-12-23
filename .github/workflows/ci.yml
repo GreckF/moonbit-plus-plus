@@ -5,7 +5,8 @@
 # - the examples and the code of the manual check and run with the built
 #   moonpp, and the two manuals agree;
 # - compiled programs do what the interpreter does;
-# - the examples of the playground (docs/examples.js) are up to date.
+# - the examples of the website (docs/examples.js) are up to date, and the
+#   programs of its home page check.
 name: ci
 
 on:
@@ -127,10 +128,10 @@ jobs:
       - name: The code of the manuals
         run: node scripts/check-book.mjs
 
-      - name: The playground examples are up to date
+      - name: The website is up to date
         run: |
           node scripts/build-web.mjs
-          git diff --exit-code -- docs/examples.js || {
-            echo "::error::docs/examples.js is out of date: run 'node scripts/build-web.mjs' and commit it"
+          git diff --exit-code -- docs/examples.js docs/index.html || {
+            echo "::error::the website is out of date: run 'node scripts/build-web.mjs' and commit it"
             exit 1
           }

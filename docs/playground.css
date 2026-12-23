@@ -1,0 +1,76 @@
+html { height: 100%; }
+body { min-height: 100%; height: 100vh; height: 100dvh; display: flex; flex-direction: column; font-size: 15px; }
+.top { padding-inline: 16px; padding-block: 7px; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 16px 0; }
+.tools select { max-width: 100%; }
+#about { color: var(--muted); font-size: 14.5px; }
+main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 7fr) minmax(0, 3fr) / minmax(0, 11fr) minmax(0, 9fr);
+  gap: 10px;
+  padding: 10px 16px 16px;
+}
+.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+#edit-pane { grid-row: 1 / 3; }
+.fill { flex: 1; min-height: 0; }
+.pane-head { display: flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 8px; border-bottom: 1px solid var(--border); }
+.pane-head h2 { margin: 0; padding: 0 6px; font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab { border: 0; border-radius: 0; background: none; color: var(--muted); padding: 8px 8px 6px; border-bottom: 2px solid transparent; font-size: 14.5px; }
+.tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+#note { margin-left: auto; padding-right: 4px; color: var(--muted); font-size: 13px; }
+#output, #info { margin: 0; padding: 10px 14px; height: 100%; overflow: auto; font: 13.5px/1.55 var(--mono); font-variant-ligatures: none; white-space: pre-wrap; }
+#info { flex: 1; min-height: 0; height: auto; }
+#output.err { color: var(--err); }
+#output .hint, #info .hint { color: var(--muted); font: 14.5px/1.6 var(--sans); }
+#viewer { height: 100%; }
+.status { border-top: 1px solid var(--border); padding: 6px 12px; font: 13px/1.5 var(--mono); white-space: pre-wrap; max-height: 34%; overflow: auto; color: var(--muted); }
+.status.ok { color: var(--ok); }
+.status.err { color: var(--err); background: var(--err-bg); cursor: pointer; }
+
+.CodeMirror { height: 100%; font: 13.5px/1.55 var(--mono); background: var(--panel); color: var(--text); font-variant-ligatures: none; }
+.CodeMirror pre.CodeMirror-line, .CodeMirror pre.CodeMirror-line-like { font-variant-ligatures: none; }
+.CodeMirror-gutters { background: var(--panel); border-right: 1px solid var(--border); }
+.CodeMirror-scrollbar-filler, .CodeMirror-gutter-filler { background: var(--panel); }
+.CodeMirror-linenumber { color: var(--muted); }
+.CodeMirror-cursor { border-left-color: var(--text); }
+.CodeMirror-selected, .CodeMirror-focused .CodeMirror-selected { background: var(--sel); }
+.CodeMirror-line::selection, .CodeMirror-line > span::selection, .CodeMirror-line > span > span::selection { background: var(--sel); }
+div.CodeMirror span.CodeMirror-matchingbracket { color: var(--accent); font-weight: 700; }
+.cm-s-default .cm-keyword { color: var(--kw); }
+.cm-s-default .cm-type, .cm-s-default .cm-variable-2 { color: var(--ty); }
+.cm-s-default .cm-string { color: var(--str); }
+.cm-s-default .cm-number, .cm-s-default .cm-atom { color: var(--num); }
+.cm-s-default .cm-comment { color: var(--com); }
+.cm-s-default .cm-operator { color: var(--op); }
+.cm-s-default .cm-def { color: var(--fn); }
+.cm-s-default .cm-meta { color: var(--accent); }
+.cm-s-default .cm-variable { color: var(--text); }
+.err-line { background: var(--line-err); }
+
+#tip {
+  position: fixed;
+  z-index: 10;
+  max-width: min(640px, calc(100vw - 32px));
+  max-height: 40vh;
+  overflow: hidden;
+  margin: 0;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(30, 10, 25, 0.18);
+  font: 13px/1.5 var(--mono);
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+
+@media (max-width: 800px) {
+  body { height: auto; }
+  main { display: flex; flex-direction: column; padding: 10px 10px 16px; }
+  .tools { padding-inline: 10px; }
+  #edit-pane { height: 62vh; }
+  #out-pane { height: 46vh; }
+  #info-pane { height: 30vh; }
+}

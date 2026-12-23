@@ -23,12 +23,13 @@ The language roughly follows
 [写给一般月兔用户的MoonBit++入门](https://zhuanlan.zhihu.com/p/2067605478985749711)
 ("An introduction to MoonBit++ for ordinary MoonBit users", Zhihu, by 用户名可以重复吗).
 
-## Playground
+## Website and Playground
 
-Try it online: <https://greckf.github.io/moonbit-plus-plus/> (manual: <https://greckf.github.io/moonbit-plus-plus/book/en/>) — type checking while you
-edit, running with the interpreter, and the MoonBit code the compiler
-generates. The page lives in [docs/](docs); rebuild it with
-`node scripts/build-web.mjs`.
+Website: <https://greckf.github.io/moonbit-plus-plus/> (manual: <https://greckf.github.io/moonbit-plus-plus/book/en/>).
+Try it online in the [Playground](https://greckf.github.io/moonbit-plus-plus/playground.html):
+type checking while you edit, the types of names and the goals of proofs,
+running with the interpreter, and the MoonBit code the compiler generates. The
+pages live in [docs/](docs); rebuild them with `node scripts/build-web.mjs`.
 
 ## VS Code
 

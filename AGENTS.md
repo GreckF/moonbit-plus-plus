@@ -14,7 +14,12 @@ This is a [MoonBit](https://docs.moonbitlang.com) project.
 
 - `src/parser` (lexer, parser), `src/tt` (the type checker and evaluator),
   `src/interp` (interpreter), `src/codegen` (compiler to MoonBit),
-  `src/moonpp` (the build tool), `src/web` (the playground in `docs/`).
+  `src/moonpp` (the build tool), `src/web` (the functions the website calls).
+
+- `docs/` is the website (GitHub Pages): the home page and the playground are
+  written by hand; `docs/mbtpp.js`, `docs/examples.js` and `docs/book/` are
+  built. Each example in `examples/` has a description in
+  `examples/index.json`; the programs of the home page are in `scripts/home/`.
 
 - The manual is written twice, in Chinese (`book/src`) and in English
   (`book/en/src`): change both, keeping the same headings and code blocks.
@@ -67,7 +72,7 @@ This is a [MoonBit](https://docs.moonbitlang.com) project.
   - `node scripts/check-compiled.mjs`: compiled programs do what `moonpp run`
     does (the examples, and `scripts/compiled/` for cubical type theory);
   - `node scripts/build-web.mjs`, `node scripts/build-book.mjs`: rebuild the
-    playground and the manual in `docs/` (commit the result).
+    website and the manual in `docs/` (commit the result).
 
 ## Using Git
 

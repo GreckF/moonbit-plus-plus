@@ -1,0 +1,22 @@
+enum Vector[T] : Nat -> Type {
+  Nil : Vector[T](0)
+  Cons[n : Nat](T, Vector[T](n)) : Vector[T](S(n))
+}
+
+fn[T, U, n : Nat] map(v : Vector[T](n), f : (T) -> U) -> Vector[U](n) {
+  match v {
+    Nil => Nil
+    Cons(x, xs) => Cons(f(x), map(xs, f))
+  }
+}
+
+fn[n : Nat] sum(v : Vector[Int](n)) -> Int {
+  match v {
+    Nil => 0
+    Cons(x, xs) => x + sum(xs)
+  }
+}
+
+fn main {
+  println(sum(map(Cons(1, Cons(2, Nil)), x => x * 10)))
+}

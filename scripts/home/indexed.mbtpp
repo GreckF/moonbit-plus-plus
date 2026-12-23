@@ -1,0 +1,22 @@
+enum Vector[T] : Nat -> Type {
+  Nil : Vector[T](0)
+  Cons[n : Nat](T, Vector[T](n)) : Vector[T](S(n))
+}
+
+// no case for Nil: its length is not S(n)
+fn[T, n : Nat] head(v : Vector[T](S(n))) -> T {
+  match v {
+    Cons(x, _) => x
+  }
+}
+
+fn[A, B, n : Nat] zip(v : Vector[A](n), w : Vector[B](n)) -> Vector[(A, B)](n) {
+  match (v, w) {
+    (Nil, Nil) => Nil
+    (Cons(x, xs), Cons(y, ys)) => Cons((x, y), zip(xs, ys))
+  }
+}
+
+fn main {
+  println(head(zip(Cons(1, Cons(2, Nil)), Cons("a", Cons("b", Nil)))))
+}

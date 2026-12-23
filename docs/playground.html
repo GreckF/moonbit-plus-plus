@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  // the language and the theme, before the first paint
+  var d = document.documentElement, get = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  var l = get("mbtpp-lang");
+  if (l !== "zh" && l !== "en") l = /^zh/i.test(navigator.language || "") ? "zh" : "en";
+  d.dataset.lang = l;
+  d.lang = l === "zh" ? "zh-CN" : "en";
+  var t = get("mbtpp-theme");
+  d.dataset.theme = t === "dark" || t === "light" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+})();
+</script>
+<title>MoonBit++ Playground</title>
+<meta name="description" content="Type check and run MoonBit++ programs online, and see the MoonBit code they compile to / 在线类型检查、运行 MoonBit++ 程序，并查看编译到 MoonBit 的结果">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="playground.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/mode/simple.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><img src="assets/logo.svg" alt=""><span>MoonBit<b>++</b></span></a>
+  <nav>
+    <a href="./#examples"><span data-l="zh">示例</span><span data-l="en">Examples</span></a>
+    <a href="playground.html" aria-current="page">Playground</a>
+    <a href="book/" data-book=""><span data-l="zh">手册</span><span data-l="en">Manual</span></a>
+    <a href="https://github.com/GreckF/moonbit-plus-plus">GitHub</a>
+  </nav>
+  <span>
+    <button id="lang" class="icon" title="Language / 语言"><span data-l="zh">EN</span><span data-l="en">中</span></button>
+    <button id="theme" class="icon" title="Light / dark" aria-label="Light / dark">
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></svg>
+    </button>
+  </span>
+</header>
+<div class="tools">
+  <select id="examples"></select>
+  <button id="run" class="primary" title="Ctrl+Enter"><span data-l="zh">运行</span><span data-l="en">Run</span></button>
+  <button id="compile" title="Ctrl+Shift+Enter"><span data-l="zh">编译到 MoonBit</span><span data-l="en">Compile to MoonBit</span></button>
+  <button id="share"><span data-l="zh">复制链接</span><span data-l="en">Copy link</span></button>
+  <span id="about"></span>
+</div>
+<main>
+  <section class="pane" id="edit-pane">
+    <div class="fill"><textarea id="src"></textarea></div>
+    <div id="status" class="status" role="status"></div>
+  </section>
+  <section class="pane" id="out-pane">
+    <div class="pane-head" role="tablist">
+      <button class="tab" role="tab" data-tab="output" aria-selected="true"><span data-l="zh">输出</span><span data-l="en">Output</span></button>
+      <button class="tab" role="tab" data-tab="main" aria-selected="false">MoonBit</button>
+      <button class="tab" role="tab" data-tab="runtime" aria-selected="false"><span data-l="zh">运行时</span><span data-l="en">Runtime</span></button>
+      <span id="note"></span>
+    </div>
+    <div class="fill">
+      <pre id="output"></pre>
+      <div id="viewer" hidden><textarea id="code"></textarea></div>
+    </div>
+  </section>
+  <section class="pane" id="info-pane">
+    <div class="pane-head"><h2 id="info-title"></h2></div>
+    <pre id="info"></pre>
+  </section>
+</main>
+<script type="module" src="playground.js"></script>
+</body>
+</html>

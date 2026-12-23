@@ -1,0 +1,24 @@
+enum Key {
+  Port
+  Host
+}
+
+// the type of a setting depends on its key
+fn KeyType(k : Key) -> Type {
+  match k {
+    Port => Int
+    Host => String
+  }
+}
+
+fn default(k : Key) -> KeyType(k) {
+  match k as j return KeyType(j) {
+    Port => 8080
+    Host => "localhost"
+  }
+}
+
+fn main {
+  println(default(Port) + 1)
+  println(default(Host) + "/")
+}

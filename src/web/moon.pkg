@@ -7,7 +7,7 @@ import {
 options(
   link: {
     "js": {
-      "exports": [ "check", "run", "compile", "runtime" ],
+      "exports": [ "check", "run", "compile", "runtime", "type_at", "goals_at" ],
       "format": "esm",
     },
   },

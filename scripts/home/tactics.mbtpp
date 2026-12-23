@@ -1,0 +1,23 @@
+lemma plus_zero(n : Nat) -> n + 0 === n {
+  match n {
+    Z => Refl
+    S(k) => Id::cong(S, plus_zero(k))
+  }
+}
+
+lemma plus_succ(n : Nat, m : Nat) -> n + S(m) === S(n + m) {
+  match n {
+    Z => Refl
+    S(k) => Id::cong(S, plus_succ(k, m))
+  }
+}
+
+lemma plus_comm : forall n m : Nat, n + m === m + n = proof {
+  intros n m
+  destruct n
+  rewrite plus_zero(m)
+  rfl
+  rewrite plus_succ(m, n_0)
+  rewrite plus_comm(n_0, m)
+  rfl
+}

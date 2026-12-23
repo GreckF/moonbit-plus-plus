@@ -1,0 +1,18 @@
+#extension(cubical)
+
+let swap : Iso(Bool, Bool) = {
+  f: (b) => not(b),
+  g: (b) => not(b),
+  right: (b) => match b { true => Path::refl; false => Path::refl },
+  left: (b) => match b { true => Path::refl; false => Path::refl },
+}
+
+// univalence: an equivalence gives a path between types
+let p : Path(Bool, Bool) = Equiv::ua(Equiv::from_iso(swap))
+
+fn main {
+  // and transport along it computes
+  println(transport(p, true))
+  println(transport(p.trans(p), true))
+  println(transport((i) => List[p(i)], Cons(true, Cons(false, Nil))))
+}

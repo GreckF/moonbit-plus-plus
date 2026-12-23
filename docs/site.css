@@ -1,0 +1,133 @@
+/* Shared by the pages. The colours are the mascot's: magenta, the white of
+   the coat, the black of the strap, the salmon of the ears. */
+@font-face {
+  font-family: "Source Code Pro";
+  src: url("assets/source-code-pro-500.woff2") format("woff2");
+  font-weight: 400 600;
+  font-display: swap;
+}
+:root {
+  color-scheme: light;
+  --bg: #f6f5f6;
+  --panel: #ffffff;
+  --sunk: #efecef;
+  --border: #dfd8de;
+  --text: #241a24;
+  --muted: #6c5f6b;
+  --accent: #a3176f;
+  --accent-hover: #841059;
+  --accent-text: #ffffff;
+  --tint: #f9e9f3;
+  --ok: #1c7440;
+  --err: #b3261e;
+  --err-bg: #fcebe9;
+  --line-err: rgba(179, 38, 30, 0.1);
+  --kw: #a3176f;
+  --ty: #0f6674;
+  --str: #5d6b12;
+  --num: #b0472b;
+  --com: #857984;
+  --op: #6c5f6b;
+  --fn: #5a3ea6;
+  --sel: #f0d3e5;
+  --mono: "Source Code Pro", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #18121a;
+  --panel: #211924;
+  --sunk: #1c151e;
+  --border: #3b2f3e;
+  --text: #f0e8ef;
+  --muted: #aa9ba9;
+  --accent: #ee73be;
+  --accent-hover: #f796d0;
+  --accent-text: #26091b;
+  --tint: #351b2d;
+  --ok: #6fcf93;
+  --err: #ff8f85;
+  --err-bg: #3b1d1c;
+  --line-err: rgba(255, 143, 133, 0.14);
+  --kw: #f08cc9;
+  --ty: #7fc9d4;
+  --str: #c3cf7a;
+  --num: #f2a083;
+  --com: #8d7e8c;
+  --op: #b3a4b2;
+  --fn: #bba6f5;
+  --sel: #54304a;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 var(--sans);
+}
+[hidden] { display: none !important; }
+:root[data-lang="zh"] [data-l="en"], :root[data-lang="en"] [data-l="zh"] { display: none; }
+a { color: var(--accent); text-underline-offset: 0.2em; }
+a:hover { color: var(--accent-hover); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 4px 20px;
+  flex-wrap: wrap;
+  padding: 10px max(20px, calc((100vw - 1160px) / 2));
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 17px;
+  text-decoration: none;
+}
+.brand:hover { color: var(--text); }
+.brand img { width: 26px; height: 26px; }
+.brand b { color: var(--accent); }
+.top nav { display: flex; align-items: center; gap: 4px 18px; }
+.top nav a { color: var(--muted); text-decoration: none; font-size: 15px; }
+.top nav a:hover, .top nav a[aria-current] { color: var(--text); }
+
+button, .button, select {
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+button:hover, .button:hover, select:hover { border-color: var(--accent); color: var(--text); }
+button:disabled { opacity: 0.6; cursor: default; }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-text); }
+.top > span { display: flex; gap: 8px; }
+.icon { display: inline-grid; place-items: center; min-width: 34px; height: 32px; padding: 0 8px; }
+.icon svg { width: 17px; height: 17px; }
+:root[data-theme="dark"] .moon, :root:not([data-theme="dark"]) .sun { display: none; }
+
+.cm-keyword { color: var(--kw); }
+.cm-type, .cm-variable-2 { color: var(--ty); }
+.cm-string { color: var(--str); }
+.cm-number, .cm-atom { color: var(--num); }
+.cm-comment { color: var(--com); }
+.cm-operator { color: var(--op); }
+.cm-def { color: var(--fn); }
+.cm-meta { color: var(--accent); }
+
+@media (max-width: 640px) {
+  .top nav { order: 1; width: 100%; }
+}

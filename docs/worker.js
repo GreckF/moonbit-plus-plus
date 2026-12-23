@@ -1,14 +1,12 @@
 // Runs the MoonBit++ checker, interpreter and compiler off the main thread,
 // so that a program that loops forever can be stopped.
-import { check, run, compile, runtime } from "./mbtpp.js";
-
-const ops = { check, run, compile, runtime };
+import * as mbtpp from "./mbtpp.js";
 
 self.onmessage = (e) => {
-  const { id, op, src } = e.data;
+  const { id, op, args } = e.data;
   let result;
   try {
-    result = ops[op](src);
+    result = mbtpp[op](...args);
   } catch (err) {
     result =
       err instanceof RangeError
@@ -18,5 +16,5 @@ self.onmessage = (e) => {
   self.postMessage({ id, result });
 };
 
-// the imports above are loaded: calls are timed from now on
+// the import above is loaded: calls are timed from now on
 self.postMessage({ ready: true });

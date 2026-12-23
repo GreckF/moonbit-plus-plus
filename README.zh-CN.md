@@ -20,10 +20,11 @@
 语言标准大致来自：
 [写给一般月兔用户的MoonBit++入门](https://zhuanlan.zhihu.com/p/2067605478985749711)（知乎，作者：用户名可以重复吗）
 
-## Playground
+## 网站与 Playground
 
-在线试用：<https://greckf.github.io/moonbit-plus-plus/>（手册：<https://greckf.github.io/moonbit-plus-plus/book/>）。
-编辑时即时类型检查，可以用解释器运行，也可以查看编译器生成的 MoonBit 代码。页面在
+网站：<https://greckf.github.io/moonbit-plus-plus/>（手册：<https://greckf.github.io/moonbit-plus-plus/book/>）。
+在 [Playground](https://greckf.github.io/moonbit-plus-plus/playground.html) 中在线试用：编辑时即时类型检查，
+显示名字的类型和证明的目标，可以用解释器运行，也可以查看编译器生成的 MoonBit 代码。页面在
 [docs/](docs) 中，用 `node scripts/build-web.mjs` 重新构建。
 
 ## VS Code

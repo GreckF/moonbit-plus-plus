@@ -10,7 +10,7 @@ MoonBit++ 是带依赖类型的 MoonBit：表达式、语句、trait、错误处
 运行、编译成 MoonBit 项目。
 
 - 文档：https://greckf.github.io/moonbit-plus-plus/book/ （源码仓库 `book/src`）
-- Playground：https://greckf.github.io/moonbit-plus-plus/
+- Playground：https://greckf.github.io/moonbit-plus-plus/playground.html
 - 仓库与 issue：https://github.com/GreckF/moonbit-plus-plus
 
 ## 按任务读参考文件

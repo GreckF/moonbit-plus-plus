@@ -1,240 +1,133 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-lang="zh">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MoonBit++ Playground</title>
-<meta name="description" content="Type check and run MoonBit++ programs online, and see the MoonBit code they compile to / 在线类型检查、运行 MoonBit++ 程序，并查看编译到 MoonBit 的结果">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/mode/simple.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
-<style>
-:root {
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --border: #dde1e6;
-  --text: #1d2228;
-  --muted: #66707b;
-  --accent: #6d4aff;
-  --accent-text: #ffffff;
-  --ok: #1a7f37;
-  --err: #c62828;
-  --err-bg: #fdecec;
-  --line-err: rgba(198, 40, 40, 0.12);
-  --kw: #8a2be2;
-  --ty: #0b6e99;
-  --str: #2f7d32;
-  --num: #b4530a;
-  --com: #8b949e;
-  --op: #57606a;
-  --fn: #6639ba;
-  --cursor: #1d2228;
-  --sel: #dbe4ff;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #111418;
-    --panel: #181c21;
-    --border: #2b3139;
-    --text: #e3e7ec;
-    --muted: #8d97a3;
-    --accent: #8f76ff;
-    --accent-text: #ffffff;
-    --ok: #4ac26b;
-    --err: #ff7b72;
-    --err-bg: #3a1d1d;
-    --line-err: rgba(255, 123, 114, 0.14);
-    --kw: #d2a8ff;
-    --ty: #79c0ff;
-    --str: #a5d6a7;
-    --num: #ffa657;
-    --com: #6e7781;
-    --op: #a0aab4;
-    --fn: #c4b5fd;
-    --cursor: #e3e7ec;
-    --sel: #2d3a5c;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #111418;
-  --panel: #181c21;
-  --border: #2b3139;
-  --text: #e3e7ec;
-  --muted: #8d97a3;
-  --accent: #8f76ff;
-  --accent-text: #ffffff;
-  --ok: #4ac26b;
-  --err: #ff7b72;
-  --err-bg: #3a1d1d;
-  --line-err: rgba(255, 123, 114, 0.14);
-  --kw: #d2a8ff;
-  --ty: #79c0ff;
-  --str: #a5d6a7;
-  --num: #ffa657;
-  --com: #6e7781;
-  --op: #a0aab4;
-  --fn: #c4b5fd;
-  --cursor: #e3e7ec;
-  --sel: #2d3a5c;
-}
-* { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
-body {
-  background: var(--bg);
-  color: var(--text);
-  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  display: flex;
-  flex-direction: column;
-}
-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel);
-  flex-wrap: wrap;
-}
-.brand { font-weight: 700; font-size: 16px; margin-right: 6px; white-space: nowrap; }
-.brand span { color: var(--accent); }
-select, button {
-  font: inherit;
-  color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 5px 10px;
-  cursor: pointer;
-}
-button:hover, select:hover { border-color: var(--accent); }
-button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-button:disabled { opacity: 0.6; cursor: default; }
-.spacer { flex: 1; }
-header a { color: var(--muted); text-decoration: none; white-space: nowrap; }
-header a:hover { color: var(--accent); }
-main {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  padding: 12px 16px 16px;
-}
-.pane {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-.pane-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  border-bottom: 1px solid var(--border);
-  min-height: 38px;
-  color: var(--muted);
-}
-.pane-head .title { padding: 0 4px; }
-.tab {
-  border: none;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: none;
-  color: var(--muted);
-  padding: 8px 8px 6px;
-}
-.tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
-.editor-wrap, .out-wrap { flex: 1; min-height: 0; position: relative; }
-.CodeMirror {
-  height: 100%;
-  font: 13.5px/1.55 ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
-  background: var(--panel);
-  color: var(--text);
-  font-variant-ligatures: none;
-}
-.CodeMirror pre.CodeMirror-line, .CodeMirror pre.CodeMirror-line-like { font-variant-ligatures: none; }
-.CodeMirror-gutters { background: var(--panel); border-right: 1px solid var(--border); }
-.CodeMirror-linenumber { color: var(--muted); }
-.CodeMirror-cursor { border-left-color: var(--cursor); }
-.CodeMirror-selected, .CodeMirror-focused .CodeMirror-selected { background: var(--sel); }
-.CodeMirror-matchingbracket { color: var(--accent) !important; font-weight: 700; }
-.cm-s-default .cm-keyword { color: var(--kw); }
-.cm-s-default .cm-type, .cm-s-default .cm-variable-2 { color: var(--ty); }
-.cm-s-default .cm-string { color: var(--str); }
-.cm-s-default .cm-number, .cm-s-default .cm-atom { color: var(--num); }
-.cm-s-default .cm-comment { color: var(--com); font-style: italic; }
-.cm-s-default .cm-operator { color: var(--op); }
-.cm-s-default .cm-def { color: var(--fn); }
-.cm-s-default .cm-meta { color: var(--accent); }
-.cm-s-default .cm-variable { color: var(--text); }
-.err-line { background: var(--line-err); }
-.status {
-  border-top: 1px solid var(--border);
-  padding: 6px 12px;
-  font: 12.5px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
-  white-space: pre-wrap;
-  max-height: 30%;
-  overflow: auto;
-  color: var(--muted);
-}
-.status.ok { color: var(--ok); }
-.status.err { color: var(--err); background: var(--err-bg); cursor: pointer; }
-#output {
-  margin: 0;
-  padding: 10px 14px;
-  height: 100%;
-  overflow: auto;
-  font: 13px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace;
-  white-space: pre-wrap;
-}
-#output.err { color: var(--err); }
-#output .hint { color: var(--muted); }
-.hidden { display: none !important; }
-.note { color: var(--muted); font-size: 12px; margin-left: auto; padding-right: 4px; }
-@media (max-width: 800px) {
-  main { grid-template-columns: 1fr; grid-template-rows: 60vh 60vh; height: auto; }
-  body { height: auto; }
-  header { gap: 8px; }
-}
-</style>
+<script>
+// links to programs made before the playground had its own page
+if (location.hash.slice(0, 6) === "#code=") location.replace("playground.html" + location.hash);
+(function () {
+  // the language and the theme, before the first paint
+  var d = document.documentElement, get = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  var l = get("mbtpp-lang");
+  if (l !== "zh" && l !== "en") l = /^zh/i.test(navigator.language || "") ? "zh" : "en";
+  d.dataset.lang = l;
+  d.lang = l === "zh" ? "zh-CN" : "en";
+  var t = get("mbtpp-theme");
+  d.dataset.theme = t === "dark" || t === "light" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+})();
+</script>
+<title>MoonBit++</title>
+<meta name="description" content="A dependently typed language with MoonBit syntax / 一门使用 MoonBit 语法的依赖类型语言">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="home.css">
+<meta property="og:title" content="MoonBit++">
+<meta property="og:description" content="A dependently typed language with MoonBit syntax">
+<meta property="og:image" content="https://greckf.github.io/moonbit-plus-plus/book/images/mascot.jpg">
 </head>
 <body>
-<header>
-  <div class="brand">MoonBit<span>++</span> Playground</div>
-  <select id="examples" data-i18n-label="examples"></select>
-  <button id="run" class="primary" title="Ctrl+Enter" data-i18n="run">运行</button>
-  <button id="compile" title="Ctrl+Shift+Enter" data-i18n="compile">编译到 MoonBit</button>
-  <button id="share" data-i18n="share" data-i18n-title="shareTitle">分享</button>
-  <div class="spacer"></div>
-  <button id="lang" title="Language / 语言">EN</button>
-  <a id="docs" href="book/" data-i18n="docs">文档</a>
-  <a href="https://github.com/GreckF/moonbit-plus-plus">GitHub</a>
+<header class="top">
+  <a class="brand" href="./"><img src="assets/logo.svg" alt=""><span>MoonBit<b>++</b></span></a>
+  <nav>
+    <a href="./#examples"><span data-l="zh">示例</span><span data-l="en">Examples</span></a>
+    <a href="playground.html">Playground</a>
+    <a href="book/" data-book=""><span data-l="zh">手册</span><span data-l="en">Manual</span></a>
+    <a href="https://github.com/GreckF/moonbit-plus-plus">GitHub</a>
+  </nav>
+  <span>
+    <button id="lang" class="icon" title="Language / 语言"><span data-l="zh">EN</span><span data-l="en">中</span></button>
+    <button id="theme" class="icon" title="Light / dark" aria-label="Light / dark">
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></svg>
+    </button>
+  </span>
 </header>
 <main>
-  <section class="pane">
-    <div class="pane-head"><span class="title">main.mbtpp</span><span class="note" data-i18n="checkNote">编辑时自动类型检查</span></div>
-    <div class="editor-wrap"><textarea id="src"></textarea></div>
-    <div id="status" class="status" data-i18n="loading">正在加载…</div>
-  </section>
-  <section class="pane">
-    <div class="pane-head" role="tablist">
-      <button class="tab" role="tab" data-tab="output" aria-selected="true" data-i18n="output">输出</button>
-      <button class="tab" role="tab" data-tab="main" aria-selected="false">MoonBit</button>
-      <button class="tab" role="tab" data-tab="runtime" aria-selected="false">mbtpp_runtime.mbt</button>
-      <span id="out-note" class="note"></span>
+  <section class="hero">
+    <div>
+      <h1>MoonBit<b>++</b></h1>
+      <p><span data-l="zh">一门使用 MoonBit 语法的小型依赖类型语言，用 MoonBit 编写。</span><span data-l="en">A small dependently typed language with MoonBit syntax, written in MoonBit.</span></p>
+      <div class="actions">
+        <a class="button primary" href="playground.html"><span data-l="zh">打开 Playground</span><span data-l="en">Open the Playground</span></a>
+        <a class="button" href="book/quickstart.html" data-book="quickstart.html"><span data-l="zh">快速开始</span><span data-l="en">Quick start</span></a>
+      </div>
+      <p class="small"><span data-l="zh">这是一个纯 vibe coding 的娱乐项目，请不要认真看待。代码未经严格审查。</span><span data-l="en">This is a pure vibe-coding project for fun; please don’t take it seriously. The code has not been carefully reviewed.</span></p>
     </div>
-    <div class="out-wrap">
-      <pre id="output"><span class="hint" data-i18n="hint">点击“运行”用解释器执行，点击“编译到 MoonBit”查看生成的代码。</span></pre>
-      <div id="code-wrap" class="hidden" style="height:100%"><textarea id="code"></textarea></div>
+    <img src="assets/mascot.webp" width="640" height="818" alt="MoonBit++ mascot: a magenta rabbit in a white lab coat and goggles, laughing hard">
+  </section>
+
+  <section class="features">
+    <h2><span data-l="zh">在 MoonBit 之上，加入了</span><span data-l="en">What it adds to MoonBit</span></h2>
+    <p><span data-l="zh">保留 MoonBit 的 <code>fn</code>、<code>enum</code>、<code>struct</code>、<code>trait</code>、<code>match</code>、<code>let mut</code>、循环、错误和 <code>async</code>。下面的程序都在浏览器中检查和运行。</span><span data-l="en">MoonBit’s <code>fn</code>, <code>enum</code>, <code>struct</code>, <code>trait</code>, <code>match</code>, <code>let mut</code>, loops, errors and <code>async</code> stay. These programs are checked and run in your browser.</span></p>
+    <div class="lab">
+      <div role="tablist" aria-orientation="vertical" aria-label="Features">
+      <button role="tab" id="tab-types" data-op="run" data-manual="lang/types.html" aria-controls="panel" aria-selected="true"><span data-l="zh">依赖类型检查器</span><span data-l="en">Dependent type checker</span></button>
+      <button role="tab" id="tab-indexed" data-op="run" data-manual="lang/dependent-match.html" aria-controls="panel" aria-selected="false" tabindex="-1"><span data-l="zh">Indexed Inductive Types and Dependent Pattern Matching</span><span data-l="en">Indexed inductive types and dependent pattern matching</span></button>
+      <button role="tab" id="tab-compiler" data-op="compile" data-manual="interop/compile.html" aria-controls="panel" aria-selected="false" tabindex="-1"><span data-l="zh">编译器：翻译到 MoonBit</span><span data-l="en">Compiler to MoonBit</span></button>
+      <button role="tab" id="tab-cubical" data-op="run" data-manual="lang/cubical.html" aria-controls="panel" aria-selected="false" tabindex="-1"><span data-l="zh">完整的 de Morgan Cubical Type Theory 支持</span><span data-l="en">Full de Morgan cubical type theory</span></button>
+      <button role="tab" id="tab-tactics" data-op="goals" data-manual="lang/tactics.html" aria-controls="panel" aria-selected="false" tabindex="-1"><span data-l="zh">Tactic 系统</span><span data-l="en">Tactic system</span></button>
+      <button role="tab" id="tab-effects" data-op="run" data-manual="lang/effects.html" aria-controls="panel" aria-selected="false" tabindex="-1"><span data-l="zh">完整的代数效应</span><span data-l="en">Full algebraic effects</span></button>
+      <button role="tab" id="tab-staging" data-op="run" data-manual="lang/staging.html" aria-controls="panel" aria-selected="false" tabindex="-1"><span data-l="zh">2LTT 风格的分阶段元编程</span><span data-l="en">Staged metaprogramming in the style of 2LTT</span></button>
+      <button role="tab" id="tab-moonpp" data-op="shell" data-manual="moonpp/commands.html" aria-controls="panel" aria-selected="false" tabindex="-1"><span data-l="zh"><code>moonpp</code>：仿照 <code>moon</code> 的构建工具</span><span data-l="en"><code>moonpp</code>, a build tool modelled on <code>moon</code></span></button>
+      </div>
+      <div class="panel" role="tabpanel" id="panel" aria-labelledby="tab-types">
+        <header>
+          <p>
+          <span data-note="types"><span data-l="zh">类型可以由值算出来：<code>default(Port)</code> 是 <code>Int</code>，<code>default(Host)</code> 是 <code>String</code>。</span><span data-l="en">Types can be computed from values: <code>default(Port)</code> is an <code>Int</code>, <code>default(Host)</code> a <code>String</code>.</span></span>
+          <span data-note="indexed" hidden><span data-l="zh">长度写在类型里，所以 <code>head</code> 不用处理空向量，<code>zip</code> 也不会遇到长度不同的情况。</span><span data-l="en">The length is in the type, so <code>head</code> has no empty case, and <code>zip</code> never sees two different lengths.</span></span>
+          <span data-note="compiler" hidden><span data-l="zh">MoonBit 类型能表达的部分生成原生 MoonBit 代码，长度这样的索引会被擦除。</span><span data-l="en">What MoonBit’s types can express becomes native MoonBit code; indices such as the length are erased.</span></span>
+          <span data-note="cubical" hidden><span data-l="zh">泛等公理是一条可以计算的定理：沿 <code>Bool</code> 到自身的路径传输，会交换 <code>true</code> 和 <code>false</code>。</span><span data-l="en">Univalence is a theorem that computes: transport along this path from <code>Bool</code> to itself swaps <code>true</code> and <code>false</code>.</span></span>
+          <span data-note="tactics" hidden><span data-l="zh">用策略一步步写证明。点击按钮，查看每一步之后剩下的目标。</span><span data-l="en">Write proofs step by step, and see the goals left after each one.</span></span>
+          <span data-note="effects" hidden><span data-l="zh">处理器可以多次恢复同一个计算：这里每次抛硬币都恢复两次，得到所有结果。</span><span data-l="en">A handler can resume a computation more than once: here each coin toss is resumed twice, which gives every outcome.</span></span>
+          <span data-note="staging" hidden><span data-l="zh"><code>${ .. }</code> 在检查程序时运行，并替换成它生成的代码。</span><span data-l="en"><code>${ .. }</code> runs while the program is checked, and is replaced by the code it makes.</span></span>
+          <span data-note="moonpp" hidden><span data-l="zh">创建项目、检查、运行、管理依赖，以及编译成 MoonBit 项目。</span><span data-l="en">Creates projects, checks and runs them, manages dependencies, and compiles to a MoonBit project.</span></span>
+          </p>
+          <a id="manual" href="book/lang/types.html" data-book="lang/types.html"><span data-l="zh">手册</span><span data-l="en">Manual</span></a>
+          <a id="edit" href="playground.html"><span data-l="zh">编辑</span><span data-l="en">Edit</span></a>
+          <button id="go" class="primary"></button>
+        </header>
+        <pre id="code" tabindex="0"></pre>
+        <pre id="result" tabindex="0" aria-live="polite"></pre>
+        <pre id="shell" hidden></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="examples" id="examples">
+    <h2><span data-l="zh">示例</span><span data-l="en">Examples</span></h2>
+    <p><span data-l="zh">每个示例都可以在 Playground 中打开、修改和运行。</span><span data-l="en">Each one opens in the Playground, where you can change and run it.</span></p>
+    <div id="groups"></div>
+  </section>
+
+  <section class="install">
+    <h2><span data-l="zh">安装</span><span data-l="en">Install</span></h2>
+    <p><span data-l="zh">在自己的电脑上使用需要 Node.js 18 或更新的版本；编译和依赖管理还需要 MoonBit 工具链。</span><span data-l="en">To use it on your computer you need Node.js 18 or later; compiling and dependencies also need the MoonBit toolchain.</span></p>
+    <div class="cols">
+      <div>
+        <h3>moonpp</h3>
+        <p><span data-l="zh">构建工具，包含检查器、解释器和编译器。</span><span data-l="en">The build tool, with the checker, the interpreter and the compiler.</span></p>
+        <div class="cmd"><pre>npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v0.8.0/moonpp-0.8.0.tgz</pre><button data-copy><span data-l="zh">复制</span><span data-l="en">Copy</span></button></div>
+        <p><span data-l="zh">创建并运行一个项目：</span><span data-l="en">Create a project and run it:</span></p>
+        <div class="cmd"><pre>moonpp new hello
+cd hello
+moonpp run</pre><button data-copy><span data-l="zh">复制</span><span data-l="en">Copy</span></button></div>
+      </div>
+      <div>
+        <h3>VS Code</h3>
+        <p><span data-l="zh">语法高亮、编辑时报错、悬停显示类型、跳转到定义、显示证明目标。</span><span data-l="en">Highlighting, errors while typing, hover types, go to definition, and the goals of proofs.</span></p>
+        <p>Windows PowerShell</p>
+        <div class="cmd"><pre>$f="$env:TEMP\mbtpp-vscode.vsix"; iwr https://github.com/GreckF/moonbit-plus-plus/releases/latest/download/mbtpp-vscode.vsix -OutFile $f; code --install-extension $f --force</pre><button data-copy><span data-l="zh">复制</span><span data-l="en">Copy</span></button></div>
+        <p>macOS, Linux, Git Bash</p>
+        <div class="cmd"><pre>curl -fsSLo /tmp/mbtpp-vscode.vsix https://github.com/GreckF/moonbit-plus-plus/releases/latest/download/mbtpp-vscode.vsix &amp;&amp; code --install-extension /tmp/mbtpp-vscode.vsix --force</pre><button data-copy><span data-l="zh">复制</span><span data-l="en">Copy</span></button></div>
+      </div>
     </div>
   </section>
 </main>
-<script type="module" src="playground.js"></script>
+<footer>
+  <p><span data-l="zh">语言标准大致来自知乎文章<a href="https://zhuanlan.zhihu.com/p/2067605478985749711">写给一般月兔用户的MoonBit++入门</a>（作者：用户名可以重复吗）。</span><span data-l="en">The language roughly follows the Zhihu article <a href="https://zhuanlan.zhihu.com/p/2067605478985749711">写给一般月兔用户的MoonBit++入门</a> (“An introduction to MoonBit++ for ordinary MoonBit users”) by 用户名可以重复吗.</span></p>
+  <p><span data-l="zh">源码在 <a href="https://github.com/GreckF/moonbit-plus-plus">GitHub</a>，以 Apache-2.0 许可证发布。</span><span data-l="en">The source is on <a href="https://github.com/GreckF/moonbit-plus-plus">GitHub</a>, under the Apache-2.0 license.</span></p>
+</footer>
+<script type="module" src="home.js"></script>
 </body>
 </html>

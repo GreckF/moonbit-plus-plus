@@ -76,7 +76,7 @@ jobs:
             MoonBit++ ${{ env.VERSION }}
 
             - Documentation: https://greckf.github.io/moonbit-plus-plus/book/
-            - Playground: https://greckf.github.io/moonbit-plus-plus/
+            - Playground: https://greckf.github.io/moonbit-plus-plus/playground.html
 
             Install (needs Node.js >= 18; [MoonBit](https://www.moonbitlang.com/download/) is needed for `moonpp build`, `moonpp run --compiled` and dependencies):
 

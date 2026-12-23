@@ -1,0 +1,58 @@
+[
+  {
+    "zh": "入门",
+    "en": "Basics",
+    "examples": [
+      { "name": "basic", "zh": "带类型的表达式和它的求值器", "en": "Typed expressions and their evaluator" },
+      { "name": "vector", "zh": "长度写在类型里的向量", "en": "Vectors with their length in the type" },
+      { "name": "patterns", "zh": "模式与条件：或模式、守卫、`is`、`guard`", "en": "Patterns and conditions: or-patterns, guards, `is`, `guard`" },
+      { "name": "data", "zh": "可变字段、记录更新、元组结构体、常量", "en": "Mutable fields, record update, tuple structs, constants" },
+      { "name": "syntax", "zh": "循环、局部递归、`defer`、数组模式", "en": "Loops, local recursion, `defer`, array patterns" },
+      { "name": "labelled", "zh": "带标签的参数和可选参数", "en": "Labelled and optional arguments" },
+      { "name": "numbers", "zh": "数字类型和映射", "en": "Numeric types and maps" },
+      { "name": "errors", "zh": "定义、抛出和捕获错误", "en": "Defining, raising and catching errors" }
+    ]
+  },
+  {
+    "zh": "依赖类型与证明",
+    "en": "Dependent types and proofs",
+    "examples": [
+      { "name": "dependent", "zh": "return 子句、不可能的分支、类型层计算", "en": "Return clauses, impossible cases, type-level computation" },
+      { "name": "proofs", "zh": "关于自然数、列表和向量的证明", "en": "Proofs about natural numbers, lists and vectors" },
+      { "name": "struct_proof", "zh": "字段中带有证明的结构体", "en": "A struct that carries a proof in a field" },
+      { "name": "stlc", "zh": "简单类型 λ 演算，证明它的进展性", "en": "Simply typed lambda calculus, with a proof of progress" },
+      { "name": "unfolding", "zh": "受控展开：不透明的定义", "en": "Controlled unfolding: opaque definitions" }
+    ]
+  },
+  {
+    "zh": "立方类型论",
+    "en": "Cubical type theory",
+    "examples": [
+      { "name": "cubical", "zh": "路径、泛等公理和圆的环绕数", "en": "Paths, univalence and winding numbers of the circle" },
+      { "name": "cubical_circle", "zh": "圆的回路就是整数，完整证明", "en": "The loops of the circle are the integers, proved in full" },
+      { "name": "cubical_torus", "zh": "环面等于两个圆的乘积", "en": "The torus is the product of two circles" },
+      { "name": "cubical_multiset", "zh": "多重集合：函数必须与顺序无关", "en": "Multisets: functions cannot depend on the order" },
+      { "name": "cubical_binary", "zh": "把加法和它的定律从一元数搬到二进制数", "en": "Addition and its laws, moved from unary to binary numbers" },
+      { "name": "cubical_sets", "zh": "集合层面：作为商类型的整数", "en": "Set-level: the integers as a quotient" }
+    ]
+  },
+  {
+    "zh": "效应与元编程",
+    "en": "Effects and metaprogramming",
+    "examples": [
+      { "name": "effects_dt", "zh": "代数效应与依赖类型：配置、printf、搜索", "en": "Algebraic effects with dependent types: settings, printf, search" },
+      { "name": "staging", "zh": "检查程序时生成代码", "en": "Generating code while the program is checked" }
+    ]
+  },
+  {
+    "zh": "trait 与 MoonBit 互通",
+    "en": "Traits and MoonBit interop",
+    "examples": [
+      { "name": "traits", "zh": "trait 和它的实现", "en": "Traits and their implementations" },
+      { "name": "trait_objects", "zh": "trait 对象 `&Shape`", "en": "Trait objects `&Shape`" },
+      { "name": "monad", "zh": "高阶 trait 和 `monad` 记法", "en": "Higher-kinded traits and `monad` notation" },
+      { "name": "derive", "zh": "自动生成 trait 的实现", "en": "Generated trait implementations" },
+      { "name": "mbt_types", "zh": "直接对应 MoonBit 的类型和 trait", "en": "Types and traits that translate directly to MoonBit" }
+    ]
+  }
+]

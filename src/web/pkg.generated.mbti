@@ -6,9 +6,13 @@ pub fn check(String) -> String
 
 pub fn compile(String) -> String
 
+pub fn goals_at(Int32) -> String
+
 pub fn run(String) -> String
 
 pub fn runtime() -> String
+
+pub fn type_at(Int32, Int32) -> String
 
 // Errors
 
