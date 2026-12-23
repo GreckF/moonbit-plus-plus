@@ -242,6 +242,7 @@ pub fn check_package(
     check_src("<prelude>", prelude_src, lenient=cubical())
     if cubical() {
       drop_unproved()
+      implicit_effects.val = false
       check_src("<prelude>", cubical_prelude_src)
       check_src("<prelude>", if xtt() { sets_src } else { univalence_src })
     }

@@ -110,6 +110,53 @@ fn run_later_checks() -> Unit raise ElabError {
 }
 
 ///|
+/// The boundary of a path constructor that a part of the tree is under:
+/// there it has to agree with the match itself. This is checked at the
+/// leaves, where all the arguments are known that the clauses look at.
+priv struct Boundary {
+  /// Where the match on `con` (the constructor applied to its arguments) is.
+  node : Node
+  con : Val
+  faces : Array[(Tm, Tm)]
+  /// The match, once it is complete.
+  whole : Ref[Tm]
+}
+
+///|
+/// Check the boundaries at a leaf, once the declaration is complete.
+fn check_leaf(node : Node, body : Tm, bs : Array[Boundary]) -> Unit {
+  let c = node.cxt.at(node.cxt.pos)
+  for b in bs {
+    later_checks.push(() => {
+      let con = node.cxt.quote(node.cxt.subst(b.con))
+      let env = match b.con {
+        VCon(_, sp) => sp.map(a => node.cxt.subst(a.0))
+        _ => []
+      }
+      for f in b.faces {
+        let face = eval(env, f.0)
+        on_faces(node.cxt, face, c3 => {
+          let actual = eval(node.env_in(c3), body)
+          let wanted = eval(b.node.env_in(c3), b.whole.val)
+          if !c3.try_unify(wanted, actual) {
+            c.fail(
+              "the case of " +
+              show_tm(node.cxt.names, con) +
+              " does not agree with its boundary when " +
+              show_face(node.cxt, face) +
+              ":\n  expected: " +
+              c3.show(wanted) +
+              "\n  actual:   " +
+              c3.show(actual),
+            )
+          }
+        })
+      }
+    })
+  }
+}
+
+///|
 /// The term of a match whose clauses were elaborated in a context with
 /// `base` variables: `problem` are the scrutinees and `goal` the type of the
 /// result, in `cxt`, which has a variable for each scrutinee that is not
@@ -139,7 +186,7 @@ fn match_term(
     !(empty || pats.iter().any(ps => ps.iter().any(pat_has_special))) {
     return plain
   }
-  let tree = split_tree(root_node(cxt), base, problem, clauses, goal, 0)
+  let tree = split_tree(root_node(cxt), base, problem, clauses, goal, [], 0)
   // what runs or raises stays a match, which only computes on constructors
   if clauses
     .iter()
@@ -232,14 +279,20 @@ fn split_tree(
   problem : Array[Val],
   clauses : Array[Clause],
   goal : Val,
+  bs : Array[Boundary],
   depth : Int32,
 ) -> Tm raise ElabError {
   let cxt = node.cxt
   if depth > 64 {
     cxt.fail("this match is too deep")
   }
+  // (where the clauses do not split, the result is checked as a whole)
   let rest = (n : Node, cls : Array[Clause]) => {
-    split_tree(n, base, problem, cls, goal, depth + 1)
+    split_tree(n, base, problem, cls, goal, [], depth + 1)
+  }
+  let leaf_of = (t : Tm) => {
+    check_leaf(node, t, bs)
+    t
   }
   for j = 0; j < clauses.length(); j = j + 1 {
     let cl = clauses[j]
@@ -276,7 +329,7 @@ fn split_tree(
             )
           })
         }
-        return match cl.cond {
+        return leaf_of(match cl.cond {
           None => leaf(cl.body)
           Some(g) =>
             if_tm(
@@ -284,7 +337,7 @@ fn split_tree(
               tm_shift_all(leaf(cl.body), 1),
               tm_shift_all(rest(node, after), 1),
             )
-        }
+        })
       }
       SVar(l) =>
         return split_on(
@@ -294,6 +347,7 @@ fn split_tree(
           problem,
           clauses[j:].to_owned(),
           goal,
+          bs,
           depth,
         )
       SLit(l, lit) => {
@@ -301,7 +355,7 @@ fn split_tree(
         let ty = cxt.types[l]
         let yes = cxt.define_var(l, VLit(lit)).define_local("_", ty, VLit(lit))
         let no = cxt.define_local("_", ty, v_var(l))
-        return Match([node.at(l)], [
+        return leaf_of(Match([node.at(l)], [
           {
             pats: [CPLit(lit)],
             cond: None,
@@ -312,7 +366,7 @@ fn split_tree(
             cond: None,
             body: rest(node.bind(no, [slot]), after),
           },
-        ])
+        ]))
       }
       SUnknown =>
         cxt.fail(
@@ -327,7 +381,7 @@ fn split_tree(
       force(cxt.subst(cxt.types[l])) is VData(d, _) &&
       d != "Bool" &&
       split_var(cxt, l) is Some([]) {
-      return split_on(node, base, l, problem, [], goal, depth)
+      return split_on(node, base, l, problem, [], goal, bs, depth)
     }
   }
   cxt.fail(
@@ -373,11 +427,12 @@ fn split_on(
   problem : Array[Val],
   clauses : Array[Clause],
   goal : Val,
+  bs : Array[Boundary],
   depth : Int32,
 ) -> Tm raise ElabError {
   let cxt = node.cxt
   let rest = (n : Node) => {
-    split_tree(n, base, problem, clauses, goal, depth + 1)
+    split_tree(n, base, problem, clauses, goal, bs, depth + 1)
   }
   let ty = force(cxt.subst(cxt.types[l]))
   let (d, sp) = match ty {
@@ -404,7 +459,7 @@ fn split_on(
   }
   let ps = vals(sp[0:di.nparams])
   if is_special_data(d) {
-    return split_special(node, base, l, di, sp, problem, clauses, goal, depth)
+    return split_special(node, base, l, di, sp, problem, clauses, goal, bs, depth)
   }
   let out : Array[Clause] = []
   for c in di.cons {
@@ -489,6 +544,7 @@ fn split_special(
   problem : Array[Val],
   clauses : Array[Clause],
   goal : Val,
+  bs : Array[Boundary],
   depth : Int32,
 ) -> Tm raise ElabError {
   let cxt = node.cxt
@@ -543,7 +599,7 @@ fn split_special(
     args.push(lam(m, node1.bind(cxt, group[0:m].to_owned()).term(types[zs[k]])))
   }
   let cons : Array[String] = []
-  let boundaries : Array[(Node, Tm, PathCon, Val)] = []
+  let whole : Ref[Tm] = Ref(U)
   for c in di.cons {
     let (c1, cv, ret) = bind_con_args(cxt, c, ps)
     let eqs = [(v_var(l), cv)]
@@ -570,15 +626,19 @@ fn split_special(
         cons.push(c)
         let ls = Array::makei(c1.lvl - n, k => n + k)
         let node3 = node2.bind(c2, ls)
-        let body = split_tree(node3, base, problem, clauses, goal, depth + 1)
+        // the branches of path constructors agree with the match on their
+        // boundaries
+        let bs = match path_cons.get(c) {
+          Some(pc) =>
+            concat(bs, [{ node, con: cv, faces: pc.faces, whole, }])
+          None => bs
+        }
+        let body = split_tree(node3, base, problem, clauses, goal, bs, depth + 1)
         let mut t = body
         for k = ls.length() - 1; k >= 0; k = k - 1 {
           t = Lam(c1.names[ls[k]], Expl, true, t)
         }
         args.push(lam(group.length(), t))
-        if path_cons.get(c) is Some(pc) {
-          boundaries.push((node3, body, pc, cv))
-        }
       }
     }
   }
@@ -614,44 +674,6 @@ fn split_special(
     kind: GPrim(key, args.length()),
   })
   let t = prim(key, args)
-  // the branches of path constructors agree with the match on their
-  // boundaries
-  for b in boundaries {
-    let (nb, body, pc, cv) = b
-    let c = cxt.at(cxt.pos)
-    later_checks.push(() => {
-      let env = match cv {
-        VCon(_, sp) => vals(sp[:])
-        _ => []
-      }
-      for f in pc.faces {
-        on_faces(nb.cxt, eval(env, f.0), c3 => {
-          let actual = eval(nb.env_in(c3), body)
-          let wanted = eval(node.env_in(c3), t)
-          if !c3.try_unify(wanted, actual) {
-            let shown = match cv {
-              VCon(n, sp) => c3.names_show(quote(nb.cxt.lvl, VCon(n, sp)))
-              _ => ""
-            }
-            c.fail(
-              "the case of " +
-              shown +
-              " does not agree with its boundary when " +
-              show_face(nb.cxt, eval(env, f.0)) +
-              ":\n  expected: " +
-              c3.show(wanted) +
-              "\n  actual:   " +
-              c3.show(actual),
-            )
-          }
-        })
-      }
-    })
-  }
+  whole.val = t
   t
-}
-
-///|
-fn Cxt::names_show(self : Cxt, t : Tm) -> String {
-  show_tm(self.names, t)
 }
