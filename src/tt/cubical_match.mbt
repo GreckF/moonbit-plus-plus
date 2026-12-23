@@ -15,11 +15,14 @@
 ///
 /// On `transpX(λ j. D(ps, p(j)), φ, x')`, the match on `x'` is transported
 /// along `j` from `p(i0)` to `p(i1) = idx`: that needs `y..` at each `j`,
-/// found by matching `p(j)` with the patterns. This uses that constructors
-/// are injective and disjoint along the path of indices, and it is why
-/// `match (v : Vec(A, S(n))) { Cons(x, _) => x }` computes on a transported
-/// vector. If `p(j)` does not show the constructor (it is not closed) the
-/// match is stuck.
+/// found by matching `p(j)` with the patterns. This is where constructors are
+/// injective: if `p(i0)` and `p(i1)` are built with the constructor of the
+/// pattern so is every `p(j)`, and its arguments are the projections
+/// `%conarg(c, k, p(j))`, which compute once `p(j)` shows the constructor. So
+/// `match (v : Vec(A, S(n))) { Cons(_, xs) => xs }` computes on a vector
+/// transported along any path between `S(m)` and `S(n)`. (The index of a
+/// pattern is never built with constructors of a higher inductive type,
+/// which are not injective.)
 
 ///|
 priv enum IdxPat {
@@ -60,27 +63,49 @@ fn subst_all(f : Val, args : Array[Val]) -> Val {
 }
 
 ///|
-/// Match an index with its pattern, adding the values of the variables.
-fn match_index(p : IdxPat, v : Val, out : Array[Val]) -> Bool {
+/// Match an index with its pattern, adding the values of the variables. With
+/// `inside` (at a point of a path whose ends match), the arguments of a
+/// constructor that `v` does not show are projections.
+fn match_index(
+  p : IdxPat,
+  v : Val,
+  out : Array[Val],
+  inside~ : Bool = false,
+) -> Bool {
   match p {
     IVar => {
       out.push(v)
       true
     }
     IAny => true
-    ILit(l) => force(v) is VLit(l2) && lit_same(l, l2)
+    ILit(l) =>
+      match force(v) {
+        VLit(l2) => lit_same(l, l2)
+        _ => inside
+      }
     ICon(c, ps) =>
       match force(v) {
         VCon(c2, sp) if c2 == c => {
           let np = sp.length() - ps.length()
           for k = 0; k < ps.length(); k = k + 1 {
-            if !match_index(ps[k], sp[np + k].0, out) {
+            if !match_index(ps[k], sp[np + k].0, out, inside~) {
               return false
             }
           }
           true
         }
-        _ => false
+        VCon(_, _) => false
+        w => {
+          guard inside else { return false }
+          let np = nparams_of(c)
+          for k = 0; k < ps.length(); k = k + 1 {
+            let arg = vp("%conarg", [VLit(LStr(c)), VLit(LInt(np + k)), w])
+            if !match_index(ps[k], arg, out, inside~) {
+              return false
+            }
+          }
+          true
+        }
       }
   }
 }
@@ -139,12 +164,12 @@ fn case_rule(n : String, ci : CaseInfo, sp : Spine) -> Val? {
     }
     VPrim("%transpX", [(m, _), (phi, _), (y, _)]) => {
       let np = telescope(ci.data).nparams
-      let ys_of = (r : Val) => {
+      let ys_of = (r : Val, inside : Bool) => {
         let out : Array[Val] = []
         match force(ap(m, r)) {
           VData(_, dsp) =>
             for k = 0; k < ci.idx.length(); k = k + 1 {
-              if !match_index(ci.idx[k], dsp[np + k].0, out) {
+              if !match_index(ci.idx[k], dsp[np + k].0, out, inside~) {
                 return None
               }
             }
@@ -152,13 +177,16 @@ fn case_rule(n : String, ci : CaseInfo, sp : Spine) -> Val? {
         }
         Some(out)
       }
+      if ys_of(i0(), false) is None {
+        return None
+      }
       let d = fresh_dim()
-      let generic = match ys_of(v_var(d)) {
+      let generic = match ys_of(v_var(d), true) {
         Some(g) => g
         None => return None
       }
       let ys_at = (r : Val) => {
-        ys_of(r).unwrap_or_else(() => generic.map(v => vsubst(d, r, v)))
+        ys_of(r, true).unwrap_or_else(() => generic.map(v => vsubst(d, r, v)))
       }
       let x_at = (r : Val) => {
         vp("%transpX", [line(k => ap(m, imin(r, k))), imax(phi, ineg(r)), y])

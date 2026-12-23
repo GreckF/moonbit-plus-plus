@@ -57,6 +57,9 @@ fn show_cubical(
     ("%unglue", [_, _, _, _, g, ..]) => call("unglue", 5, [go(g)])
     ("%inS", [_, _, x, ..]) => call("inS", 3, [go(x)])
     ("%outS", [_, _, _, x, ..]) => call("outS", 4, [go(x)])
+    // the argument of a constructor (see cubical_match.mbt)
+    ("%conarg", [Lit(LStr(c)), Lit(LInt(k)), x, ..]) =>
+      call(short_name(c) + "." + (k - nparams_of(c)).to_string(), 3, [go(x)])
     // (these two have no syntax)
     ("%transpX" | "%transpP", [a, phi, x, ..]) =>
       call(n.unsafe_substring(start=1, end=n.length()), 3, [

@@ -329,15 +329,17 @@ fn split_tree(
             )
           })
         }
-        return leaf_of(match cl.cond {
-          None => leaf(cl.body)
-          Some(g) =>
-            if_tm(
-              leaf(g),
-              tm_shift_all(leaf(cl.body), 1),
-              tm_shift_all(rest(node, after), 1),
-            )
-        })
+        return leaf_of(
+          match cl.cond {
+            None => leaf(cl.body)
+            Some(g) =>
+              if_tm(
+                leaf(g),
+                tm_shift_all(leaf(cl.body), 1),
+                tm_shift_all(rest(node, after), 1),
+              )
+          },
+        )
       }
       SVar(l) =>
         return split_on(
@@ -355,18 +357,20 @@ fn split_tree(
         let ty = cxt.types[l]
         let yes = cxt.define_var(l, VLit(lit)).define_local("_", ty, VLit(lit))
         let no = cxt.define_local("_", ty, v_var(l))
-        return leaf_of(Match([node.at(l)], [
-          {
-            pats: [CPLit(lit)],
-            cond: None,
-            body: rest(node.bind(yes, [slot]), clauses[j:].to_owned()),
-          },
-          {
-            pats: [CPWild],
-            cond: None,
-            body: rest(node.bind(no, [slot]), after),
-          },
-        ]))
+        return leaf_of(
+          Match([node.at(l)], [
+            {
+              pats: [CPLit(lit)],
+              cond: None,
+              body: rest(node.bind(yes, [slot]), clauses[j:].to_owned()),
+            },
+            {
+              pats: [CPWild],
+              cond: None,
+              body: rest(node.bind(no, [slot]), after),
+            },
+          ]),
+        )
       }
       SUnknown =>
         cxt.fail(
@@ -459,7 +463,9 @@ fn split_on(
   }
   let ps = vals(sp[0:di.nparams])
   if is_special_data(d) {
-    return split_special(node, base, l, di, sp, problem, clauses, goal, bs, depth)
+    return split_special(
+      node, base, l, di, sp, problem, clauses, goal, bs, depth,
+    )
   }
   let out : Array[Clause] = []
   for c in di.cons {
@@ -629,11 +635,18 @@ fn split_special(
         // the branches of path constructors agree with the match on their
         // boundaries
         let bs = match path_cons.get(c) {
-          Some(pc) =>
-            concat(bs, [{ node, con: cv, faces: pc.faces, whole, }])
+          Some(pc) => concat(bs, [{ node, con: cv, faces: pc.faces, whole, }])
           None => bs
         }
-        let body = split_tree(node3, base, problem, clauses, goal, bs, depth + 1)
+        let body = split_tree(
+          node3,
+          base,
+          problem,
+          clauses,
+          goal,
+          bs,
+          depth + 1,
+        )
         let mut t = body
         for k = ls.length() - 1; k >= 0; k = k - 1 {
           t = Lam(c1.names[ls[k]], Expl, true, t)
