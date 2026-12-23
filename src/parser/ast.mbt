@@ -78,10 +78,27 @@ pub(all) enum InterpPart {
 pub extend InterpPart with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
+/// A universe level: `0`, `u`, `u + 1`, `max(u, v)` or `_` (inferred).
+pub(all) enum LevelExpr {
+  LvNum(Int32)
+  LvName(Pos, String)
+  LvSucc(LevelExpr, Int32)
+  LvMax(Array[LevelExpr])
+  LvHole
+} derive(Debug)
+
+///|
+pub extend LevelExpr with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
 pub(all) enum Expr {
   EVar(Pos, String)
   EHole(Pos)
   EType(Pos)
+  /// `Type(l)`
+  ETypeAt(Pos, LevelExpr)
+  /// `f.{l1, l2}`: `f` at the given universe levels.
+  ELevels(Pos, Expr, Array[LevelExpr])
   EProp(Pos)
   ELit(Pos, Lit)
   EInterp(Pos, Array[InterpPart])
@@ -393,7 +410,8 @@ pub(all) enum Decl {
   /// checker may spend on the declaration.
   DLimit(Pos, Int32?, Decl)
   /// `#opaque`, `#opaque(sealed)` or `#unfold(f, g)` on a function (see
-  /// doc/mbtpp/unfolding.md).
+  /// doc/mbtpp/unfolding.md), `#partial`, or the universe levels of the
+  /// declaration.
   DUnfoldAttr(Pos, UnfoldAttr, Decl)
 } derive(Debug)
 
@@ -408,6 +426,10 @@ pub(all) enum UnfoldAttr {
   Sealed
   /// `#unfold(f, g)`: `f` and `g` may be unfolded in the definition
   Unfolds(Array[(Pos, String)])
+  /// `#partial`: the function may not terminate (see doc/mbtpp/safe.md)
+  Partial
+  /// The universe levels a declaration takes: `f.{u, v}` (not an attribute)
+  Levels(Array[(Pos, String)])
 } derive(Debug)
 
 ///|
@@ -432,6 +454,8 @@ pub fn Expr::pos(self : Expr) -> Pos {
     EVar(p, _)
     | EHole(p)
     | EType(p)
+    | ETypeAt(p, _)
+    | ELevels(p, _, _)
     | EProp(p)
     | ELit(p, _)
     | EInterp(p, _)

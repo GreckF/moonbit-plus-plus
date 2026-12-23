@@ -508,13 +508,13 @@ fn Gen::typed_ffi(
   }
   for i = 0; i < args.length(); i = i + 1 {
     match t {
-      Pi(_, Impl, _, U, b) if !@tt.only_in_rows(b) => {
+      Pi(_, Impl, _, U(_), b) if !@tt.only_in_rows(b) => {
         ctx.push(TyIs(NVar(inst.length())))
         inst.push(self.type_arg(env, args[i]))
         t = b
       }
       // an effect variable (tt/effects.mbt)
-      Pi(_, Impl, _, U, b) => {
+      Pi(_, Impl, _, U(_), b) => {
         ctx.push(TyOther)
         t = b
       }
@@ -1350,7 +1350,7 @@ fn Gen::async_instance(
   let mut t = ty
   for i = 0; i < args.length(); i = i + 1 {
     match t {
-      Pi(_, Impl, _, U, b) => {
+      Pi(_, Impl, _, U(_), b) => {
         if @tt.only_in_rows(b) {
           if tm_mentions(args[i], "%AsyncE") {
             return true

@@ -55,29 +55,29 @@ fn cubical_type(n : String) -> Tm {
     "%i0" | "%i1" => i
     "%imin" | "%imax" => fun("i", i, arg("j", i, i))
     "%ineg" => fun("i", i, i)
-    "%IsOne" => fun("phi", i, U)
+    "%IsOne" => fun("phi", i, U(LAny))
     "%one" => app(Global("%IsOne"), Global("%i1"))
     "%PathP" =>
       fun(
         "A",
-        fun("i", i, U),
+        fun("i", i, U(LAny)),
         arg(
           "x",
           app(Var(0), Global("%i0")),
-          arg("y", app(Var(1), Global("%i1")), U),
+          arg("y", app(Var(1), Global("%i1")), U(LAny)),
         ),
       )
     "%Sub" =>
       fun(
         "A",
-        U,
+        U(LAny),
         arg(
           "phi",
           i,
-          arg("u", fun("o", app(Global("%IsOne"), Var(0)), Var(2)), U),
+          arg("u", fun("o", app(Global("%IsOne"), Var(0)), Var(2)), U(LAny)),
         ),
       )
-    _ => U
+    _ => U(LAny)
   }
 }
 
@@ -304,7 +304,14 @@ fn tm_subst(t : Tm, k : Int32, f : (Int32, Int32) -> Tm) -> Tm {
     ArrayLit(es) => ArrayLit(es.map(go))
     Seq(a, b) => Seq(go(a), go(b))
     Defer(a, b) => Defer(go(a), go(b))
-    Global(_) | Meta(_) | U | PropU | Lit(_) | Break | Continue | Native(_) => t
+    Global(_)
+    | Meta(_)
+    | U(_)
+    | PropU
+    | Lit(_)
+    | Break
+    | Continue
+    | Native(_) => t
   }
 }
 
@@ -534,7 +541,7 @@ fn check_line(cxt : Cxt, e : @parser.Expr) -> Tm raise ElabError {
       let t = check_type(cxt.bind(p.name, interval()), body)
       Lam(p.name, Expl, true, t)
     }
-    _ => check(cxt, e, over_interval(_ => VU))
+    _ => check(cxt, e, over_interval(_ => VU(LAny)))
   }
 }
 
@@ -663,18 +670,18 @@ fn elab_cubical_op(
       arity([2, 3], "Glue(A, [face => (T, e), ..])")
       no_glue_in_sets(cxt)
       ensure(cxt, "Equiv")
-      let ta = check(cxt, args[0], VU)
+      let ta = check(cxt, args[0], VU(LAny))
       let a = cxt.eval(ta)
       if args.length() == 3 {
         let phi = cxt.eval(cxt.fresh_meta())
-        let tt = check(cxt, args[1], partial_type(phi, _ => VU))
+        let tt = check(cxt, args[1], partial_type(phi, _ => VU(LAny)))
         let t = cxt.eval(tt)
         let te = check(
           cxt,
           args[2],
           partial_type(phi, o => equiv_ty(ap(t, o), a)),
         )
-        return (prim(n, [ta, cxt.quote(phi), tt, te]), VU)
+        return (prim(n, [ta, cxt.quote(phi), tt, te]), VU(LAny))
       }
       let cls = match system_of(args[1]) {
         Some(cls) => cls
@@ -683,7 +690,7 @@ fn elab_cubical_op(
       let cls = elab_clauses(cxt, check_faces(cxt, cls), (c, x) => {
         match x {
           ETuple(_, [t, e]) => {
-            let tt = check(c, t, VU)
+            let tt = check(c, t, VU(LAny))
             [tt, check(c, e, equiv_ty(c.eval(tt), c.subst(a)))]
           }
           _ =>
@@ -693,7 +700,10 @@ fn elab_cubical_op(
         }
       })
       let (_, phi) = total_face(cls)
-      (prim(n, [ta, cxt.quote(phi), system_tm(cls, 0), system_tm(cls, 1)]), VU)
+      (
+        prim(n, [ta, cxt.quote(phi), system_tm(cls, 0), system_tm(cls, 1)]),
+        VU(LAny),
+      )
     }
     "%glue" => {
       arity([2], "glue([face => t, ..], a)")

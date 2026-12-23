@@ -110,7 +110,7 @@ pub fn tm_mentions_any(t : Tm, names : Map[String, Bool]) -> Bool {
     Var(_)
     | Meta(_)
     | InsertedMeta(_, _)
-    | U
+    | U(_)
     | PropU
     | Lit(_)
     | Break

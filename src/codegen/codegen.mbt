@@ -175,7 +175,7 @@ fn func_arity(name : String) -> Int32? {
 ///|
 fn is_sort_like(t : @tt.Tm) -> Bool {
   match t {
-    U | PropU => true
+    U(_) | PropU => true
     Pi(_, _, _, _, b) => is_sort_like(b)
     _ => false
   }
@@ -189,7 +189,7 @@ fn erased_params(name : String, n : Int32) -> Array[Bool] {
   let proofs = @tt.proof_params(name, n)
   let mut t = match @tt.globals.get(name) {
     Some(g) => g.ty
-    None => @tt.Tm::U
+    None => @tt.Tm::U(LAny)
   }
   for k = 0; k < n; k = k + 1 {
     match t {
@@ -965,7 +965,7 @@ fn Gen::tm(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
       self.tm(push_local(env, LMut(n)), b) +
       "\n}"
     }
-    U | PropU if kan.val => "KU"
+    U(_) | PropU if kan.val => "KU"
     Pi(x, _, _, a, b) if kan.val => {
       let v = self.name(x)
       "KPi(" +
@@ -977,7 +977,7 @@ fn Gen::tm(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
       "))"
     }
     Raises(a, _) if kan.val => "KRaises(" + self.tm(env, a) + ")"
-    U
+    U(_)
     | PropU
     | Pi(_, _, _, _, _)
     | Raises(_, _)

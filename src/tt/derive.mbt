@@ -143,7 +143,7 @@ fn derived_impls(
   }
   for b in tparams {
     match b.ty {
-      None | Some(EType(_)) => ()
+      None | Some(EType(_) | ETypeAt(_, _)) => ()
       _ =>
         cx.fail(
           "derive needs type parameters only, but " +

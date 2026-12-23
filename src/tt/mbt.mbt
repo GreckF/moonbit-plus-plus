@@ -162,7 +162,7 @@ fn mbt_data_problem(d : String) -> String? {
   let mut t = globals.get(d).unwrap().ty
   for _ in 0..<di.nparams {
     match t {
-      Pi(_, _, _, U, b) => t = b
+      Pi(_, _, _, U(_), b) => t = b
       _ => return Some("only type parameters are allowed")
     }
   }
@@ -251,7 +251,7 @@ fn mbt_trait_problem(tr : String) -> String? {
     )
   }
   match globals.get(tr) {
-    Some({ ty: Pi(_, _, _, U, _), .. }) => ()
+    Some({ ty: Pi(_, _, _, U(_), _), .. }) => ()
     _ => return Some("Self must be a type")
   }
   for s in trait_supers(tr) {
@@ -286,7 +286,7 @@ fn mbt_impl_problem(name : String, tr : String) -> String? {
   let mut t = globals.get(name).unwrap().ty
   while t is Pi(_, icit, _, a, b) {
     match (icit, a) {
-      (Impl, U) => ctx.push(true)
+      (Impl, U(_)) => ctx.push(true)
       (Inst, App(Global(tr2), Var(ix), _)) if is_mbt_trait(tr2) &&
         ix < ctx.length() &&
         ctx[ctx.length() - 1 - ix] => ctx.push(false)
@@ -483,7 +483,7 @@ fn mbt_fn_problem(f : String) -> String? {
   for _ in 0..<arity {
     guard t is Pi(x, icit, _, a, b) else { break }
     match (icit, a) {
-      (Impl, U) => ctx.push(true)
+      (Impl, U(_)) => ctx.push(true)
       // a value: erased, or an ordinary parameter of the MoonBit function
       // (then of a MoonBit type: checked by the code generator, which knows
       // what is erased)

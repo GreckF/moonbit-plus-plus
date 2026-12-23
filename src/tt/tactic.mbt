@@ -56,7 +56,7 @@ fn tm_eq(a : Tm, b : Tm) -> Bool {
     (App(f1, a1, i), App(f2, a2, j)) => i == j && tm_eq(f1, f2) && tm_eq(a1, a2)
     (Pi(_, i, _, a1, b1), Pi(_, j, _, a2, b2)) =>
       i == j && tm_eq(a1, a2) && tm_eq(b1, b2)
-    (U, U) | (PropU, PropU) => true
+    (U(_), U(_)) | (PropU, PropU) => true
     (Lit(x), Lit(y)) => x == y
     // (the matches of definitions, e.g. in instances, are compared too)
     (Match(s1, c1), Match(s2, c2)) => all(s1, s2) && clauses(c1, c2)
@@ -122,6 +122,7 @@ fn tm_abstract(t : Tm, a : Tm, d : Int32) -> (Tm, Bool) {
 
 ///|
 fn solve_goal(g : Goal, t : Tm) -> Unit raise ElabError {
+  note_given(g.cxt, g.meta, t)
   g.cxt.unify(g.cxt.eval(g.meta), g.cxt.eval(t))
 }
 
@@ -163,9 +164,13 @@ fn rewritten_goal(
   let h = new_goal(c2, new_ty)
   solve_goal(
     g,
-    Match([eq_tm], [
-      { pats: [CPCon("Id::Refl", [])], cond: None, body: h.meta, },
-    ]),
+    k_mark(
+      "%motive",
+      Lam("x", Expl, true, Lam("_", Expl, true, tm_shift(motive, 1, 0))),
+      Match([eq_tm], [
+        { pats: [CPCon("Id::Refl", [])], cond: None, body: h.meta, },
+      ]),
+    ),
   )
   h
 }

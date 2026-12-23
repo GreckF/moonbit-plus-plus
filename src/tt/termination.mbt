@@ -1,0 +1,752 @@
+///|
+/// Termination (doc/mbtpp/safe.md): the size-change principle (Lee, Jones
+/// and Ben-Amram) with the structural order. A call `g(e1, .., em)` in the
+/// body of `f(x1, .., xn)` gives a matrix: is `ej` a part of `xi` (`<`), or
+/// `xi` itself (`=`)? The calls of a group of functions that call each
+/// other terminate when every composition of calls that repeats makes some
+/// argument smaller each time.
+///
+/// The bodies are those of the elaborator (`raw_bodies`). A method of an impl
+/// is a function of its own, `impl$Tr$T#m`: the calls `Tr::m[T, impl$Tr$T](..)`
+/// are calls of it.
+
+///|
+/// How an argument relates to a parameter of the caller: 0 (nothing known),
+/// 1 (the same), 2 (a part of it).
+priv struct CallSite {
+  callee : String
+  /// For each parameter of the callee, its relation to each parameter of the
+  /// caller.
+  mat : Array[Array[Int32]]
+  /// How it is written, for the errors.
+  show : String
+}
+
+///|
+/// A part of a parameter: which one, and whether it is smaller.
+priv struct Part {
+  param : Int32
+  smaller : Bool
+  /// A function whose results are parts too.
+  fun : Bool
+}
+
+///|
+/// What is known about a variable.
+priv struct SlotInfo {
+  part : Part?
+  /// The constructor pattern it is the slot of, and the slots of its explicit
+  /// arguments.
+  con : (String, Array[Int32])?
+  /// The last slot of the pattern.
+  last : Int32
+}
+
+///|
+fn slot_info(part : Part?) -> SlotInfo {
+  { part, con: None, last: -1, }
+}
+
+///|
+/// The calls in the body of each function.
+let call_sites : Map[String, Array[CallSite]] = @percheck.map()
+
+///|
+/// The functions (of the Prelude) whose termination is not checked by the
+/// structural order.
+let not_structural : Map[String, Bool] = @percheck.map()
+
+///|
+/// The functions already checked.
+let total_fns : Map[String, Bool] = @percheck.map()
+
+///|
+priv struct CallWalk {
+  nparams : Int32
+  out : Array[CallSite]
+}
+
+///|
+/// Is the field `k` of the constructor `c` a function whose results are parts
+/// of the value, `(x : A) -> T` where `T` is a datatype or a parameter? Not
+/// when `T` depends on `x` other than in its indices: with an impredicative
+/// `Prop`, `(A : Prop) -> (A) -> A` in a proposition gives back the
+/// proposition itself.
+fn fun_field(c : String, k : Int32) -> Bool {
+  guard (globals.get(c), con_info(c)) is (Some(g), Some(ci)) else {
+    return false
+  }
+  let mut ty = g.vty
+  for i in 0..<(ci.nparams + k) {
+    guard force(ty) is VPi(_, _, _, _, cl) else { return false }
+    ty = inst(cl, v_var(i))
+  }
+  guard force(ty) is VPi(_, _, _, a, _) else { return false }
+  let base = ci.nparams + k
+  let mut lvl = base
+  let mut t = force(a)
+  while t is VPi(_, _, _, _, cl) {
+    t = force(inst(cl, v_var(lvl)))
+    lvl = lvl + 1
+  }
+  if t is VRaises(r, _) {
+    t = force(r)
+  }
+  let local_free = (v : Val) => {
+    let q = quote(lvl, v)
+    let mut ok = true
+    for l = base; l < lvl; l = l + 1 {
+      if tm_occurs(q, lvl - 1 - l) {
+        ok = false
+      }
+    }
+    ok
+  }
+  match t {
+    VData(d, sp) => {
+      let np = match data_info(d) {
+        Some(di) => di.nparams
+        None => sp.length()
+      }
+      lvl > base && sp.iter().take(np).all(x => local_free(x.0))
+    }
+    VRigid(l, sp) =>
+      lvl > base && l < base && sp.iter().all(x => local_free(x.0))
+    _ => false
+  }
+}
+
+///|
+/// What part of a parameter `t` is.
+fn CallWalk::part(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Part? {
+  match t {
+    Var(ix) => {
+      let l = env.length() - 1 - ix
+      if l >= 0 {
+        env[l].part
+      } else {
+        None
+      }
+    }
+    App(_, _, _) => {
+      let (h, args) = flatten_app(t)
+      match h {
+        Global("%levels" | "%mcall" | "%mbody") if args.length() == 2 =>
+          self.part(env, args[1].0)
+        Global("%levels") if args.length() > 2 =>
+          self.part(env, apps(args[1].0, args[2:].to_owned()))
+        // a constructor applied to parts of the arguments of the same one
+        Global(c) if con_info(c) is Some(_) => {
+          let mut best : Part? = None
+          for l = 0; l < env.length(); l = l + 1 {
+            if env[l].part is Some(p) &&
+              !p.fun &&
+              not_above(env, t, l) is Some(strict) {
+              let p = { ..p, smaller: p.smaller || strict, }
+              if best is None || p.smaller {
+                best = Some(p)
+              }
+            }
+          }
+          best
+        }
+        // a field of a struct
+        Global(f) => {
+          let (d, k) = match struct_field(f) {
+            Some(x) => x
+            None => return None
+          }
+          let np = data_info(d).map(di => di.nparams).unwrap_or(0)
+          if args.length() <= np {
+            return None
+          }
+          match self.part(env, args[np].0) {
+            Some(p) => {
+              let fun = fun_field(d + "::mk", k)
+              if args.length() == np + 1 {
+                Some({ ..p, smaller: true, fun, })
+              } else if fun {
+                Some({ ..p, smaller: true, fun: false, })
+              } else {
+                None
+              }
+            }
+            None => None
+          }
+        }
+        // the result of a function that is a part
+        Var(_) | App(_, _, _) =>
+          match self.part(env, h) {
+            Some(p) if p.fun && p.smaller => Some({ ..p, fun: false, })
+            _ => None
+          }
+        _ => None
+      }
+    }
+    Let(_, _, v, b) => self.part(push1(env, slot_info(self.part(env, v))), b)
+    _ => None
+  }
+}
+
+///|
+/// Is `t` at most as large as the value of the slot `l`? `Some(true)`: it is
+/// smaller. The size of `C(x, ..)` is one more than the greatest size of its
+/// explicit arguments.
+fn not_above(env : Array[SlotInfo], t : Tm, l : Int32) -> Bool? {
+  match t {
+    Var(ix) => {
+      let k = env.length() - 1 - ix
+      if k == l {
+        Some(false)
+      } else if k > l && k <= env[l].last && explicit_below(env, k, l) {
+        Some(true)
+      } else {
+        None
+      }
+    }
+    _ => {
+      guard env[l].con is Some((c, slots)) else { return None }
+      let (h, args) = flatten_app(t)
+      guard h is Global(c2) && c2 == c else { return None }
+      let args = args.filter(a => a.1 == Expl)
+      guard args.length() == slots.length() && !args.is_empty() else {
+        return None
+      }
+      let mut strict = true
+      for k = 0; k < args.length(); k = k + 1 {
+        match not_above(env, args[k].0, slots[k]) {
+          Some(true) => ()
+          Some(false) => strict = false
+          None => return None
+        }
+      }
+      Some(strict)
+    }
+  }
+}
+
+///|
+/// Is the slot `k` in the pattern of the slot `l`, through explicit
+/// arguments?
+fn explicit_below(env : Array[SlotInfo], k : Int32, l : Int32) -> Bool {
+  match env[l].con {
+    Some((_, slots)) =>
+      slots.iter().any(s => s == k || (s < k && explicit_below(env, k, s)))
+    None => false
+  }
+}
+
+///|
+/// The struct and the position of the field that `f` projects.
+fn struct_field(f : String) -> (String, Int32)? {
+  guard f.rev_find("::") is Some(i) else { return None }
+  let d = f.unsafe_substring(start=0, end=i)
+  let x = f.unsafe_substring(start=i + 2, end=f.length())
+  match data_info(d) {
+    Some({ fields: Some(fs), .. }) => fs.search(x).map(k => (d, k))
+    _ => None
+  }
+}
+
+///|
+/// The slots of a pattern for a value that is `p`; `t` is the value when it
+/// is known.
+fn CallWalk::bind_pat(
+  self : CallWalk,
+  outer : Array[SlotInfo],
+  env : Array[SlotInfo],
+  pat : CPat,
+  p : Part?,
+  t : Tm?,
+) -> Unit {
+  let slot = env.length()
+  env.push(slot_info(p))
+  match pat {
+    CPCon(c, ps) => {
+      let nimpl = con_info(c).map(ci => ci.nimpl).unwrap_or(0)
+      let slots : Array[Int32] = []
+      // `match C(e1, e2) { C(p1, p2) => .. }`
+      let known = match t {
+        Some(t) => {
+          let (h, args) = flatten_app(t)
+          let np = nparams_of(c)
+          if h is Global(c2) && c2 == c && args.length() == np + ps.length() {
+            Some(args[np:].to_owned())
+          } else {
+            None
+          }
+        }
+        None => None
+      }
+      for k = 0; k < ps.length(); k = k + 1 {
+        if k >= nimpl {
+          slots.push(env.length())
+        }
+        let (q, s) = match (known, p) {
+          // (sizes do not count the implicit arguments)
+          (None, Some(_)) if k < nimpl => (None, None)
+          (Some(args), _) => (self.part(outer, args[k].0), Some(args[k].0))
+          (None, Some(p)) =>
+            (Some({ ..p, smaller: true, fun: fun_field(c, k), }), None)
+          (None, None) => (None, None)
+        }
+        self.bind_pat(outer, env, ps[k], q, s)
+      }
+      env[slot] = { part: p, con: Some((c, slots)), last: env.length() - 1, }
+    }
+    _ => ()
+  }
+}
+
+///|
+/// The name of the method `m` of the impl `g` as a function.
+fn method_node(g : String, m : String) -> String {
+  g + "#" + m
+}
+
+///|
+fn is_impl(g : String) -> Bool {
+  g.has_prefix("impl$")
+}
+
+///|
+/// Record a call of `callee` with `args`.
+fn CallWalk::call(
+  self : CallWalk,
+  env : Array[SlotInfo],
+  callee : String,
+  args : Array[(Tm, Icit)],
+) -> Unit {
+  self.out.push({
+    callee,
+    mat: args.map(a => {
+      let row = Array::make(self.nparams, 0)
+      match self.part(env, a.0) {
+        Some(p) => row[p.param] = if p.smaller { 2 } else { 1 }
+        None => ()
+      }
+      row
+    }),
+    show: callee,
+  })
+}
+
+///|
+fn CallWalk::walk(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Unit {
+  let under = (n : Int32, b : Tm) => {
+    self.walk(env + Array::make(n, slot_info(None)), b)
+  }
+  match t {
+    Global(g) => self.call(env, g, [])
+    App(_, _, _) => {
+      let (h, args) = flatten_app(t)
+      match h {
+        Global("%levels") if args.length() > 2 =>
+          return self.walk(env, apps(args[1].0, args[2:].to_owned()))
+        Global(g) => {
+          // a method of a known impl
+          if struct_field(g) is Some((tr, _)) &&
+            data_info(tr) is Some({ is_trait: true, .. }) &&
+            args.length() >= 2 {
+            let (d, iargs) = flatten_app(args[1].0)
+            if d is Global(i) && is_impl(i) {
+              let m = g.unsafe_substring(start=tr.length() + 2, end=g.length())
+              let rest = args[2:].to_owned()
+              self.call(env, method_node(i, m), iargs + rest)
+              self.walk(env, args[0].0)
+              for a in iargs + rest {
+                self.walk(env, a.0)
+              }
+              return
+            }
+          }
+          self.call(env, g, args)
+        }
+        // a function applied at once: its variables are the arguments
+        Lam(_, _, _, _) => {
+          let mut f = h
+          let mut env2 = env
+          let mut k = 0
+          while f is Lam(_, _, _, b) && k < args.length() {
+            env2 = push1(env2, slot_info(self.part(env, args[k].0)))
+            f = b
+            k = k + 1
+          }
+          self.walk(env2, f)
+        }
+        _ => self.walk(env, h)
+      }
+      for a in args {
+        self.walk(env, a.0)
+      }
+    }
+    Lam(_, _, _, b) => under(1, b)
+    Pi(_, _, _, a, b) => {
+      self.walk(env, a)
+      under(1, b)
+    }
+    Let(_, a, v, b) => {
+      self.walk(env, a)
+      self.walk(env, v)
+      self.walk(push1(env, slot_info(self.part(env, v))), b)
+    }
+    LetMut(_, a, v, b) => {
+      self.walk(env, a)
+      self.walk(env, v)
+      under(1, b)
+    }
+    Match(ss, cls) => {
+      for s in ss {
+        self.walk(env, s)
+      }
+      for cl in cls {
+        let env2 = env.copy()
+        for k = 0; k < cl.pats.length(); k = k + 1 {
+          if k < ss.length() {
+            self.bind_pat(
+              env,
+              env2,
+              cl.pats[k],
+              self.part(env, ss[k]),
+              Some(ss[k]),
+            )
+          } else {
+            self.bind_pat(env, env2, cl.pats[k], None, None)
+          }
+        }
+        if cl.cond is Some(c) {
+          self.walk(env2, c)
+        }
+        self.walk(env2, cl.body)
+      }
+    }
+    Try(b, cls) => {
+      self.walk(env, b)
+      for cl in cls {
+        let n = pats_slots(cl.pats)
+        if cl.cond is Some(c) {
+          under(n, c)
+        }
+        under(n, cl.body)
+      }
+    }
+    _ =>
+      ignore(
+        tm_map(t, x => {
+          self.walk(env, x)
+          x
+        }),
+      )
+  }
+}
+
+///|
+/// The calls in `body`, a function of `n` parameters.
+fn calls_of(body : Tm) -> (Int32, Array[CallSite]) {
+  let env : Array[SlotInfo] = []
+  let mut b = body
+  while b is Lam(_, _, _, b2) {
+    env.push(
+      slot_info(Some({ param: env.length(), smaller: false, fun: false, })),
+    )
+    b = b2
+  }
+  let w : CallWalk = { nparams: env.length(), out: [], }
+  w.walk(env, b)
+  (env.length(), w.out)
+}
+
+///|
+/// Record the calls of the function `name`.
+fn note_calls(name : String, body : Tm) -> Unit {
+  if !is_impl(name) {
+    call_sites.set(name, calls_of(body).1)
+    return
+  }
+  // an impl: each method, and the impl itself, which has all of them
+  let mut b = body
+  let lams : Array[(String, Icit, Bool)] = []
+  while b is Lam(x, i, g, b2) {
+    lams.push((x, i, g))
+    b = b2
+  }
+  let (h, args) = flatten_app(b)
+  let own : Array[CallSite] = []
+  match h {
+    Global(mk) =>
+      match con_info(mk).bind(ci => data_info(ci.data)) {
+        Some({ fields: Some(fs), .. }) if args.length() == fs.length() + 1 =>
+          for k = 0; k < fs.length(); k = k + 1 {
+            let node = method_node(name, fs[k])
+            call_sites.set(node, calls_of(wrap_lams(lams, args[k + 1].0)).1)
+            own.push({ callee: node, mat: [], show: name, })
+          }
+        _ => own.append(calls_of(body).1)
+      }
+    _ => own.append(calls_of(body).1)
+  }
+  call_sites.set(name, own)
+}
+
+///|
+/// The composition: `a` is a call of `g` in `f`, `b` a call of `h` in `g`.
+fn compose(
+  a : Array[Array[Int32]],
+  b : Array[Array[Int32]],
+) -> Array[Array[Int32]] {
+  b.map(row => {
+    let n = if a.is_empty() { 0 } else { a[0].length() }
+    let out = Array::make(n, 0)
+    for j = 0; j < row.length() && j < a.length(); j = j + 1 {
+      if row[j] > 0 {
+        for i = 0; i < n; i = i + 1 {
+          if a[j][i] > 0 {
+            let r = if a[j][i] == 2 || row[j] == 2 { 2 } else { 1 }
+            if r > out[i] {
+              out[i] = r
+            }
+          }
+        }
+      }
+    }
+    out
+  })
+}
+
+///|
+fn mat_key(m : Array[Array[Int32]]) -> String {
+  m.map(r => r.map(x => x.to_string()).join("")).join(",")
+}
+
+///|
+/// Do the functions `group` (which call each other) terminate? If not, a
+/// call that may be repeated forever.
+fn size_change(group : Array[String]) -> CallSite? {
+  // (from, to) -> the matrices known
+  let seen : Map[String, Bool] = Map([])
+  let all : Array[(String, CallSite)] = []
+  let add = (from : String, c : CallSite) => {
+    let key = from + ">" + c.callee + ":" + mat_key(c.mat)
+    if !seen.contains(key) {
+      seen.set(key, true)
+      all.push((from, c))
+    }
+  }
+  for f in group {
+    for c in call_sites.get(f).unwrap_or([]) {
+      if group.contains(c.callee) {
+        add(f, c)
+      }
+    }
+  }
+  let base = all.copy()
+  let mut i = 0
+  while i < all.length() {
+    let (from, a) = all[i]
+    if a.callee == from {
+      // a call that repeats: is it idempotent, with no argument smaller?
+      let m2 = compose(a.mat, a.mat)
+      if mat_key(m2) == mat_key(a.mat) {
+        let mut ok = false
+        for j = 0; j < a.mat.length(); j = j + 1 {
+          if j < a.mat[j].length() && a.mat[j][j] == 2 {
+            ok = true
+          }
+        }
+        if !ok {
+          return Some(a)
+        }
+      }
+    }
+    for b in base {
+      if b.0 == a.callee {
+        add(from, {
+          callee: b.1.callee,
+          mat: compose(a.mat, b.1.mat),
+          show: a.show,
+        })
+      }
+    }
+    if all.length() > 4000 {
+      return Some(a)
+    }
+    i = i + 1
+  }
+  None
+}
+
+///|
+/// The functions `node` calls that are defined here (not `#partial` ones,
+/// whose definitions nothing depends on).
+fn callees(node : String) -> Array[String] {
+  let out : Array[String] = []
+  for c in call_sites.get(node).unwrap_or([]) {
+    if call_sites.contains(c.callee) &&
+      !partial_fns.contains(node_owner(c.callee)) &&
+      !out.contains(c.callee) {
+      out.push(c.callee)
+    }
+  }
+  out
+}
+
+///|
+/// The function or impl of a node.
+fn node_owner(node : String) -> String {
+  match node.find("#") {
+    Some(i) => node.unsafe_substring(start=0, end=i)
+    None => node
+  }
+}
+
+///|
+/// The definition `name` was given a body: does it terminate on its own?
+/// (A loop through functions defined later is found by `check_termination`;
+/// this one is found first so that the type checker does not compute with
+/// it.)
+fn check_own_termination(name : String) -> Unit raise ElabError {
+  if !checks.val.termination {
+    return
+  }
+  let nodes = [name]
+  if is_impl(name) {
+    for c in call_sites.get(name).unwrap_or([]) {
+      nodes.push(c.callee)
+    }
+  }
+  if !nodes.iter().any(n => callees(n).iter().any(c => nodes.contains(c))) {
+    return
+  }
+  if size_change(nodes) is Some(_) && !partial_fns.contains(name) {
+    diverges(nodes)
+  }
+}
+
+///|
+/// The group `nodes` is not structurally recursive: an error, unless it is
+/// in the Prelude (which was reviewed), or a derived impl, which is then
+/// `#partial`.
+fn diverges(nodes : Array[String]) -> Unit raise ElabError {
+  let owners : Array[String] = []
+  for n in nodes {
+    let o = node_owner(n)
+    if !owners.contains(o) {
+      owners.push(o)
+    }
+  }
+  let users = owners.filter(is_user_def)
+  if users.is_empty() {
+    for o in owners {
+      not_structural.set(o, true)
+    }
+    return
+  }
+  if users
+    .iter()
+    .all(o => is_impl(o) && derived_lines.contains(def_pos(o).line)) {
+    for o in owners {
+      partial_fns.set(o, true)
+      unfold_modes.set(o, true)
+    }
+    reduces_less()
+    return
+  }
+  // in the order of the source
+  users.sort_by((a, b) => {
+    let (p, q) = (def_pos(a), def_pos(b))
+    if p.line == q.line {
+      p.col.compare(q.col)
+    } else {
+      p.line.compare(q.line)
+    }
+  })
+  let names = users.map(show_def)
+  let msg = if names.length() == 1 {
+    "cannot show that " +
+    names[0] +
+    " terminates: its recursive calls must be on parts of its arguments"
+  } else {
+    "cannot show that " +
+    names.join(", ") +
+    " terminate: when they call each other, it must be on parts of their arguments"
+  }
+  raise ElabError(
+    def_pos(users[0]),
+    msg +
+    "\nhint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited" +
+    safe_hint("termination"),
+  )
+}
+
+///|
+/// A definition as the user wrote it: `impl Tr for T`, the local function
+/// `go`.
+fn show_def(n : String) -> String {
+  let parts = n.split("$").map(s => s.to_owned()).to_array()
+  match parts {
+    ["impl", tr, .. rest] => "impl " + tr + " for " + rest.join("$")
+    [f, g, k] if !g.is_empty() && k.iter().all(c => c >= '0' && c <= '9') =>
+      "the local function " + g + " of " + f
+    _ => n
+  }
+}
+
+///|
+/// Check that the functions checked so far terminate (those of the last
+/// declarations, and what they call).
+fn check_termination() -> Unit raise ElabError {
+  if !checks.val.termination {
+    return
+  }
+  // strongly connected components (Tarjan)
+  let index : Map[String, Int32] = Map([])
+  let low : Map[String, Int32] = Map([])
+  let stack : Array[String] = []
+  let groups : Array[Array[String]] = []
+  fn visit(v : String) -> Unit {
+    let i = index.length()
+    index.set(v, i)
+    low.set(v, i)
+    stack.push(v)
+    for w in callees(v) {
+      if total_fns.contains(w) {
+        continue
+      }
+      if !index.contains(w) {
+        visit(w)
+        if low[w] < low[v] {
+          low.set(v, low[w])
+        }
+      } else if stack.contains(w) && index[w] < low[v] {
+        low.set(v, index[w])
+      }
+    }
+    if low[v] == i {
+      let g : Array[String] = []
+      while stack.pop() is Some(w) {
+        g.push(w)
+        if w == v {
+          break
+        }
+      }
+      groups.push(g)
+    }
+  }
+
+  for n, _ in call_sites {
+    if !index.contains(n) &&
+      !total_fns.contains(n) &&
+      !partial_fns.contains(node_owner(n)) {
+      visit(n)
+    }
+  }
+  for g in groups {
+    if (g.length() > 1 || callees(g[0]).contains(g[0])) &&
+      size_change(g) is Some(_) {
+      diverges(g)
+    }
+    for n in g {
+      total_fns.set(n, true)
+    }
+  }
+}

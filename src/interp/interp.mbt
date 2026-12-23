@@ -223,7 +223,7 @@ fn Machine::eval(self : Machine, env : REnv, t : @tt.Tm) -> RVal raise Ctl {
     Meta(_)
     | InsertedMeta(_, _)
     | Pi(_, _, _, _, _)
-    | U
+    | U(_)
     | PropU
     | Raises(_, _)
     | Native(_) => RType

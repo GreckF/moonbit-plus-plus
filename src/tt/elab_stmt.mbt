@@ -48,7 +48,11 @@ fn check_block(
             }
             None => infer_ins(c, e)
           }
-          let c2 = cxt.define_local(x, a, cxt.eval(t))
+          let c2 = if runs_unknown(cxt, t) {
+            cxt.bind(x, a)
+          } else {
+            cxt.define_local(x, a, cxt.eval(t))
+          }
           let (r, rty) = check_block(c2, rest, goal)
           (Let(x, cxt.quote(a), t, r), rty)
         }

@@ -384,6 +384,33 @@ fn check_prop_elim(
 }
 
 ///|
+/// `check_prop_elim` for the patterns inside of patterns: a proof that is a
+/// part of a value.
+fn check_prop_pats(
+  cxt : Cxt,
+  pats : Array[CPat],
+  goal : Val,
+) -> Unit raise ElabError {
+  if is_prop_type(cxt.ltypes(), goal) {
+    return
+  }
+  for p in pats {
+    if p is CPCon(c, ps) {
+      if con_info(c) is Some(ci) &&
+        data_info(ci.data) is Some({ is_prop: true, .. }) &&
+        !is_subsingleton(cxt, ci.data) {
+        cxt.fail(
+          "cannot eliminate a proof of " +
+          k_base(ci.data) +
+          " into a type that is not a proposition",
+        )
+      }
+      check_prop_pats(cxt, ps, goal)
+    }
+  }
+}
+
+///|
 fn elab_match(
   cxt : Cxt,
   scr : @parser.Expr,
@@ -484,7 +511,27 @@ fn elab_match(
                 for j = k - 1; j >= 0; j = j - 1 {
                   f = Lam(cxt.names[hyps[j].0], Expl, true, f)
                 }
-                f = App(Lam(w, Expl, true, f), sts[i].0, Expl)
+                f = Lam(w, Expl, true, f)
+                if checks.val.any() {
+                  let mut fty = motive
+                  // (`motive` is under `w`; the hypotheses come after it)
+                  fty = tm_shift(fty, k, 0)
+                  for j = k - 1; j >= 0; j = j - 1 {
+                    fty = Pi(
+                      cxt.names[hyps[j].0],
+                      Expl,
+                      true,
+                      tm_shift(hyps[j].1, j, 0),
+                      fty,
+                    )
+                  }
+                  f = k_mark(
+                    "%with",
+                    Pi(w, Expl, true, cxt.quote(sts[i].1), fty),
+                    f,
+                  )
+                }
+                f = App(f, sts[i].0, Expl)
                 for h in hyps {
                   f = App(f, Var(cxt.lvl - 1 - h.0), Expl)
                 }
@@ -547,6 +594,9 @@ fn elab_match(
         }
       }
       check_prop_elim(cxt, sts.map(x => x.1), pats, goal)
+      for cl in clauses {
+        check_prop_pats(cxt, cl.pats, goal)
+      }
       // coverage, generalising scrutinees that are not variables
       let mut cc = cxt
       let problem : Array[Val] = []
@@ -569,18 +619,9 @@ fn elab_match(
           scr_tms.push(sts[i].0)
         }
       }
-      (
-        match_term(
-          cc,
-          cxt.lvl,
-          problem,
-          scr_tms,
-          clauses,
-          goal,
-          Match(sts.map(x => x.0), clauses),
-        ),
-        goal,
-      )
+      let plain = Match(sts.map(x => x.0), clauses)
+      let t = match_term(cc, cxt.lvl, problem, scr_tms, clauses, goal, plain)
+      (if cubical() { k_mark("%match", plain, t) } else { t }, goal)
     }
   }
 }
@@ -725,18 +766,25 @@ fn elab_match_ret(
   let x = v_var(cc.lvl)
   cc = cc.bind("_", VData(d, gsp))
   coverage(cc, [x], clauses)
-  (
-    match_term(
-      cc,
-      cxt.lvl,
-      [x],
-      concat(idx_scrut.map(v => cxt.quote(v)), [ts]),
-      clauses,
-      eval(cc.env, r),
-      Match([ts], clauses),
-    ),
-    res_ty,
+  let plain = Match([ts], clauses)
+  let t = match_term(
+    cc,
+    cxt.lvl,
+    [x],
+    concat(idx_scrut.map(v => cxt.quote(v)), [ts]),
+    clauses,
+    eval(cc.env, r),
+    plain,
   )
+  if !checks.val.any() {
+    return (t, res_ty)
+  }
+  let mut motive = Lam(cm.names[cm.lvl - 1], Expl, true, r)
+  for l = cm.lvl - 2; l >= cxt.lvl; l = l - 1 {
+    motive = Lam(cm.names[l], Expl, true, motive)
+  }
+  let t = if cubical() { k_mark("%match", plain, t) } else { t }
+  (k_mark("%motive", motive, t), res_ty)
 }
 
 // ---------------------------------------------------------------------------

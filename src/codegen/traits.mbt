@@ -453,7 +453,7 @@ fn Gen::impl_info(
   let mut ntv = 0
   while t is Pi(_, icit, _, a, b) {
     match (icit, a) {
-      (Impl, U) => {
+      (Impl, U(_)) => {
         ctx.push(TyIs(NVar(ntv)))
         ntv = ntv + 1
       }

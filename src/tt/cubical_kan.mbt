@@ -64,8 +64,14 @@ fn tm_uses(t : Tm, k : Int32, f : (Int32) -> Bool) -> Bool {
     Assign(ix, b) => f(k - 1 - ix) || go(b)
     Return(b) | Raise(b) => go(b)
     ArrayLit(es) => es.iter().any(go)
-    Global(_) | Meta(_) | U | PropU | Lit(_) | Break | Continue | Native(_) =>
-      false
+    Global(_)
+    | Meta(_)
+    | U(_)
+    | PropU
+    | Lit(_)
+    | Break
+    | Continue
+    | Native(_) => false
   }
 }
 
@@ -87,7 +93,7 @@ fn telescope(n : String) -> Tele {
   let moving = (x : Int32) => {
     x < np || (x < np + moves.length() && moves[x - np])
   }
-  let mut t = globals.get(n).map(g => g.ty).unwrap_or(U)
+  let mut t = globals.get(n).map(g => g.ty).unwrap_or(U(LAny))
   let mut k = 0
   let mut result_moves = false
   while true {
@@ -127,7 +133,7 @@ fn telescope(n : String) -> Tele {
 /// The type of argument `args.length()` of the global `n` after `ps` and
 /// `args` (or the result type).
 fn next_type(n : String, ps : Array[Val], args : Array[Val]) -> Val {
-  let mut t = globals.get(n).map(g => g.vty).unwrap_or(VU)
+  let mut t = globals.get(n).map(g => g.vty).unwrap_or(VU(LAny))
   for a in ps {
     if force(t) is VPi(_, _, _, _, cl) {
       t = inst(cl, a)
@@ -227,7 +233,7 @@ fn vals(sp : ArrayView[(Val, Icit)]) -> Array[Val] {
 /// The icitness of the arguments of a constructor or datatype.
 fn icits(n : String) -> Array[Icit] {
   let out : Array[Icit] = []
-  let mut t = globals.get(n).map(g => g.ty).unwrap_or(U)
+  let mut t = globals.get(n).map(g => g.ty).unwrap_or(U(LAny))
   while t is Pi(_, i, _, _, b) {
     out.push(i)
     t = b
@@ -296,7 +302,7 @@ fn transp_rule(l : Val, phi : Val, x : Val) -> Val? {
     }
   }
   match ty {
-    VU | VProp | VData("%I" | "%IsOne", _) => Some(x)
+    VU(_) | VProp | VData("%I" | "%IsOne", _) => Some(x)
     VPi(name, icit, g, dom, _) => {
       let fixed = match force(dom) {
         VData("%I", _) => true
@@ -662,7 +668,7 @@ fn comp_x(q : Val, tube : Array[(Val, (Val) -> Val)], base : Val) -> Val {
 fn hcomp_rule(ty0 : Val, phi : Val, u : Val, u0 : Val) -> Val? {
   let at = (i : Val) => pel(ap(u, i))
   match force(ty0) {
-    VU | VProp =>
+    VU(_) | VProp =>
       Some(
         vp("%Glue", [
           u0,

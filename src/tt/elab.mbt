@@ -342,21 +342,25 @@ fn check_type_sort(cxt : Cxt, e : @parser.Expr) -> (Tm, Bool) raise ElabError {
   // names in type position prefer types over constructors
   let (t, a) = match e {
     EVar(_, _) => {
-      let (t, a, _) = infer_head(cxt, e, Some(VU))
+      let (t, a, _) = infer_head(cxt, e, Some(VU(LAny)))
       insert(cxt, t, a)
     }
     EApp(_, f, i, x) => {
-      let (t, a) = elab_app(cxt, f, i, x, Some(VU))
+      let (t, a) = elab_app(cxt, f, i, x, Some(VU(LAny)))
       insert(cxt, t, a)
     }
-    ETuple(_, es) => (tuple_type(cxt, es), VU)
+    ELevels(_, EVar(_, _) as f, ls) => {
+      let (t, a, _) = infer_head(cxt, f, Some(VU(LAny)))
+      insert(cxt, with_levels(t, ls.map(level_of_expr)), a)
+    }
+    ETuple(_, es) => (tuple_type(cxt, es), VU(LAny))
     _ => infer_ins(cxt, e)
   }
   match force(a) {
-    VU => (t, false)
+    VU(_) => (t, false)
     VProp => (t, true)
     other => {
-      cxt.unify(VU, other)
+      cxt.unify(VU(LAny), other)
       (t, false)
     }
   }
@@ -503,7 +507,7 @@ fn infer_pi(
   }
   let (ct, is_prop) = check_type_sort(c2, cod)
   let ct = raising_cod(c2, ct, is_prop, raises)
-  (pis(concat(bs1, bs2), ct), if is_prop { VProp } else { VU })
+  (pis(concat(bs1, bs2), ct), if is_prop { VProp } else { VU(LAny) })
 }
 
 ///|
@@ -687,7 +691,7 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
     }
     (EArray(_, es), VData("Array", [(a, _)])) =>
       ArrayLit(es.map(x => check(cxt, x, a)))
-    (ETuple(_, es), VU) => tuple_type(cxt, es)
+    (ETuple(_, es), VU(_)) => tuple_type(cxt, es)
     (ETuple(_, es), _) => elab_tuple(cxt, es, Some(ty)).0
     (EApp(_, f, i, x), _) => {
       // against `&Tr`, the application has its own type (`Some(3)`)
@@ -972,6 +976,12 @@ fn drop_empty_row(t : Tm) -> Tm {
 
 ///|
 pub fn infer(cxt0 : Cxt, e : @parser.Expr) -> (Tm, Val) raise ElabError {
+  let (t, ty) = infer_expr(cxt0, e)
+  (k_annotate(cxt0, t, ty), ty)
+}
+
+///|
+fn infer_expr(cxt0 : Cxt, e : @parser.Expr) -> (Tm, Val) raise ElabError {
   if sugar(e) is Some(e2) {
     return infer(cxt0, e2)
   }
@@ -985,8 +995,15 @@ pub fn infer(cxt0 : Cxt, e : @parser.Expr) -> (Tm, Val) raise ElabError {
       let a = cxt.fresh_meta()
       (cxt.fresh_meta(), cxt.eval(a))
     }
-    EType(_) => (U, VU)
-    EProp(_) => (PropU, VU)
+    // (the Prelude is written without levels: they are inferred)
+    EType(_) =>
+      (U(if checking_prelude.val { LAny } else { level_zero }), VU(LAny))
+    ETypeAt(_, l) => (U(level_of_expr(l)), VU(LAny))
+    ELevels(_, f, ls) => {
+      let (t, a) = infer(cxt, f)
+      (with_levels(t, ls.map(level_of_expr)), a)
+    }
+    EProp(_) => (PropU, VU(LAny))
     ELit(_, l) => (Lit(l), lit_type(l))
     EInterp(_, parts) => {
       let mut acc : @parser.Expr = ELit(cxt.pos, LStr(""))
@@ -1048,7 +1065,7 @@ pub fn infer(cxt0 : Cxt, e : @parser.Expr) -> (Tm, Val) raise ElabError {
         c.fail(tr + " is not a trait")
       }
       ensure_dyn(c, tr)
-      (Global(dyn_name(tr)), VU)
+      (Global(dyn_name(tr)), VU(LAny))
     }
     EUn(_, "-", x) => {
       let (t, ty) = infer_ins(cxt, x)
@@ -1118,7 +1135,8 @@ pub fn infer(cxt0 : Cxt, e : @parser.Expr) -> (Tm, Val) raise ElabError {
     EIs(_, _, _) => cxt.fail("unexpected pattern test")
     ELoop(p, label, args, arms) =>
       infer(cxt, rewrite_loop_expr(p, label, args, arms))
-    EEff(_, t, eff) => (Raises(check_type(cxt, t), check_type(cxt, eff)), VU)
+    EEff(_, t, eff) =>
+      (Raises(check_type(cxt, t), check_type(cxt, eff)), VU(LAny))
   }
 }
 

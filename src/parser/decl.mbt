@@ -14,6 +14,7 @@ fn Parser::fn_rest(
   while self.accept("::") {
     name = name + "::" + self.ident()
   }
+  let levels = self.level_params()
   if is_lemma && self.at("[") {
     impl_bs = impl_bs + self.impl_binders()
   }
@@ -31,6 +32,7 @@ fn Parser::fn_rest(
   } else {
     BodyExpr(self.block())
   }
+  self.levels = levels
   { pos, name, impl_params: impl_bs, params, ret, raises, body, is_lemma, }
 }
 
@@ -113,6 +115,14 @@ fn Parser::decl(self : Parser) -> Decl raise ParseError {
       self.expect(")")
       return DLimit(pos, limit, self.decl())
     }
+    // `#partial`
+    if attr == "partial" {
+      let d = self.decl()
+      if !(d.inner() is (DFn(_) | DDef(_, _, _, _, _) | DImpl(_))) {
+        raise ParseError(pos, "#partial applies to functions and impls")
+      }
+      return DUnfoldAttr(pos, Partial, d)
+    }
     // `#opaque`, `#opaque(sealed)`, `#unfold(f, g)`
     if attr == "opaque" || attr == "unfold" {
       let a : UnfoldAttr = if attr == "opaque" {
@@ -146,7 +156,7 @@ fn Parser::decl(self : Parser) -> Decl raise ParseError {
     // `#mbt` or `#mbt("name")`
     if attr != "mbt" {
       self.fail(
-        "unknown attribute (only #mbt, #timelimit, #opaque and #unfold are supported)",
+        "unknown attribute (only #mbt, #timelimit, #opaque, #unfold and #partial are supported)",
       )
     }
     let name = if self.is_same_line("(") {
@@ -185,6 +195,21 @@ fn Parser::decl(self : Parser) -> Decl raise ParseError {
 /// A declaration after its attributes and visibility.
 fn Parser::decl_body(self : Parser) -> Decl raise ParseError {
   let pos = self.pos()
+  self.levels = None
+  let d = self.decl_without_levels()
+  match self.levels {
+    Some(ls) => {
+      self.levels = None
+      DUnfoldAttr(pos, Levels(ls), d)
+    }
+    None => d
+  }
+}
+
+///|
+/// A declaration, whose universe levels are left in `self.levels`.
+fn Parser::decl_without_levels(self : Parser) -> Decl raise ParseError {
+  let pos = self.pos()
   if self.accept("fn") {
     return DFn(self.fn_rest(pos, false))
   }
@@ -202,15 +227,19 @@ fn Parser::decl_body(self : Parser) -> Decl raise ParseError {
     // `lemma name[T](x : A) -> P { ... }` or `lemma name[T] : P = e`
     let impl_bs = self.impl_binders()
     let name = self.ident()
+    let levels = self.level_params()
     let impl_bs = impl_bs + self.impl_binders()
     if self.accept(":") {
       let ty = self.expr()
       self.expect("=")
-      return DDef(pos, name, impl_bs, Some(ty), self.expr())
+      let body = self.expr()
+      self.levels = levels
+      return DDef(pos, name, impl_bs, Some(ty), body)
     }
     let params = if self.at("(") { Some(self.params(false)) } else { None }
     let ret = if self.accept("->") { Some(self.expr()) } else { None }
     let body = if self.accept("=") { self.expr() } else { self.block() }
+    self.levels = levels
     return DFn({
       pos,
       name,
@@ -224,9 +253,12 @@ fn Parser::decl_body(self : Parser) -> Decl raise ParseError {
   }
   if self.accept("let") || self.accept_ident("const") {
     let name = self.ident()
+    let levels = self.level_params()
     let ty = if self.accept(":") { Some(self.expr()) } else { None }
     self.expect("=")
-    return DDef(pos, name, [], ty, self.expr())
+    let body = self.expr()
+    self.levels = levels
+    return DDef(pos, name, [], ty, body)
   }
   // `typealias T = U`, `typealias U as T`
   if self.accept_ident("typealias") {
@@ -287,11 +319,13 @@ fn Parser::decl_body(self : Parser) -> Decl raise ParseError {
   }
   if self.accept("enum") {
     let name = self.ident()
+    let levels = self.level_params()
     let impl_bs = self.impl_binders()
     let params = if self.at("(") { Some(self.params(false)) } else { None }
     let sig = if self.accept(":") { Some(self.expr()) } else { None }
     let cons = self.con_decls()
     let ds = self.derives()
+    self.levels = levels
     return with_derives(
       DEnum({
         pos,
@@ -336,6 +370,7 @@ fn Parser::decl_body(self : Parser) -> Decl raise ParseError {
   }
   if self.accept("struct") {
     let name = self.ident()
+    let levels = self.level_params()
     let impl_bs = self.impl_binders()
     let params = if self.at("(") { Some(self.params(false)) } else { None }
     // `struct P(Int, Int)`: a tuple struct, with the fields `0`, `1`, ...
@@ -350,6 +385,7 @@ fn Parser::decl_body(self : Parser) -> Decl raise ParseError {
         fields.push((ps[k].pos, k.to_string(), ty))
       }
       let ds = self.derives()
+      self.levels = levels
       return with_derives(
         DStruct({ pos, name, impl_params: impl_bs, params: None, fields, }),
         ds,
@@ -384,6 +420,7 @@ fn Parser::decl_body(self : Parser) -> Decl raise ParseError {
     }
     self.expect("}")
     let ds = self.derives()
+    self.levels = levels
     return with_derives(
       DStruct({ pos, name, impl_params: impl_bs, params, fields, }),
       ds,
@@ -391,6 +428,7 @@ fn Parser::decl_body(self : Parser) -> Decl raise ParseError {
   }
   if self.accept("trait") {
     let name = self.ident()
+    let levels = self.level_params()
     let self_kind = if self.accept("(") {
       let s = self.ident()
       if s != "Self" {
@@ -440,6 +478,7 @@ fn Parser::decl_body(self : Parser) -> Decl raise ParseError {
       }
     }
     self.expect("}")
+    self.levels = levels
     return DTrait({ pos, name, self_kind, supers, methods, })
   }
   if self.accept("impl") {
@@ -488,8 +527,10 @@ fn Parser::decl_body(self : Parser) -> Decl raise ParseError {
 ///|
 /// The language extensions that `#extension(name)` at the start of a file
 /// switches on.
-fn Parser::extensions(self : Parser) -> Array[(Pos, String)] raise ParseError {
-  let out : Array[(Pos, String)] = []
+fn Parser::extensions(
+  self : Parser,
+) -> Array[(Pos, String, Bool)] raise ParseError {
+  let out : Array[(Pos, String, Bool)] = []
   while true {
     if self.accept(";") {
       continue
@@ -501,12 +542,7 @@ fn Parser::extensions(self : Parser) -> Array[(Pos, String)] raise ParseError {
     ignore(self.advance())
     self.expect("(")
     while !self.at(")") {
-      let pos = self.pos()
-      let mut name = self.ident()
-      while self.accept("-") {
-        name = name + "-" + self.ident()
-      }
-      out.push((pos, name))
+      out.push(self.extension())
       if !self.accept(",") {
         break
       }
@@ -517,12 +553,52 @@ fn Parser::extensions(self : Parser) -> Array[(Pos, String)] raise ParseError {
 }
 
 ///|
-/// The extensions switched on by the file `src`.
+/// `name`, `name(on)` or `name(off)`.
+fn Parser::extension(self : Parser) -> (Pos, String, Bool) raise ParseError {
+  let pos = self.pos()
+  // (a keyword may be part of a name: `type-in-type`)
+  let word = () => {
+    match self.advance().tok {
+      TIdent(x) | TSym(x) if x.iter().all(is_ident_char) => x
+      _ => raise ParseError(pos, "expected the name of an extension")
+    }
+  }
+  let mut name = word()
+  while self.accept("-") {
+    name = name + "-" + word()
+  }
+  if !self.accept("(") {
+    return (pos, name, true)
+  }
+  let vpos = self.pos()
+  let on = match self.advance().tok {
+    TIdent("on") => true
+    TIdent("off") => false
+    _ => raise ParseError(vpos, "expected `on` or `off`")
+  }
+  self.expect(")")
+  (pos, name, on)
+}
+
+///|
+/// The extension switch `text` (`"cubical"`, `"termination(off)"`) of the
+/// configuration of a package.
+pub fn parse_extension(text : String) -> (Pos, String, Bool) raise ParseError {
+  let p = { toks: tokenize(text), i: 0, levels: None, }
+  let x = p.extension()
+  if p.peek().tok != TEOF {
+    p.fail("expected the name of an extension")
+  }
+  x
+}
+
+///|
+/// The extensions switched on or off by the file `src`.
 pub fn parse_extensions(
   src : String,
   line0~ : Int32 = 1,
-) -> Array[(Pos, String)] raise ParseError {
-  { toks: tokenize(src, line0~), i: 0, }.extensions()
+) -> Array[(Pos, String, Bool)] raise ParseError {
+  { toks: tokenize(src, line0~), i: 0, levels: None, }.extensions()
 }
 
 ///|
@@ -530,7 +606,7 @@ pub fn parse_program(
   src : String,
   line0~ : Int32 = 1,
 ) -> Array[Decl] raise ParseError {
-  let p = { toks: tokenize(src, line0~), i: 0, }
+  let p = { toks: tokenize(src, line0~), i: 0, levels: None, }
   let ds : Array[Decl] = []
   ignore(p.extensions())
   while p.peek().tok != TEOF {
@@ -544,7 +620,7 @@ pub fn parse_program(
 
 ///|
 pub fn parse_expr(src : String) -> Expr raise ParseError {
-  let p = { toks: tokenize(src), i: 0, }
+  let p = { toks: tokenize(src), i: 0, levels: None, }
   let e = p.expr()
   if p.peek().tok != TEOF {
     p.fail("unexpected token")

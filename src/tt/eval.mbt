@@ -40,7 +40,7 @@ pub fn eval(env : Env, t : Tm) -> Val {
         None => VStuck(env, t, [])
       }
     }
-    U => VU
+    U(l) => VU(l)
     PropU => VProp
     Lit(l) => VLit(l)
     Match(scruts, cls) =>
@@ -73,6 +73,9 @@ pub fn eval(env : Env, t : Tm) -> Val {
 
 ///|
 pub fn global_val(n : String) -> Val {
+  if kernel_on.val {
+    k_touch(n)
+  }
   match globals.get(n) {
     Some(g) =>
       match g.kind {
@@ -123,6 +126,8 @@ pub fn app_val(f : Val, a : Val, i : Icit) -> Val {
     // the marks of calls (ctl.mbt) say nothing about the value; the checks of
     // boundaries evaluate terms that still have them
     VGlobal("%mcall" | "%mbody", [_], ..) if cubical() && i == Expl => a
+    VGlobal("%levels" | "%ann" | "%with" | "%motive" | "%match", [_], ..) if i ==
+      Expl => a
     VGlobal(n, sp, ..) => v_global(n, sp_push(sp, a, i))
     VData(n, sp) => VData(n, sp_push(sp, a, i))
     VCon(n, sp) if i != Impl =>
@@ -361,6 +366,9 @@ pub fn unfold(n : String, sp : Spine) -> Val? {
   if !can_unfold(n) {
     return None
   }
+  if kernel_on.val {
+    k_touch(n)
+  }
   match globals.get(n) {
     Some({ kind: GFunc(Some(body), imperative, 0), .. }) =>
       constant_val(n, body, imperative).map(v => app_spine(v, sp))
@@ -414,6 +422,9 @@ pub fn unfold_any(n : String, sp : Spine) -> Val? {
   if !can_unfold(n) {
     return None
   }
+  if kernel_on.val {
+    k_touch(n)
+  }
   match globals.get(n) {
     Some({ kind: GFunc(Some(body), imperative, 0), .. }) =>
       constant_val(n, body, imperative).map(v => app_spine(v, sp))
@@ -447,7 +458,7 @@ fn match_pat(p : CPat, v : Val, out : Array[Val]) -> MatchRes {
     CPCon(c, ps) =>
       match force(v) {
         VCon(c2, sp) => {
-          if c2 != c {
+          if !same_con(c2, c) {
             return Failed
           }
           let np = match con_info(c) {
@@ -588,7 +599,7 @@ fn quote_with(lvl : Int32, v : Val, full : Bool) -> Tm {
     VLam(x, i, g, cl) => Lam(x, i, g, q(lvl + 1, inst(cl, v_var(lvl))))
     VPi(x, i, g, a, cl) =>
       Pi(x, i, g, q(lvl, a), q(lvl + 1, inst(cl, v_var(lvl))))
-    VU => U
+    VU(l) => U(l)
     VProp => PropU
     VLit(l) => Lit(l)
     VRaises(a, e) => Raises(q(lvl, a), q(lvl, e))

@@ -32,10 +32,10 @@ pub fn setup() -> Unit {
       "Int", "String", "Char", "Bool", "Unit", "Double", "Int64", "UInt", "UInt64",
       "Byte", "Float", "BigInt",
     ] {
-    builtin_data(n, U, 0, false)
+    builtin_data(n, U(LAny), 0, false)
   }
-  builtin_data("Error", U, 0, true)
-  builtin_data("Array", Pi("T", Impl, false, U, U), 1, false)
+  builtin_data("Error", U(LAny), 0, true)
+  builtin_data("Array", Pi("T", Impl, false, U(LAny), U(LAny)), 1, false)
   setup_staging()
 }
 
@@ -173,34 +173,6 @@ fn package_pos(files : Array[(String, String)], p : Pos) -> String {
 }
 
 ///|
-/// The level of cubical type theory (see `cubical_level`) that the
-/// extensions `names` switch on.
-fn extension_level(names : Array[(Pos, String)]) -> Int32 raise ElabError {
-  let mut level = 0
-  for x in names {
-    let l = match x.1 {
-      "cubical" => 1
-      "set-level-cubical" => 2
-      n =>
-        raise ElabError(
-          x.0,
-          "unknown extension " +
-          n +
-          " (the extensions are cubical and set-level-cubical)",
-        )
-    }
-    if level != 0 && level != l {
-      raise ElabError(
-        x.0,
-        "the extensions cubical and set-level-cubical cannot be used together",
-      )
-    }
-    level = l
-  }
-  level
-}
-
-///|
 /// Type check a package: several files (name, source) sharing one scope, as
 /// in MoonBit. The language `extensions`, and those that a file switches on
 /// (`#extension(cubical)`), are for the whole package.
@@ -213,9 +185,16 @@ pub fn check_package(
   setup()
   last_error.clear()
   prelude_nat.val = true
-  let exts : Array[(Pos, String)] = extensions.map(x => {
-    ({ line: 0, col: 0, }, x)
-  })
+  let exts : Array[(Pos, String, Bool)] = []
+  for x in extensions {
+    let (_, n, on) = @parser.parse_extension(x) catch {
+      _ =>
+        raise CheckError(
+          "error: \"mbtpp-extensions\": " + x + " is not an extension",
+        )
+    }
+    exts.push(({ line: 0, col: 0, }, n, on))
+  }
   for k = 0; k < files.length(); k = k + 1 {
     // (a parse error is reported below)
     let found = @parser.parse_extensions(
@@ -228,15 +207,18 @@ pub fn check_package(
       exts.push(x)
     }
   }
-  cubical_level.val = extension_level(exts) catch {
+  let (level, on) = read_extensions(exts) catch {
     ElabError(p, msg) => {
       last_error.push((p, msg))
       raise CheckError(package_pos(files, p) + ": error: " + msg)
     }
   }
+  cubical_level.val = level
+  checks.val = on
   if cubical() {
     register_cubical()
   }
+  checking_prelude.val = true
   if prelude {
     // some lemmas of the Prelude need the K rule or proof irrelevance
     check_src("<prelude>", prelude_src, lenient=cubical())
@@ -250,6 +232,7 @@ pub fn check_package(
   import_skipped.clear()
   import_type_aliases.clear()
   load_imports(imports)
+  checking_prelude.val = false
   let decls : Array[@parser.Decl] = []
   for k = 0; k < files.length(); k = k + 1 {
     let (file, src) = files[k]

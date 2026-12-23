@@ -202,7 +202,7 @@ fn has_effect(v : Val, print_ok : Bool) -> Bool {
     VArrLit(vs) if unfold_everything.val =>
       vs.iter().any(x => has_effect(x, false))
     VStuck(_, _, _) | VArrLit(_) => true
-    VU | VProp | VLit(_) => false
+    VU(_) | VProp | VLit(_) => false
   }
 }
 
@@ -483,7 +483,7 @@ fn exec_term(xe : XEnv, t : Tm) -> Val raise ExecStop {
       } else {
         raise XStuck
       }
-    Global(_) | Lit(_) | U | PropU | Pi(_, _, _, _, _) | Raises(_, _) =>
+    Global(_) | Lit(_) | U(_) | PropU | Pi(_, _, _, _, _) | Raises(_, _) =>
       eval(xe.snapshot(), t)
     _ => raise XStuck
   }

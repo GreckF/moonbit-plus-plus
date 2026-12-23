@@ -855,7 +855,7 @@ fn auto_effects(fd : @parser.FnDecl) -> @parser.FnDecl {
   let transparent = params.map(p => {
     match p.ty {
       // (a family of types has none)
-      Some(EPi(_, _, _, EType(_) | EProp(_), _)) => false
+      Some(EPi(_, _, _, EType(_) | ETypeAt(_, _) | EProp(_), _)) => false
       Some(EPi(_, _, _, _, raises)) =>
         !(raises is Some(EApp(_, EVar(_, "%Effs" | "%Async"), _, _))) &&
         !escapes(body, p.name)
@@ -952,10 +952,13 @@ fn escapes(e : @parser.Expr, x : String) -> Bool {
       arms_escape(arms, x) ||
       ok.map(o => arms_escape(o, x)).unwrap_or(false)
     EBin(_, _, a, b) => escapes(a, x) || escapes(b, x)
-    EUn(_, _, a) | EAnn(_, a, _) | EField(_, a, _) | EUnfold(_, _, a) =>
-      escapes(a, x)
+    EUn(_, _, a)
+    | EAnn(_, a, _)
+    | EField(_, a, _)
+    | EUnfold(_, _, a)
+    | ELevels(_, a, _) => escapes(a, x)
     EReturn(_, v) => v.map(a => escapes(a, x)).unwrap_or(false)
-    ELit(_, _) | EHole(_) | EType(_) | EProp(_) => false
+    ELit(_, _) | EHole(_) | EType(_) | ETypeAt(_, _) | EProp(_) => false
     // anything else: any use is an escape
     _ => mentions(e, x)
   }
@@ -1022,7 +1025,7 @@ fn used_outside_rows(t : Tm, ix : Int32) -> Bool {
       used_outside_rows(b, ix + 1)
     Raises(a, e) => used_outside_rows(a, ix) || used_outside_rows(e, ix)
     // anything else: a use, to be safe
-    Global(_) | U | PropU | Lit(_) => false
+    Global(_) | U(_) | PropU | Lit(_) => false
     _ => true
   }
 }
@@ -1139,6 +1142,14 @@ fn ctl_arm(
   let mut out = Lam("resume", Expl, true, mark("%marm", row, body))
   for k = names.length() - 1; k >= 0; k = k - 1 {
     out = Lam(names[k], Expl, true, out)
+  }
+  if checks.val.any() {
+    // the type of the arm, for the kernel
+    let mut aty = Pi("resume", Expl, true, c.quote(rty), quote(c.lvl + 1, ans))
+    for l = c.lvl - 1; l >= cxt.lvl; l = l - 1 {
+      aty = Pi(c.names[l], Expl, true, quote(l, c.types[l]), aty)
+    }
+    out = k_mark("%ann", aty, out)
   }
   out
 }

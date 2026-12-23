@@ -4,6 +4,9 @@ fn short_name(n : String) -> String {
   if n.has_prefix("%path:") {
     return short_name(n.unsafe_substring(start=6, end=n.length()))
   }
+  if kunknown.get(n) is Some(e) {
+    return "<unknown " + e + ">"
+  }
   match cubical_names.iter().find_first(x => x.1 == n) {
     Some((x, _)) => return x
     None => ()
@@ -163,7 +166,7 @@ fn show_prec(names : Array[String], t : Tm, prec : Int32) -> String {
     Global(n) => short_name(n)
     Meta(m) => "?" + m.to_string()
     InsertedMeta(m, _) => "?" + m.to_string()
-    U => "Type"
+    U(l) => show_universe(l)
     PropU => "Prop"
     Lit(l) => show_lit(l)
     App(_, _, _) => {

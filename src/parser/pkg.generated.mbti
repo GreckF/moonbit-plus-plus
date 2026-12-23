@@ -14,7 +14,9 @@ pub fn external_impls(Array[MbtiImpl], Map[String, TraitDecl], (String, String) 
 
 pub fn parse_expr(String) -> Expr raise ParseError
 
-pub fn parse_extensions(String, line0? : Int32) -> Array[(Pos, String)] raise ParseError
+pub fn parse_extension(String) -> (Pos, String, Bool) raise ParseError
+
+pub fn parse_extensions(String, line0? : Int32) -> Array[(Pos, String, Bool)] raise ParseError
 
 pub fn parse_mbti(String, String, String, Map[String, String]) -> MbtiResult
 
@@ -105,6 +107,8 @@ pub(all) enum Expr {
   EVar(Pos, String)
   EHole(Pos)
   EType(Pos)
+  ETypeAt(Pos, LevelExpr)
+  ELevels(Pos, Expr, Array[LevelExpr])
   EProp(Pos)
   ELit(Pos, Lit)
   EInterp(Pos, Array[InterpPart])
@@ -177,6 +181,15 @@ pub(all) enum InterpPart {
   IExpr(Expr)
 } derive(@debug.Debug)
 pub fn InterpPart::to_repr(Self) -> @debug.Repr
+
+pub(all) enum LevelExpr {
+  LvNum(Int32)
+  LvName(Pos, String)
+  LvSucc(LevelExpr, Int32)
+  LvMax(Array[LevelExpr])
+  LvHole
+} derive(@debug.Debug)
+pub fn LevelExpr::to_repr(Self) -> @debug.Repr
 
 pub(all) enum Lit {
   LInt(Int32)
@@ -348,6 +361,8 @@ pub(all) enum UnfoldAttr {
   Opaque
   Sealed
   Unfolds(Array[(Pos, String)])
+  Partial
+  Levels(Array[(Pos, String)])
 } derive(@debug.Debug)
 pub fn UnfoldAttr::to_repr(Self) -> @debug.Repr
 

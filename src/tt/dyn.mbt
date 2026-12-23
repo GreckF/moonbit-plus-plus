@@ -33,7 +33,7 @@ fn tm_occurs(t : Tm, ix : Int32) -> Bool {
 /// Why trait `tr` cannot be used for trait objects (`None`: it can).
 fn object_safety_problem(tr : String) -> String? {
   match st.traits.get(tr) {
-    Some({ kind: U, .. }) => ()
+    Some({ kind: U(_), .. }) => ()
     Some(_) => return Some("its Self is not a type")
     None => return Some(tr + " is not a trait")
   }

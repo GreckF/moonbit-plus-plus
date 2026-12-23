@@ -63,7 +63,8 @@ pub(all) enum Tm {
   App(Tm, Tm, Icit)
   Pi(String, Icit, Bool, Tm, Tm)
   Let(String, Tm, Tm, Tm)
-  U
+  /// `Type(l)`
+  U(Level)
   PropU
   Lit(Lit)
   Match(Array[Tm], Array[Clause])
@@ -129,7 +130,7 @@ pub(all) enum Val {
   VPrim(String, Spine, mut memo~ : Memo)
   VLam(String, Icit, Bool, Closure)
   VPi(String, Icit, Bool, Val, Closure)
-  VU
+  VU(Level)
   VProp
   VLit(Lit)
   VRaises(Val, Val)

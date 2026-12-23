@@ -107,6 +107,7 @@ fn mention_walk(e : @parser.Expr, x : String, found : Ref[Bool]) -> Unit {
     | ERaise(_, a)
     | EMonad(_, a)
     | EUnfold(_, _, a)
+    | ELevels(_, a, _)
     | EBind(_, a) => walk(a)
     ERange(_, a, b, _) => {
       walk(a)
@@ -323,6 +324,7 @@ fn register_lifted(cxt : Cxt, owner : String) -> Unit raise ElabError {
     }
     register(g, ty, GFunc(None, false, n))
     set_body(g, body, n)
+    check_own_termination(g)
     match global_files.get(owner) {
       Some(f) => global_files.set(g, f)
       None => ()

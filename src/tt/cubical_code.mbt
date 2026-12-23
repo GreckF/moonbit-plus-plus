@@ -87,7 +87,7 @@ pub(all) struct CodeTele {
 pub fn code_tele(n : String) -> CodeTele {
   let tl = telescope(n)
   let uses : Array[Array[Int32]] = []
-  let mut t = globals.get(n).map(g => g.ty).unwrap_or(U)
+  let mut t = globals.get(n).map(g => g.ty).unwrap_or(U(LAny))
   let mut k = 0
   while t is Pi(_, _, _, a, b) && k < tl.nparams + tl.nargs {
     if k >= tl.nparams {
@@ -184,7 +184,7 @@ fn beta(f : Tm, args : ArrayView[Tm]) -> Tm {
           if a is (Var(_) | Global(_) | Lit(_)) {
             beta(tm_subst0(b, a), rest)
           } else {
-            Let(x, U, a, beta(b, rest.map(r => shift_tm(r, 1, 0))))
+            Let(x, U(LAny), a, beta(b, rest.map(r => shift_tm(r, 1, 0))))
           }
         _ => beta(App(f, a, Expl), rest)
       }

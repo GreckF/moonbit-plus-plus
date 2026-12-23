@@ -649,7 +649,7 @@ fn split_special(
     args.push(lam(m, node1.bind(cxt, group[0:m].to_owned()).term(types[zs[k]])))
   }
   let cons : Array[String] = []
-  let whole : Ref[Tm] = Ref(U)
+  let whole : Ref[Tm] = Ref(U(LAny))
   for c in di.cons {
     let names = names_in_patterns(cxt, problem, clauses, l, c)
     let (c1, cv, ret) = bind_con_args(cxt, c, ps, names)
@@ -727,8 +727,8 @@ fn split_special(
   case_infos.set(key, info)
   set_global(key, {
     name: key,
-    ty: U,
-    vty: VU,
+    ty: U(LAny),
+    vty: VU(LAny),
     kind: GPrim(key, args.length()),
   })
   let t = prim(key, args)

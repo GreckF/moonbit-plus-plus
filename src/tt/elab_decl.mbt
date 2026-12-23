@@ -1,7 +1,10 @@
 ///|
 /// Top-level declarations.
+///
+/// The type keeps the universe levels that are written; the elaborator
+/// computes without them.
 fn register(name : String, ty : Tm, kind : GKind) -> Unit {
-  set_global(name, { name, ty, vty: eval([], ty), kind, })
+  set_global(name, { name, ty, vty: eval([], erase_levels(ty)), kind, })
 }
 
 ///|
@@ -9,6 +12,12 @@ fn set_body(name : String, body : Tm, arity : Int32) -> Unit {
   match globals.get(name) {
     Some(g) => {
       note_unfold_helper(name)
+      if checks.val.any() {
+        raw_bodies.set(name, body)
+        def_order.push(name)
+        note_calls(name, source_tm(body))
+      }
+      let body = erase_levels(body)
       // the splices of code run when the code is made (staging.mbt); the
       // marks of effects are lowered (ctl.mbt)
       let body = lower_body(name, hoist_splices(body))
@@ -61,6 +70,8 @@ fn zonk(lvl : Int32, t : Tm) -> Tm {
     }
   }
   match t {
+    InsertedMeta(m, _) if given_terms.get(m) is Some((l, g)) && l == lvl =>
+      go(g)
     Meta(_) | InsertedMeta(_, _) =>
       if solved_head(t) {
         quote(lvl, eval(fresh_vars(0, lvl), t))
@@ -132,7 +143,7 @@ fn finish(
   for d in st.type_defaults {
     let (m, n) = d
     if metas[m].sol is None {
-      let mut t = U
+      let mut t = U(LAny)
       for _ in 0..<n {
         t = Lam("_", Expl, true, t)
       }
@@ -149,6 +160,7 @@ fn finish(
       cxt.fail("cannot infer all implicit arguments or types in " + what)
     }
   }
+  note_levels(cxt, what, out)
   register_lifted(cxt, what)
   out
 }
@@ -243,6 +255,14 @@ fn elab_fn_sig_of(
   }
   match fd.body {
     BodyExtern(p) => {
+      if checks.val.no_axioms && !checking_prelude.val && !p.has_prefix("@mbt:") {
+        raise ElabError(
+          fd.pos,
+          fd.name +
+          " is only declared, so what it says is not proved" +
+          safe_hint("axioms"),
+        )
+      }
       let ty = finish(cxt, fd.name, [ty])[0]
       register(fd.name, ty, GPrim(p, bs.length()))
     }
@@ -318,10 +338,11 @@ fn elab_fn_body(fd : @parser.FnDecl) -> Unit raise ElabError {
   set_global(fd.name, {
     name: fd.name,
     ty: res[1],
-    vty: eval([], res[1]),
+    vty: eval([], erase_levels(res[1])),
     kind: g.kind,
   })
   set_body(fd.name, res[0], n)
+  check_own_termination(fd.name)
   run_later_checks()
   match ctl_error.val {
     Some(msg) => {
@@ -374,6 +395,7 @@ fn elab_def_body(
   let t = check({ ..cxt, ret_ty: Some(rty), }, body, rty)
   let res = finish(cxt, name, [wrap_lams(bs, t)])
   set_body(name, res[0], n)
+  check_own_termination(name)
   run_later_checks()
 }
 
@@ -410,12 +432,12 @@ fn elab_data_header(
         k = k + 1
       }
       match force(cur) {
-        VU => (t, k, false)
+        VU(_) => (t, k, false)
         VProp => (t, k, true)
         _ => c2.fail("the type of " + name + " must end in Type or Prop")
       }
     }
-    None => (U, 0, false)
+    None => (U(LAny), 0, false)
   }
   let bs = concat(bs1, bs2)
   let ty = finish(cxt, name, [pis(bs, st_tm)])[0]
@@ -622,7 +644,7 @@ fn elab_struct_decl(sd : @parser.StructDecl) -> Unit raise ElabError {
     let fname = d + "::" + fnames[k]
     let fty = match force(cty) {
       VPi(_, _, _, a, _) => a
-      _ => VU
+      _ => VU(LAny)
     }
     let pty = pis(concat(pbs2, [("self", Expl, self_ty)]), sc.quote(fty))
     let vars = fnames.map(x => CPVar(x))
@@ -670,7 +692,7 @@ fn elab_trait(td : @parser.TraitDecl) -> Unit raise ElabError {
   let cxt0 = empty_cxt(td.pos)
   let kind = match td.self_kind {
     Some(k) => finish(cxt0, tr, [check_type(cxt0, k)])[0]
-    None => U
+    None => U(LAny)
   }
   let fields = concat(
     td.supers.map(s => "super$" + s),
@@ -678,7 +700,7 @@ fn elab_trait(td : @parser.TraitDecl) -> Unit raise ElabError {
   )
   register(
     tr,
-    Pi("Self", Expl, true, kind, U),
+    Pi("Self", Expl, true, kind, U(LAny)),
     GData({
       name: tr,
       nparams: 1,
@@ -774,7 +796,7 @@ fn impl_head(e : @parser.Expr) -> String {
   match e {
     EVar(_, n) => n
     EApp(_, f, _, _) => impl_head(f)
-    EType(_) => "Type"
+    EType(_) | ETypeAt(_, _) => "Type"
     _ => "?"
   }
 }
@@ -855,6 +877,7 @@ fn elab_impl_body(
   let body = wrap_lams(bs, apps(Global(tr + "::mk"), args))
   let res = finish(cxt, name, [body])
   set_body(name, res[0], n)
+  check_own_termination(name)
   run_later_checks()
 }
 
@@ -993,9 +1016,9 @@ pub fn check_decls(
       | DEffect(_) => ()
       DOpaque(_, name, k) => {
         add_thunk(name, () => {
-          let mut ty = U
+          let mut ty = U(LAny)
           for _ in 0..<k {
-            ty = Pi("T", Impl, false, U, ty)
+            ty = Pi("T", Impl, false, U(LAny), ty)
           }
           builtin_data(name, ty, k, false)
         })
@@ -1082,6 +1105,9 @@ pub fn check_decls(
           }
           None => {
             impl_groups.set(key, [id])
+            if !lenient {
+              impl_pos.set(key, id.pos)
+            }
             mbt_impls.push((id.pos, key, id.trait_name))
             map_push(st.instance_heads, id.trait_name, h)
             map_push(st.impl_sigs, id.trait_name, key)
@@ -1110,6 +1136,12 @@ pub fn check_decls(
     }
   }
   check_mbt_decls(marked, lenient)
+  let datatypes = if lenient {
+    []
+  } else {
+    types.filter(n => data_info(n) is Some(_))
+  }
+  check_positivity(datatypes, false)
   for k = 0; k < steps.length(); k = k + 1 {
     clear_notes()
     if lenient {
@@ -1130,8 +1162,13 @@ pub fn check_decls(
       run_later_checks()
     }
   }
+  check_positivity(datatypes, true)
+  check_termination()
   check_mbt_impls(mbt_impls, lenient)
   check_mbt_fns(mbt_fn_decls)
+  if !checking_prelude.val {
+    run_kernel()
+  }
   // the splices of stage 0 are run now (staging.mbt)
   if !lenient {
     unstage_all()

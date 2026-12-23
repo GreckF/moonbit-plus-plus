@@ -58,6 +58,9 @@ fn strip_unfold_attrs(d : @parser.Decl) -> @parser.Decl {
         DFn(fd) => Some(fd.name)
         // `lemma l : P = proof { … }`
         DDef(_, n, _, _, _) => Some(n)
+        DImpl(id) => Some("impl$" + id.trait_name + "$" + impl_head(id.for_ty))
+        DEnum({ name, .. }) | DStruct({ name, .. }) | DTrait({ name, .. }) =>
+          Some(name)
         _ => None
       }
       match name {
@@ -65,6 +68,16 @@ fn strip_unfold_attrs(d : @parser.Decl) -> @parser.Decl {
           match a {
             Opaque => unfold_modes.set(n, false)
             Sealed => unfold_modes.set(n, true)
+            // (what does not terminate is never computed)
+            Partial => {
+              partial_fns.set(n, true)
+              unfold_modes.set(n, true)
+            }
+            // the universe levels of the declaration (level.mbt)
+            Levels(ls) => {
+              level_params.set(n, ls.map(x => x.1))
+              level_params_written.set(n, true)
+            }
             Unfolds(names) =>
               for x in names {
                 map_push(unfold_deps, n, x.1)
@@ -102,6 +115,9 @@ fn unfold_closure(names : Array[String]) -> Map[String, Bool] {
 ///|
 /// May the global function `n` be unfolded here?
 fn can_unfold(n : String) -> Bool {
+  if kernel_on.val && checks.val.purity && !k_can_run(n) {
+    return false
+  }
   if unfold_everything.val ||
     (unfold_modes.is_empty() && unfold_deps.is_empty()) {
     return true
@@ -111,6 +127,10 @@ fn can_unfold(n : String) -> Bool {
 
 ///|
 fn can_unfold_in(n : String, visiting : Array[String]) -> Bool {
+  if kernel_on.val {
+    // the kernel only keeps folded what may not have a normal form
+    return !partial_fns.contains(k_base(n))
+  }
   if unfold_frames.last() is Some(f) && f.set.contains(n) {
     return true
   }

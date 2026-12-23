@@ -272,7 +272,10 @@ fn app_core(
           let (k, m, e, dom) = d
           let lt = check(cxt, e, dom)
           match m {
-            Some(m) => cxt.unify(cxt.eval(m), cxt.eval(lt))
+            Some(m) => {
+              note_given(cxt, m, lt)
+              cxt.unify(cxt.eval(m), cxt.eval(lt))
+            }
             None => expl_terms[k] = (lt, Expl)
           }
         }
@@ -307,7 +310,7 @@ fn is_motive(cxt : Cxt, ty : Val) -> Bool {
     ty = force(inst(cl, v_var(l)))
     l = l + 1
   }
-  ty is VU && l > cxt.lvl
+  ty is VU(_) && l > cxt.lvl
 }
 
 ///|
@@ -420,7 +423,7 @@ fn infer_head(
     EVar(p, x) => {
       let c = cxt.at(p)
       let prefer_type = match expected {
-        Some(e) => force(e) is (VU | VProp)
+        Some(e) => force(e) is (VU(_) | VProp)
         None => false
       }
       let h = match expected {
@@ -469,6 +472,11 @@ fn elab_app(
       )
     _ => ()
   }
+  // `f.{u}(..)`: the levels are a mark on the function
+  if f is ELevels(_, g, ls) {
+    let (t, a) = elab_app(cxt, g, impl_args, expl_args, expected)
+    return (with_levels(t, ls.map(level_of_expr)), a)
+  }
   // `P(a, b)` builds the tuple struct `P`
   let f = match f {
     EVar(p, x) if expl_args is Some(_) &&
@@ -511,7 +519,7 @@ fn elab_app(
     (Some(idx), _) if idx.length() == 1 && np == 0 =>
       match force(hty) {
         VPi(_, i, _, _, _) if i != Expl => ()
-        VU | VProp => ()
+        VU(_) | VProp => ()
         _ => {
           let (et, ety) = elab_method(cxt, ht, hty, "op_get", None, [AE(idx[0])])
           match expl_args {

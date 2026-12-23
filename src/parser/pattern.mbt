@@ -278,14 +278,14 @@ fn Parser::stmt(self : Parser) -> Stmt raise ParseError {
   }
   if self.at("fn") && (self.peek_at(1).tok is TIdent(_) || self.at_k(1, "[")) {
     ignore(self.advance())
-    return SFn(pos, self.fn_rest(pos, false))
+    return SFn(pos, self.local_fn(pos, false))
   }
   if self.at("async") &&
     self.at_k(1, "fn") &&
     (self.peek_at(2).tok is TIdent(_) || self.at_k(2, "[")) {
     ignore(self.advance())
     ignore(self.advance())
-    return SFn(pos, self.fn_rest(pos, false, is_async=true))
+    return SFn(pos, self.local_fn(pos, true))
   }
   if self.accept("defer") {
     return SDefer(pos, self.expr())

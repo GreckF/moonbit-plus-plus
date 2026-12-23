@@ -1,0 +1,716 @@
+///|
+/// The kernel (doc/mbtpp/safe.md): with `type-in-type(off)` or
+/// `termination(on)`, the definitions of the package, and those of the
+/// Prelude they use, are type checked again, from the terms that the
+/// elaborator made (`raw_bodies`). Every universe has a level there; the
+/// levels that are not written are found by unification, and those that
+/// remain in a type become levels of the definition (as `Type*` in Lean).
+///
+/// It is a bidirectional type checker for the core language, which uses the
+/// evaluator and the unifier of the elaborator, on its own globals: their
+/// types and bodies have all their levels (kernel_level.mbt).
+
+///|
+/// The definitions in the order in which they got their bodies.
+let def_order : Array[String] = @percheck.array()
+
+///|
+/// The definitions whose types are being checked together (they mention each
+/// other).
+let kgroup : Array[String] = @percheck.array()
+
+///|
+/// The type of the global `n` as elaborated.
+fn raw_type(n : String) -> Tm {
+  elab_globals[n].ty
+}
+
+///|
+/// The body of `n` as elaborated.
+fn raw_body(n : String) -> Tm? {
+  match raw_bodies.get(n) {
+    Some(b) => Some(b)
+    None =>
+      match elab_globals.get(n) {
+        Some({ kind: GFunc(b, _, _), .. }) => b
+        _ => None
+      }
+  }
+}
+
+///|
+/// The globals that `t` mentions.
+fn mentioned(t : Tm, out : Map[String, Bool]) -> Unit {
+  match t {
+    Global(n) => if elab_globals.contains(n) { out.set(n, true) }
+    Var(_) | U(_) | PropU | Lit(_) => ()
+    _ =>
+      ignore(
+        tm_map(t, x => {
+          mentioned(x, out)
+          x
+        }),
+      )
+  }
+}
+
+///|
+/// What the type of `n` mentions (for a datatype, also the types of its
+/// constructors).
+fn type_deps(n : String) -> Array[String] {
+  let out : Map[String, Bool] = Map([])
+  mentioned(raw_type(n), out)
+  match elab_globals[n].kind {
+    GData(di) =>
+      for c in di.cons {
+        if elab_globals.contains(c) {
+          mentioned(raw_type(c), out)
+        }
+      }
+    GCon(ci) => return [ci.data]
+    _ => ()
+  }
+  out.keys().filter(x => x != n).to_array()
+}
+
+///|
+/// Is the body of `n` the same at all levels: does it mention no universe,
+/// not even through what it calls?
+fn level_free(n : String, visiting : Map[String, Bool]) -> Bool {
+  if visiting.contains(n) {
+    return visiting[n]
+  }
+  visiting.set(n, true)
+  let mut ok = true
+  let scan = (t : Tm) => {
+    if has_universe(t) {
+      ok = false
+    } else {
+      let ms : Map[String, Bool] = Map([])
+      mentioned(t, ms)
+      for m, _ in ms {
+        if ok && !level_free(m, visiting) {
+          ok = false
+        }
+      }
+    }
+  }
+  match elab_globals.get(n) {
+    Some({ kind: GFunc(_, _, _), .. }) => if raw_body(n) is Some(b) { scan(b) }
+    // a datatype whose uses do not say their levels
+    Some({ kind: GData(_), .. }) =>
+      ok = kgroup.contains(n) || (kentries.get(n) is Some(e) && e.plain)
+    Some({ kind: GCon(ci), .. }) => ok = level_free(ci.data, visiting)
+    _ => ()
+  }
+  visiting.set(n, ok)
+  ok
+}
+
+///|
+fn has_universe(t : Tm) -> Bool {
+  match t {
+    U(_) => true
+    Var(_) | Global(_) | PropU | Lit(_) => false
+    _ => {
+      let mut found = false
+      ignore(
+        tm_map(t, x => {
+          if !found && has_universe(x) {
+            found = true
+          }
+          x
+        }),
+      )
+      found
+    }
+  }
+}
+
+///|
+/// Do the parameters of a function of type `ty` determine its level `x`:
+/// is one of type `Type(x + k)`, or a family of these?
+fn level_determined(ty : Tm, x : String) -> Bool {
+  let mut t = ty
+  while t is Pi(_, _, _, a, b) {
+    let mut c = a
+    while c is Pi(_, _, _, _, c2) {
+      c = c2
+    }
+    if c is U(LMax(0, [(LParam(y), _)])) && x == y {
+      return true
+    }
+    t = b
+  }
+  false
+}
+
+// ---------------------------------------------------------------------------
+// Signatures
+
+///|
+/// Check the type of `n` (and of what its type mentions), once.
+fn k_signature(n : String, with_body~ : Bool = false) -> Unit raise ElabError {
+  if kentries.contains(n) || kgroup.contains(n) {
+    return
+  }
+  // strongly connected components (Tarjan), the first ones first
+  let index : Map[String, Int32] = Map([])
+  let low : Map[String, Int32] = Map([])
+  let stack : Array[String] = []
+  let groups : Array[Array[String]] = []
+  fn visit(v : String) -> Unit {
+    let i = index.length()
+    index.set(v, i)
+    low.set(v, i)
+    stack.push(v)
+    for w in type_deps(v) {
+      if kentries.contains(w) || kgroup.contains(w) {
+        continue
+      }
+      if !index.contains(w) {
+        visit(w)
+        if low[w] < low[v] {
+          low.set(v, low[w])
+        }
+      } else if stack.contains(w) && index[w] < low[v] {
+        low.set(v, index[w])
+      }
+    }
+    if low[v] == i {
+      let g : Array[String] = []
+      while stack.pop() is Some(w) {
+        g.push(w)
+        if w == v {
+          break
+        }
+      }
+      groups.push(g)
+    }
+  }
+
+  visit(n)
+  for g in groups {
+    // the levels of a function may be found from its body
+    k_group(
+      g,
+      with_body=g is [f] &&
+        !(elab_globals[f].kind is (GData(_) | GCon(_))) &&
+        ((with_body && f == n) || !raw_bodies.contains(f)),
+    )
+  }
+}
+
+///|
+/// Check the types of `names` together. Their universe levels are the same.
+fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
+  let data = names.filter(n => elab_globals[n].kind is GData(_))
+  let fns = names.filter(n => !(elab_globals[n].kind is (GData(_) | GCon(_))))
+  // a constructor alone: its datatype has it
+  if data.is_empty() && fns.is_empty() {
+    for n in names {
+      if elab_globals[n].kind is GCon(ci) {
+        k_signature(ci.data)
+      }
+    }
+    return
+  }
+  let saved = kgroup.copy()
+  for n in names {
+    kgroup.push(n)
+  }
+  let from = level_goals.length()
+  let first = metas.length()
+  let least : Array[Int32] = []
+  let types : Map[String, Tm] = Map([])
+  for n in data {
+    let c = k_cxt(n)
+    let (t, _) = in_def(n, () => k_sort(c, raw_type(n)))
+    if elab_globals[n].kind is GData({ builtin: true, .. }) {
+      // an opaque type is in the universe of its parameters: it may have
+      // elements of these
+      in_def(n, () => builtin_level(c, t))
+    } else {
+      note_result_level(t, least)
+      // every error is an `Error`, which is in `Type`
+      if elab_globals[n].kind is GData({ is_error: true, .. }) {
+        in_def(n, () => k_unify(c, VU(level_zero), eval([], result_sort(t))))
+      }
+    }
+    if elab_globals[n].kind is GData(di) && di.is_prop && cubical_level.val == 1 {
+      in_def(n, () => small_indices(c, di, t))
+    }
+    types.set(n, t)
+    set_global(n, { ..elab_globals[n], ty: t, vty: eval([], t), })
+  }
+  for n in fns {
+    let c = k_cxt(n)
+    let (t, _) = in_def(n, () => k_sort(c, raw_type(n)))
+    types.set(n, t)
+    let kind = match elab_globals[n].kind {
+      GFunc(_, i, k) => GFunc(None, i, k)
+      k => k
+    }
+    set_global(n, { name: n, ty: t, vty: eval([], t), kind, })
+  }
+  for d in data {
+    guard elab_globals[d].kind is GData(di) else { continue }
+    for con in di.cons {
+      guard elab_globals.get(con) is Some(g) else { continue }
+      if !kgroup.contains(con) {
+        kgroup.push(con)
+      }
+      let t = in_def(con, () => k_constructor(d, di, con, types[d]))
+      types.set(con, t)
+      set_global(con, { ..g, ty: t, vty: eval([], t), })
+    }
+  }
+  let body = if with_body && raw_body(names[0]) is Some(raw) {
+    let n = names[0]
+    let t = with_kframe(n, () => in_def(n, () => k_def(n, raw, globals[n].vty)))
+    Some(t)
+  } else {
+    None
+  }
+  // the levels: those written, then the ones left to be found
+  let levels : Array[String] = []
+  for n in names {
+    for x in level_params.get(n).unwrap_or([]) {
+      if checks.val.universes && !levels.contains(x) {
+        levels.push(x)
+      }
+    }
+  }
+  let mut k = 0
+  // (those of a function that is in the types of a datatype are its own)
+  in_def(names[names.length() - 1], () => {
+    solve_level_goals(
+      from,
+      first,
+      least,
+      Some(_ => {
+        k = k + 1
+        while levels.contains("u_" + k.to_string()) {
+          k = k + 1
+        }
+        let x = "u_" + k.to_string()
+        levels.push(x)
+        level_var(LParam(x))
+      }),
+      sig=types.values().to_array(),
+    )
+  })
+  while kgroup.length() > saved.length() {
+    ignore(kgroup.pop())
+  }
+  let resolved : Map[String, Tm] = Map([])
+  for n, t in types {
+    resolved.set(n, map_levels(t, l => l.resolve()))
+  }
+  let determined = levels
+    .iter()
+    .all(x => {
+      data.iter().all(d => level_determined(resolved[d], x)) &&
+      fns.iter().all(f => level_determined(resolved[f], x))
+    })
+  let seen : Map[String, Bool] = Map([])
+  let plain = levels.is_empty() ||
+    (determined && fns.iter().all(n => level_free(n, seen)))
+  let body = body.map(t => map_levels(t, l => l.resolve()))
+  for n, t in resolved {
+    kentries.set(n, { levels, ty: t, body, plain, })
+  }
+  for n, t in resolved {
+    if plain {
+      set_global(n, { ..globals[n], ty: t, vty: eval([], t), })
+    } else {
+      // the group mentions itself at its own levels
+      let own = levels.map(x => level_var(LParam(x)))
+      let t2 = self_instances(t, resolved, own)
+      kentries.set(n, {
+        levels,
+        ty: t2,
+        body: body.map(b => self_instances(b, resolved, own)),
+        plain,
+      })
+    }
+  }
+  if !plain {
+    for n, _ in resolved {
+      globals.remove(n)
+    }
+    let own = levels.map(x => level_var(LParam(x)))
+    // (made before the types were complete)
+    for n, _ in resolved {
+      globals.remove(k_instance(n, own))
+    }
+    reduces_less()
+  }
+  if body is Some(_) {
+    install_body(names[0])
+  }
+}
+
+///|
+/// Do `th` where what `n` unfolds is unfolded.
+fn[T] with_kframe(
+  n : String,
+  th : () -> T raise ElabError,
+) -> T raise ElabError {
+  push_frame(n, [n, ..unfold_deps.get(n).unwrap_or([])])
+  defer ignore(pop_frame())
+  th()
+}
+
+///|
+/// `t` where the definitions of the group are at the levels `own`.
+fn self_instances(t : Tm, group : Map[String, Tm], own : Array[Level]) -> Tm {
+  match t {
+    Global(n) if group.contains(n) => Global(k_instance(n, own))
+    _ => tm_map(t, x => self_instances(x, group, own))
+  }
+}
+
+///|
+/// The metavariable of the universe of a datatype whose signature does not
+/// say its level.
+fn note_result_level(t : Tm, out : Array[Int32]) -> Unit {
+  let mut t = t
+  while t is Pi(_, _, _, _, b) {
+    t = b
+  }
+  if t is U(LMax(0, [(LMeta(m), 0)])) {
+    out.push(m)
+  }
+}
+
+///|
+fn builtin_level(c : Cxt, ty : Tm) -> Unit raise ElabError {
+  let mut l = level_zero
+  let mut t = ty
+  while t is Pi(_, _, _, a, b) {
+    let mut a = a
+    while a is Pi(_, _, _, _, a2) {
+      a = a2
+    }
+    if a is U(l2) {
+      l = l.max(l2.resolve())
+    }
+    t = b
+  }
+  if t is U(r) {
+    k_unify(c, VU(r), VU(l))
+  }
+}
+
+///|
+/// With univalence, a proposition is not less than its proofs: the equations
+/// in a universe are the equivalences of its types. So the types of the
+/// indices of a proposition have to be in `Type`, as `Prop` is (Coq's
+/// `-indices-matter`), or it would have copies of larger types.
+fn small_indices(c : Cxt, di : DataInfo, ty : Tm) -> Unit raise ElabError {
+  let mut c = c
+  let mut t = ty
+  for k = 0; k < di.nparams + di.nindices; k = k + 1 {
+    guard t is Pi(x, _, _, a, b) else { return }
+    if k >= di.nparams && k_sort(c, a).1 is KType(l) {
+      k_unify(c, VU(level_zero), VU(l))
+    }
+    c = c.bind(x, c.eval(a))
+    t = b
+  }
+}
+
+///|
+/// The type of the constructor `con` of the datatype `d` (of type `dty`): the
+/// universes of its arguments are below that of `d`, unless `d` is a
+/// proposition.
+fn k_constructor(
+  d : String,
+  di : DataInfo,
+  con : String,
+  dty : Tm,
+) -> Tm raise ElabError {
+  let mut c = k_cxt(con)
+  let mut t = raw_type(con)
+  // the parameters are those of the datatype
+  let mut d2 = dty
+  let binders : Array[(String, Icit, Bool, Tm)] = []
+  for _ in 0..<di.nparams {
+    guard t is Pi(x, i, g, _, b) && d2 is Pi(_, _, _, a, b2) else { break }
+    binders.push((x, i, g, a))
+    c = c.bind(x, c.eval(a))
+    t = b
+    d2 = b2
+  }
+  let mut res = d2
+  while res is Pi(_, _, _, _, b) {
+    res = b
+  }
+  while t is Pi(x, i, g, a, b) {
+    let (a, s) = k_sort(c, a)
+    match (s, res) {
+      // a dimension of a path constructor
+      _ if a is Global("%I") => ()
+      (KType(l), U(l2)) =>
+        require_below(l, l2, () => {
+          "the constructor " +
+          short_name(con) +
+          " takes " +
+          (if x == "_" { "" } else { x + " : " }) +
+          show_tm(c.names, map_levels(a, l => l.known())) +
+          ", which is in " +
+          show_universe(l.known()) +
+          ", so " +
+          k_base(d) +
+          " cannot be in " +
+          show_universe(l2.known())
+        })
+      _ => ()
+    }
+    binders.push((x, i, g, a))
+    c = c.bind(x, c.eval(a))
+    t = b
+  }
+  let (r, _) = k_sort(c, t)
+  let mut out = r
+  for k = binders.length() - 1; k >= 0; k = k - 1 {
+    let (x, i, g, a) = binders[k]
+    out = Pi(x, i, g, a, out)
+  }
+  out
+}
+
+///|
+fn k_cxt(n : String) -> Cxt {
+  empty_cxt(def_pos(n))
+}
+
+///|
+/// The definition being checked.
+let kcurrent : Ref[String] = @percheck.cell("")
+
+///|
+/// Errors of the kernel are at the definition `n`.
+fn[T] in_def(n : String, th : () -> T raise ElabError) -> T raise ElabError {
+  let before = kcurrent.val
+  kcurrent.val = n
+  defer {
+    kcurrent.val = before
+  }
+  th() catch {
+    ElabError(p, m) => {
+      if p.line != 0 && m.contains("\nhint: this is an error because of") {
+        raise ElabError(p, m)
+      }
+      raise ElabError(
+        def_pos(n),
+        "in " +
+        show_def(n) +
+        ": " +
+        m +
+        (if m.contains("<unknown ") {
+          "\nhint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name" +
+          safe_hint("purity")
+        } else if checks.val.universes {
+          safe_hint("type-in-type")
+        } else if checks.val.termination {
+          safe_hint("termination")
+        } else {
+          safe_hint("purity")
+        }),
+      )
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bodies
+
+///|
+/// Check the body of the function `n`.
+fn k_body(n : String) -> Unit raise ElabError {
+  let e = kentries[n]
+  guard e.body is None && raw_body(n) is Some(raw) else { return }
+  let from = level_goals.length()
+  let first = metas.length()
+  let t = with_kframe(n, () => {
+    in_def(n, () => {
+      let t = k_def(n, raw, eval([], e.ty))
+      solve_level_goals(from, first, [], None)
+      map_levels(t, l => l.resolve())
+    })
+  })
+  e.body = Some(t)
+  install_body(n)
+}
+
+///|
+fn k_def(n : String, body : Tm, ty : Val) -> Tm raise ElabError {
+  if checks.val.termination &&
+    partial_fns.contains(n) &&
+    is_user_def(n) &&
+    !inhabited(k_cxt(n), ty, 0) {
+    k_cxt(n).fail(
+      "it is partial, and the type " +
+      k_cxt(n).show(ty) +
+      " is not known to be inhabited",
+    )
+  }
+  let before = kclosure.val
+  kclosure.val = 0
+  defer {
+    kclosure.val = before
+  }
+  let (t, run) = k_running(() => k_check(k_cxt(n), body, ty), keep=false)
+  if run.captures {
+    kcaptures.set(n, true)
+  }
+  if run.reads {
+    kreads.set(n, true)
+  }
+  t
+}
+
+///|
+fn result_sort(t : Tm) -> Tm {
+  match t {
+    Pi(_, _, _, _, b) => result_sort(b)
+    _ => t
+  }
+}
+
+///|
+/// The checked body of `n` is what `n` computes to.
+fn install_body(n : String) -> Unit {
+  let e = kentries[n]
+  guard e.body is Some(t) else { return }
+  let (imperative, arity) = match elab_globals[n].kind {
+    GFunc(_, i, k) => (i, k)
+    _ => (false, 0)
+  }
+  // code with `ctl` operations is run as the elaborator translated it
+  // (ctl.mbt), if no universe, whose level is not known there, is involved
+  let t = match (raw_body(n), elab_globals[n].kind) {
+    (Some(raw), GFunc(Some(b), _, _)) if has_marks(raw) =>
+      if !has_universe(b) {
+        k_adopt(b)
+        b
+      } else if is_ctl_code(raw) {
+        return
+      } else {
+        hoist_splices(t)
+      }
+    _ => hoist_splices(t)
+  }
+  if e.plain {
+    set_global(n, { ..globals[n], kind: GFunc(Some(t), imperative, arity), })
+  }
+}
+
+///|
+/// Is `t` translated, as it performs or handles `ctl` operations?
+fn is_ctl_code(t : Tm) -> Bool {
+  match t {
+    App(App(Global("%mbody" | "%mcall"), row, _), _, _) if row_is_ctl(
+        row, false,
+      ) => true
+    Global("%handle") => true
+    _ => {
+      let mut found = false
+      ignore(
+        tm_map(t, x => {
+          found = found || is_ctl_code(x)
+          x
+        }),
+      )
+      found
+    }
+  }
+}
+
+///|
+/// Everything that `names` mention, and they themselves.
+fn reachable(names : Array[String]) -> Map[String, Bool] {
+  let out : Map[String, Bool] = Map([])
+  let todo = names.copy()
+  while todo.pop() is Some(n) {
+    if out.contains(n) || !elab_globals.contains(n) {
+      continue
+    }
+    out.set(n, true)
+    let ms : Map[String, Bool] = Map([])
+    mentioned(raw_type(n), ms)
+    if raw_body(n) is Some(b) {
+      mentioned(b, ms)
+    }
+    match elab_globals[n].kind {
+      GData(di) =>
+        for c in di.cons {
+          todo.push(c)
+        }
+      GCon(ci) => todo.push(ci.data)
+      _ => ()
+    }
+    for m, _ in ms {
+      todo.push(m)
+    }
+  }
+  out
+}
+
+///|
+/// Check the definitions of the package.
+fn run_kernel() -> Unit raise ElabError {
+  if !checks.val.universes && !checks.val.termination && !checks.val.purity {
+    return
+  }
+  for n, g in globals {
+    // (the type of a lemma may be registered before its proof solves the
+    // last metavariables)
+    elab_globals.set(
+      n,
+      if has_metas(g.ty) {
+        { ..g, ty: zonk(0, g.ty), }
+      } else {
+        g
+      },
+    )
+  }
+  let names = elab_globals.keys().filter(is_user_def).to_array()
+  let saved_metas = metas.copy()
+  metas.clear()
+  globals.clear()
+  constants.clear()
+  reduces_less()
+  kernel_on.val = true
+  let res : Result[Unit, ElabError] = try {
+    let need = reachable(names)
+    for n in def_order {
+      if need.contains(n) {
+        k_signature(n, with_body=true)
+        k_body(n)
+      }
+    }
+    // the types that no function uses
+    for n in names {
+      k_signature(n)
+    }
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  kernel_on.val = false
+  globals.clear()
+  for n, g in elab_globals {
+    globals.set(n, g)
+  }
+  metas.clear()
+  metas.append(saved_metas)
+  constants.clear()
+  reduces_less()
+  match res {
+    Ok(_) => ()
+    Err(e) => raise e
+  }
+}

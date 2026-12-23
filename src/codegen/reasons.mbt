@@ -22,7 +22,7 @@ fn Gen::sig_reason(self : Gen, name : String) -> String {
           }
           ctx.push(TyOther)
         } else if self.er.fun_erased(name, i) {
-          if a is U && !@tt.only_in_rows(b) {
+          if a is U(_) && !@tt.only_in_rows(b) {
             ctx.push(TyIs(NVar(ntvars)))
             ntvars = ntvars + 1
           } else {
@@ -71,7 +71,7 @@ fn Gen::type_reason(
     return ""
   }
   match a {
-    U | PropU => ", a type (types are erased only as implicit parameters)"
+    U(_) | PropU => ", a type (types are erased only as implicit parameters)"
     Var(_) => ", a parameter that is not a type parameter"
     Pi(_, _, _, _, _) =>
       ", a function type with a type that is not native (or an effect other than async and errors)"
@@ -90,7 +90,7 @@ fn Gen::type_reason(
                 args
                 .iter()
                 .find_first(x => {
-                  !(x is (U | PropU)) && self.native_ty_in(ctx, x) is None
+                  !(x is (U(_) | PropU)) && self.native_ty_in(ctx, x) is None
                 }) {
                 Some(x) =>
                   ", whose argument " +

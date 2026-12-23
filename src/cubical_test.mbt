@@ -924,7 +924,7 @@ test "extensions: unknown" {
       ),
     ),
     content=(
-      #|t.mbtpp:1:12: error: unknown extension foo (the extensions are cubical and set-level-cubical)
+      #|t.mbtpp:1:12: error: unknown extension foo (the extensions are cubical, set-level-cubical, safe and its checks: positivity, termination, purity, type-in-type, axioms)
     ),
   )
 }

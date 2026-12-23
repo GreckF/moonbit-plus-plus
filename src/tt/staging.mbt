@@ -148,7 +148,7 @@ fn stored(v : Val) -> Val {
 /// The type `Code[T]` and the primitives of quotation.
 fn setup_staging() -> Unit {
   let code = (a : Tm) => App(Global("Code"), a, Impl)
-  builtin_data("Code", Pi("T", Impl, false, U, U), 1, false)
+  builtin_data("Code", Pi("T", Impl, false, U(LAny), U(LAny)), 1, false)
   // [A](s : Unit, f : (Unit) -> A) -> Code[A] (`s` is `()` until the
   // splices are hoisted)
   register(
@@ -157,7 +157,7 @@ fn setup_staging() -> Unit {
       "A",
       Impl,
       false,
-      U,
+      U(LAny),
       Pi(
         "s",
         Expl,
@@ -181,7 +181,7 @@ fn setup_staging() -> Unit {
       "A",
       Impl,
       false,
-      U,
+      U(LAny),
       Pi(
         "c",
         Expl,
@@ -295,7 +295,7 @@ fn stage_free(cxt : Cxt, ty : Val) -> Bool {
     t = force(inst(cl, v_var(lvl)))
     lvl = lvl + 1
   }
-  t is (VU | VProp) || is_prop_type(cxt.ltypes(), ty)
+  t is (VU(_) | VProp) || is_prop_type(cxt.ltypes(), ty)
 }
 
 ///|
@@ -559,7 +559,7 @@ fn var_exists(t : Tm, d : Int32, p : (Int32) -> Bool) -> Bool {
     Global(_)
     | Meta(_)
     | InsertedMeta(_, _)
-    | U
+    | U(_)
     | PropU
     | Lit(_)
     | Break
@@ -594,7 +594,7 @@ fn tm_map(t : Tm, f : (Tm) -> Tm) -> Tm {
     | Global(_)
     | Meta(_)
     | InsertedMeta(_, _)
-    | U
+    | U(_)
     | PropU
     | Lit(_)
     | Break
@@ -870,7 +870,7 @@ fn expand(
   match t {
     Var(ix) => reify(names, env[env.length() - 1 - ix])
     Meta(_) | InsertedMeta(_, _) => quote(lvl, eval(env, t))
-    Global(_) | Lit(_) | U | PropU | Break | Continue | Native(_) => t
+    Global(_) | Lit(_) | U(_) | PropU | Break | Continue | Native(_) => t
     Lam(x, i, g, b) => Lam(x, i, g, under([x], b))
     Pi(_, _, _, _, _) | Raises(_, _) if depth != no_expand => erased(t)
     Pi(x, i, g, a, b) => Pi(x, i, g, go(a), under([x], b))
@@ -1085,7 +1085,7 @@ fn reify(names : Scope, v : Val) -> Tm raise ElabError {
     VStuck(env, t, sp) => sp_tm(expand(names, env, no_expand, t), sp)
     VArrLit(vs) => ArrayLit(vs.map(x => reify(names, x)))
     // types
-    VFlex(_, _) | VPi(_, _, _, _, _) | VU | VProp | VRaises(_, _) =>
+    VFlex(_, _) | VPi(_, _, _, _, _) | VU(_) | VProp | VRaises(_, _) =>
       quote_full(lvl, w)
   }
 }

@@ -2,6 +2,8 @@
 struct Parser {
   toks : Array[Token]
   mut i : Int32
+  /// The universe levels of the declaration just parsed (`f.{u, v}`).
+  mut levels : Array[(Pos, String)]?
 }
 
 ///|
@@ -659,6 +661,10 @@ fn Parser::postfix(self : Parser, e0 : Expr) -> Expr raise ParseError {
       // `T?` is `Option[T]` (tagged arguments `x?=e` are parsed by `arg`)
       ignore(self.advance())
       e = EApp(pos, EVar(pos, "Option"), Some([e]), None)
+    } else if e is EVar(_, _) && self.at(".") && self.at_k(1, "{") {
+      ignore(self.advance())
+      ignore(self.advance())
+      e = ELevels(pos, e, self.levels_until("}"))
     } else if self.at(".") && !self.at_k(1, ".") {
       ignore(self.advance())
       match self.peek().tok {
@@ -932,7 +938,11 @@ fn Parser::primary(self : Parser) -> Expr raise ParseError {
             match p {
               SPStr(s) => out.push(IStr(s))
               SPExpr(src, line, col) => {
-                let sub = { toks: tokenize(src, line0=line, col0=col), i: 0, }
+                let sub = {
+                  toks: tokenize(src, line0=line, col0=col),
+                  i: 0,
+                  levels: None,
+                }
                 let e = sub.expr()
                 if sub.peek().tok != TEOF {
                   sub.fail("unexpected token in interpolation")
@@ -1037,7 +1047,14 @@ fn Parser::primary(self : Parser) -> Expr raise ParseError {
     }
     TSym("Type") => {
       ignore(self.advance())
-      EType(pos)
+      if self.is_same_line("(") {
+        ignore(self.advance())
+        let l = self.level()
+        self.expect(")")
+        ETypeAt(pos, l)
+      } else {
+        EType(pos)
+      }
     }
     TSym("Prop") => {
       ignore(self.advance())
@@ -1303,6 +1320,7 @@ fn Parser::guard_expr(self : Parser) -> Expr raise ParseError {
       { tok: TEOF, pos: self.toks[k].pos, nl: true, },
     ],
     i: 0,
+    levels: None,
   }
   let e = sub.expr()
   if sub.peek().tok != TEOF {

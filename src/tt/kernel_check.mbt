@@ -1,0 +1,951 @@
+///|
+/// The type checker of the kernel, on core terms (see kernel.mbt). `k_infer`
+/// and `k_check` return the term without the marks of the elaborator and with
+/// all its levels.
+
+///|
+priv enum KSort {
+  KType(Level)
+  KProp
+}
+
+///|
+/// The marks that the elaborator leaves for the kernel around a term `t`:
+/// `mark[x](t)` computes to `t`.
+///
+/// - `%ann[T](t)`: the type of `t`, which cannot be found from `t`;
+/// - `%with[T](f)`: `f`, of type `T`, is a match on a variable, applied to the
+///   expression it stands for (`with_motive`);
+/// - `%motive[(indices, x) => R](match e { .. })`: the `return` clause;
+/// - `%match[m](t)`: `t` is the match `m` translated to cubical type theory.
+fn k_mark(name : String, x : Tm, t : Tm) -> Tm {
+  if checks.val.any() && !kernel_on.val {
+    App(App(Global(name), x, Impl), t, Expl)
+  } else {
+    t
+  }
+}
+
+///|
+/// The metavariables that stand for a term written in the program (the goal
+/// of a tactic): the term, which has its marks, unlike the solution, which is
+/// a value; and the size of its context.
+let given_terms : Map[Int32, (Int32, Tm)] = @percheck.map()
+
+///|
+fn note_given(cxt : Cxt, meta : Tm, t : Tm) -> Unit {
+  if checks.val.any() && meta is InsertedMeta(m, _) {
+    given_terms.set(m, (cxt.lvl, t))
+  }
+}
+
+///|
+/// `t` with its type `ty`, if the kernel could not infer it.
+fn k_annotate(cxt : Cxt, t : Tm, ty : Val) -> Tm {
+  match t {
+    Lam(_, _, _, _) | ArrayLit(_) | Match(_, _) | Try(_, _) =>
+      if checks.val.any() && !kernel_on.val {
+        k_mark("%ann", cxt.quote(ty), t)
+      } else {
+        t
+      }
+    _ => t
+  }
+}
+
+///|
+/// The names of the marks of `k_mark`.
+fn is_k_mark(n : String) -> Bool {
+  n is ("%levels" | "%ann" | "%with" | "%motive" | "%match")
+}
+
+///|
+/// The term that was written, without marks: matches are not translated.
+fn source_tm(t : Tm) -> Tm {
+  match t {
+    App(App(Global("%match"), m, _), _, _) => source_tm(m)
+    App(App(Global("%levels" | "%ann" | "%with" | "%motive"), _, _), f, _) =>
+      source_tm(f)
+    _ => tm_map(t, source_tm)
+  }
+}
+
+///|
+fn any_val() -> Val {
+  VData("%Any", [])
+}
+
+///|
+/// The type of what does not return (`raise e`, `break`), and of the code
+/// that is generated for handlers of `ctl` operations.
+fn is_any(v : Val) -> Bool {
+  force(v) is VData("%Any", _)
+}
+
+///|
+fn strip_raises(v : Val) -> Val {
+  match force(v) {
+    VRaises(r, _) => force(r)
+    w => w
+  }
+}
+
+///|
+/// The sort of the type `t`.
+fn k_sort(c : Cxt, t : Tm) -> (Tm, KSort) raise ElabError {
+  // (types do not run, but the type checker computes them)
+  let ((t, a), run) = k_running(() => k_infer(c, t), keep=false)
+  if checks.val.purity && run.captures {
+    c.fail(
+      "a type cannot have a function that shares a `let mut` variable: " +
+      show_tm(c.names, t),
+    )
+  }
+  match force(a) {
+    VU(l) => (t, KType(l.resolve()))
+    VProp => (t, KProp)
+    VData("%Any", _) => (t, KType(level_zero))
+    other => c.fail("not a type: " + c.show(c.eval(t)) + " : " + c.show(other))
+  }
+}
+
+///|
+fn sort_val(s : KSort) -> Val {
+  match s {
+    KType(l) => VU(l)
+    KProp => VProp
+  }
+}
+
+///|
+/// A use of the global `n`, at the levels `written` (the others are found).
+fn k_use(
+  c : Cxt,
+  n : String,
+  written : Array[Level],
+) -> (Tm, Val) raise ElabError {
+  if kinstances.contains(n) {
+    k_touch(n)
+    return (Global(n), globals[n].vty)
+  }
+  if !elab_globals.contains(n) {
+    c.fail("internal error: the kernel does not know " + n)
+  }
+  k_signature(n)
+  if kgroup.contains(n) && !kentries.contains(n) {
+    // used in its own definition: at the same levels
+    for l in written {
+      if !(l is (LMax(0, [(LParam(_), 0)]) | LAny)) {
+        c.fail(
+          short_name(n) + " is used at another level in its own definition",
+        )
+      }
+    }
+    guard globals.get(n) is Some(g) else {
+      c.fail(short_name(n) + " is used in its own type")
+    }
+    return (Global(n), g.vty)
+  }
+  let e = kentries[n]
+  let nwritten = match level_params.get(level_owner(n)) {
+    Some(ls) => ls.length()
+    None => 0
+  }
+  if written.length() > nwritten {
+    c.fail(
+      show_def(n) +
+      " has " +
+      nwritten.to_string() +
+      " universe level(s), but " +
+      written.length().to_string() +
+      " are given",
+    )
+  }
+  if e.levels.is_empty() {
+    return (Global(n), globals[n].vty)
+  }
+  let ls = e.levels.mapi((k, _) => {
+    if k < written.length() && !(written[k] is LAny) {
+      written[k]
+    } else {
+      fresh_level()
+    }
+  })
+  if e.plain {
+    (Global(n), eval([], subst_levels(e.ty, e.levels, ls)))
+  } else {
+    let key = k_instance(n, ls)
+    (Global(key), globals[key].vty)
+  }
+}
+
+///|
+/// A constructor or a projection has the levels of its datatype.
+fn level_owner(n : String) -> String {
+  if level_params.contains(n) {
+    return n
+  }
+  match n.rev_find("::") {
+    Some(i) => {
+      let d = n.unsafe_substring(start=0, end=i)
+      if elab_globals.get(d) is Some({ kind: GData(_), .. }) {
+        d
+      } else {
+        n
+      }
+    }
+    None => n
+  }
+}
+
+///|
+fn k_unify(c : Cxt, expected : Val, actual : Val) -> Unit raise ElabError {
+  if !(is_any(expected) || is_any(actual)) {
+    c.unify(expected, actual)
+  }
+}
+
+///|
+/// A variable of the type `ty` is only used below it.
+fn k_strengthen(c : Cxt, inner : Cxt, ty : Val) -> Val raise ElabError {
+  let k = inner.lvl - c.lvl
+  let t = inner.quote(ty)
+  for i in 0..<k {
+    if var_exists(t, 0, ix => ix == i) {
+      c.fail("the type of this expression depends on its local variables")
+    }
+  }
+  c.eval(shift_tm(t, -k, 0))
+}
+
+///|
+fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
+  match t {
+    Var(ix) => {
+      let l = c.lvl - 1 - ix
+      if c.muts[l] {
+        krun.val.unknown = true
+        k_shares(l)
+      }
+      if checks.val.purity && c.names[l] == "resume" {
+        c.fail(
+          "`resume` can only be called, as what it returns may differ each time",
+        )
+      }
+      (t, c.types[l])
+    }
+    Global("%raise") => (t, any_val())
+    Global(n) => {
+      let (t, ty) = k_use(c, n, [])
+      k_note_use(n, 0)
+      k_partial_use(c, n, [], ty)
+      (t, ty)
+    }
+    App(_, _, _) => k_infer_app(c, t)
+    Pi(x, i, g, a, b) => {
+      let (a, s1) = k_sort(c, a)
+      let (b, s2) = k_sort(c.bind(x, c.eval(a)), b)
+      let s = match (s1, s2) {
+        (_, KProp) => VProp
+        (KProp, KType(l)) => VU(l)
+        (KType(l1), KType(l2)) => VU(l1.resolve().max(l2))
+      }
+      (Pi(x, i, g, a, b), s)
+    }
+    U(l) => {
+      let l = if l is LAny || !checks.val.universes { fresh_level() } else { l }
+      (U(l), VU(l.succ(1)))
+    }
+    PropU => (t, VU(level_zero))
+    Lit(l) => (t, lit_type(l))
+    Raises(a, e) => {
+      let (a, s1) = k_sort(c, a)
+      let (e, s2) = k_sort(c, e)
+      let s = match (s1, s2) {
+        (KType(l1), KType(l2)) => VU(l1.resolve().max(l2))
+        _ => sort_val(s1)
+      }
+      (Raises(a, e), s)
+    }
+    Match(ss, cls) => k_match(c, ss, cls, None)
+    Let(_, _, _, _)
+    | LetMut(_, _, _, _)
+    | Seq(_, _)
+    | Defer(_, _)
+    | Try(_, _) => k_block(c, t, None)
+    ArrayLit([x, ..]) => {
+      let (_, a) = k_infer(c, x)
+      let ty = VData("Array", [(a, Impl)])
+      (k_check(c, t, ty), ty)
+    }
+    ArrayLit(_) | Lam(_, _, _, _) =>
+      c.fail(
+        "internal error: the kernel cannot infer the type of " +
+        show_tm(c.names, t),
+      )
+    Assign(ix, e) => {
+      k_shares(c.lvl - 1 - ix)
+      (Assign(ix, k_check(c, e, c.types[c.lvl - 1 - ix])), VData("Unit", []))
+    }
+    While(a, b, s) => {
+      let a = k_check(c, a, VData("Bool", []))
+      let (b, _) = k_infer(c, b)
+      let (s, _) = k_infer(c, s)
+      (While(a, b, s), VData("Unit", []))
+    }
+    Break | Continue => (t, any_val())
+    Return(e) =>
+      match c.ret_ty {
+        Some(r) => (Return(k_check(c, e, r)), any_val())
+        None => (Return(k_infer(c, e).0), any_val())
+      }
+    Raise(e) => (Raise(k_infer(c, e).0), any_val())
+    Meta(_) | InsertedMeta(_, _) | Native(_) =>
+      c.fail(
+        "internal error: a term that the kernel does not know: " +
+        show_tm(c.names, t),
+      )
+  }
+}
+
+///|
+/// Sequencing constructs, whose type is that of their last part: `goal`, or
+/// inferred.
+fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
+  let last = (c2 : Cxt, b : Tm) => {
+    match goal {
+      Some(g) => (k_check(c2, b, g), g)
+      None => k_infer(c2, b)
+    }
+  }
+  match t {
+    Let(x, a, v, b) => {
+      // the code of `ctl` operations is generated (see effects.mbt)
+      if a is Global("%Any") {
+        let (b, ty) = last(c.bind(x, any_val()), b)
+        return (Let(x, a, v, b), ty)
+      }
+      let ((a, v, ty), run) = k_running(() => {
+        if a is Global("?") {
+          let (v, ty) = k_infer(c, v)
+          (c.quote(ty), v, ty)
+        } else {
+          let (a, _) = k_sort(c, a)
+          let ty = c.eval(a)
+          (a, k_check(c, v, ty), ty)
+        }
+      })
+      let (b, r) = last(c.define_local(x, ty, k_value(c, v, ty, run)), b)
+      (Let(x, a, v, b), r)
+    }
+    LetMut(x, a, v, b) => {
+      let (a, _) = k_sort(c, a)
+      let ty = c.eval(a)
+      let v = k_check(c, v, ty)
+      let c2 = c.bind_mut(x, ty)
+      let (b, r) = last(c2, b)
+      (
+        LetMut(x, a, v, b),
+        if goal is None {
+          k_strengthen(c, c2, r)
+        } else {
+          r
+        },
+      )
+    }
+    Seq(a, b) => {
+      let (a, _) = k_infer(c, a)
+      let (b, r) = last(c, b)
+      (Seq(a, b), r)
+    }
+    Defer(a, b) => {
+      let (a, _) = k_infer(c, a)
+      let (b, r) = last(c, b)
+      (Defer(a, b), r)
+    }
+    Try(b, cls) => {
+      let (b, r) = last(c, b)
+      let cls = cls.map(cl => {
+        let ety = match cl.pats[0] {
+          CPCon(n, _) if con_info_any(n) is Some(ci) => VData(ci.data, [])
+          _ => VData("Error", [])
+        }
+        if ety is VData(d, _) {
+          ignore(k_use(c, d, []))
+        }
+        let out = k_pat(c, cl.pats[0], ety, true, None, false)
+        {
+          pats: [out.pat],
+          cond: cl.cond.map(g => k_check(out.cxt, g, VData("Bool", []))),
+          body: k_check(out.cxt, cl.body, r),
+        }
+      })
+      (Try(b, cls), r)
+    }
+    _ => last(c, t)
+  }
+}
+
+///|
+fn con_info_any(n : String) -> ConInfo? {
+  match elab_globals.get(k_base(n)) {
+    Some({ kind: GCon(ci), .. }) => Some(ci)
+    _ => None
+  }
+}
+
+///|
+fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
+  let (h, args) = flatten_app(t)
+  let rest = (k : Int32) => args[k:].to_owned()
+  match (h, args) {
+    (Global("%ann" | "%with"), [(a, _), (x, _), ..]) => {
+      let (a, _) = k_sort(c, a)
+      let ty = c.eval(a)
+      let x = k_check(c, x, ty)
+      k_apply(c, x, ty, rest(2))
+    }
+    (Global("%motive"), [(m, _), (x, _), ..]) => {
+      let (x, ty) = k_motive(c, m, x)
+      k_apply(c, x, ty, rest(2))
+    }
+    (Global("%match"), [(m, _), _, ..]) => {
+      let (x, ty) = k_infer(c, m)
+      k_apply(c, x, ty, rest(2))
+    }
+    (Global("%mcall" | "%mbody" | "%marm"), [_, (x, _), ..]) => {
+      let (x, ty) = k_infer(c, x)
+      k_apply(c, x, ty, rest(2))
+    }
+    (Global("%levels"), _) => {
+      let ls : Array[Level] = []
+      let mut f = apps(h, args[:2].to_owned())
+      while f is App(App(Global("%levels"), U(l), _), g, _) {
+        ls.push(l)
+        f = g
+      }
+      guard f is Global(n) else {
+        c.fail("universe levels are given to what is not a definition")
+      }
+      let (f, ty) = k_use(c, n, ls)
+      k_note_use(n, args.length() - 2)
+      let (t, ty) = k_apply(
+        c,
+        f,
+        ty,
+        rest(2),
+        proof=is_proof_of(n, args.length() - 2),
+      )
+      k_partial_use(c, n, rest(2), ty)
+      (t, ty)
+    }
+    (Global("%handle"), _) =>
+      c.fail("internal error: the kernel cannot infer the type of a handler")
+    (Global("%raise"), _) =>
+      (apps(h, args.map(a => (k_infer(c, a.0).0, a.1))), any_val())
+    // a redex (`match` on an expression, see `with_motive`)
+    (Lam(x, _, _, b), [(a, i), ..]) => {
+      let ((a, ty), run) = k_running(() => k_infer(c, a))
+      let (b, r) = k_infer(
+        c.define_local(x, ty, k_value(c, a, ty, run)),
+        apps(b, rest(1).map(y => (shift_tm(y.0, 1, 0), y.1))),
+      )
+      ignore(i)
+      (Let(x, c.quote(ty), a, b), r)
+    }
+    (Global(n), _) if is_cubical_prim(n) => k_cubical(c, n, args)
+    (Global(n), _) => {
+      let (f, ty) = k_use(c, n, [])
+      k_note_use(n, args.length())
+      let is_op = is_operation(n)
+      if is_op {
+        krun.val.unknown = true
+      }
+      let (t, ty) = k_apply(
+        c,
+        f,
+        ty,
+        args,
+        arms=is_op,
+        proof=is_proof_of(n, args.length()),
+      )
+      k_partial_use(c, n, args, ty)
+      (t, ty)
+    }
+    (Var(ix), _) if c.names[c.lvl - 1 - ix] == "resume" => {
+      krun.val.unknown = true
+      k_apply(c, h, c.types[c.lvl - 1 - ix], args)
+    }
+    _ => {
+      let (f, ty) = k_infer(c, h)
+      k_apply(c, f, ty, args)
+    }
+  }
+}
+
+///|
+/// Apply `f`, of type `fty`. `arms`: the arguments that are functions are the
+/// arms of a handler, which only the operations of the effect call.
+/// `proof`: the result is a proof, which says something about what its
+/// arguments say, not about what they give when they run.
+fn k_apply(
+  c : Cxt,
+  f : Tm,
+  fty : Val,
+  args : Array[(Tm, Icit)],
+  arms~ : Bool = false,
+  proof~ : Bool = false,
+) -> (Tm, Val) raise ElabError {
+  let mut t = f
+  let mut ty = strip_raises(fty)
+  for a in args {
+    match ty {
+      VPi(_, _, _, dom, cl) => {
+        // (types do not run)
+        let is_type = force(dom) is (VU(_) | VProp)
+        let (x, run) = k_running(
+          () => if arms { k_arm(c, a.0, dom) } else { k_check(c, a.0, dom) },
+          keep=!(proof || is_type),
+        )
+        t = App(t, x, a.1)
+        let r = inst(
+          cl,
+          if (proof || is_type) && !run.captures {
+            c.eval(x)
+          } else {
+            k_value(c, x, dom, run)
+          },
+        )
+        if performs(r) {
+          krun.val.unknown = true
+        }
+        ty = strip_raises(r)
+      }
+      VData("%PathP", [(line, _), (x0, _), (x1, _)]) => {
+        let (t2, ty2) = path_app(
+          c,
+          t,
+          line,
+          x0,
+          x1,
+          k_check(c, a.0, interval()),
+        )
+        t = t2
+        ty = strip_raises(ty2)
+      }
+      VData("%Any", _) => t = App(t, k_infer(c, a.0).0, a.1)
+      _ => c.fail("not a function: " + c.show(ty))
+    }
+  }
+  (t, ty)
+}
+
+///|
+fn k_check(c : Cxt, t : Tm, ty0 : Val) -> Tm raise ElabError {
+  let ty = strip_raises(ty0)
+  match t {
+    App(App(Global("%ann" | "%mbody" | "%mcall" | "%marm"), _, _), x, _) =>
+      k_check(c, x, ty)
+    App(App(Global("%match"), m, _), _, _) => k_check(c, m, ty)
+    App(_, _, _) if flatten_app(t)
+      is (Global("%with"), [_, (f, _), (e, _), .. hyps]) &&
+      k_with(c, f, e, hyps.length(), ty) is Some(t) => t
+    App(App(App(Global("%handle"), m, _), d, _), b, _) => {
+      k_dispatch(c, d)
+      apps(Global("%handle"), [
+        (erase_levels(m), Expl),
+        (erase_levels(d), Expl),
+        (k_check(c, b, ty), Expl),
+      ])
+    }
+    Global("%nil") if ty is VPi(_, _, _, _, _) => t
+    App(App(App(Global("%sys"), f, _), u, _), rest, _) if ty
+      is VPi(_, _, _, _, _) => k_system(c, f, u, rest, ty)
+    App(Lam(x, _, _, b), a, _) => {
+      let ((a, aty), run) = k_running(() => k_infer(c, a))
+      let b = k_check(c.define_local(x, aty, k_value(c, a, aty, run)), b, ty)
+      Let(x, c.quote(aty), a, b)
+    }
+    Lam(x, i, g, b) =>
+      match ty {
+        VPi(_, j, _, dom, cl) => {
+          if i != j {
+            c.fail("a function against " + c.show(ty))
+          }
+          let r = strip_raises(inst(cl, v_var(c.lvl)))
+          let c2 = { ..c.bind(x, dom), ret_ty: Some(r), }
+          // the parameters of the definition itself come first
+          let b = if c.lvl < k_arity(kcurrent.val) {
+            k_check(c2, b, r)
+          } else {
+            k_closure(c.lvl, () => k_check(c2, b, r))
+          }
+          Lam(x, i, g, b)
+        }
+        VData("%Any", _) => t
+        _ => c.fail("a function against " + c.show(ty))
+      }
+    Match(ss, cls) => k_match(c, ss, cls, Some(ty)).0
+    Let(_, _, _, _)
+    | LetMut(_, _, _, _)
+    | Seq(_, _)
+    | Defer(_, _)
+    | Try(_, _) => k_block(c, t, Some(ty)).0
+    ArrayLit(xs) if ty is VData("Array", [(a, _)]) =>
+      ArrayLit(xs.map(x => k_check(c, x, a)))
+    _ => {
+      let (t, a) = k_infer(c, t)
+      // a proposition is a type, in any universe
+      if !(ty is VU(_) && force(a) is VProp) {
+        k_unify(c, ty, a)
+      }
+      t
+    }
+  }
+}
+
+///|
+/// A match on a variable that stands for `e` (`with_motive`): `f` is a
+/// function of it, and of the hypotheses (`nhyps`) that mention `e`. The goal
+/// is abstracted as the elaborator does: it may take more unfolding than the
+/// unifier does to see `e` in it.
+fn k_with(
+  c : Cxt,
+  f : Tm,
+  e : Tm,
+  nhyps : Int32,
+  goal : Val,
+) -> Tm? raise ElabError {
+  let ((e, ety), run) = k_running(() => k_infer(c, e))
+  guard with_motive(c, k_value(c, e, ety, run), goal) is Some((motive, hyps)) &&
+    hyps.length() == nhyps &&
+    f is Lam(w, _, _, b) else {
+    return None
+  }
+  let mut c2 = c.bind(w, ety)
+  let mut b = b
+  for j = 0; j < nhyps; j = j + 1 {
+    guard b is Lam(x, _, _, b2) else { return None }
+    c2 = c2.bind(x, c2.eval(tm_shift(hyps[j].1, j, 0)))
+    b = b2
+  }
+  let mut t = k_check(c2, b, c2.eval(tm_shift(motive, nhyps, 0)))
+  for j = nhyps - 1; j >= 0; j = j - 1 {
+    t = Lam(c.names[hyps[j].0], Expl, true, t)
+  }
+  t = App(Lam(w, Expl, true, t), e, Expl)
+  for h in hyps {
+    t = App(t, Var(c.lvl - 1 - h.0), Expl)
+  }
+  Some(t)
+}
+
+///|
+/// The arm `t` of a handler: not a closure, as it can only be called by the
+/// operations of the effect, whose calls are not pure.
+fn k_arm(c : Cxt, t : Tm, ty : Val) -> Tm raise ElabError {
+  match (t, strip_raises(ty)) {
+    (Lam(x, i, g, b), VPi(_, _, _, dom, cl)) => {
+      let r = strip_raises(inst(cl, v_var(c.lvl)))
+      let c2 = { ..c.bind(x, dom), ret_ty: Some(r), }
+      Lam(x, i, g, k_arm(c2, b, r))
+    }
+    (_, ty) => k_check(c, t, ty)
+  }
+}
+
+///|
+/// The arms in the dispatch function of a handler of `ctl` operations
+/// (`dispatch_tm`), each with its type.
+fn k_dispatch(c : Cxt, t : Tm) -> Unit raise ElabError {
+  match t {
+    Lam(x, _, _, b) => k_dispatch(c.bind(x, any_val()), b)
+    Match(_, cls) =>
+      for cl in cls {
+        if cl.body is App(App(_, App(App(Global("%ann"), a, _), f, _), _), _, _) {
+          let c2 = c.bind("_", any_val())
+          let (a, _) = k_sort(c2, a)
+          let mut f = f
+          let mut ty = c2.eval(a)
+          let mut c3 = c2
+          // (`return` leaves the function of the handler)
+          while f is Lam(x, _, _, b) && force(ty) is VPi(_, _, _, dom, cl) {
+            ty = strip_raises(inst(cl, v_var(c3.lvl)))
+            c3 = c3.bind(x, dom)
+            f = b
+          }
+          ignore(k_check(c3, f, ty))
+        }
+      }
+    _ => ()
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Matches
+
+///|
+fn k_match(
+  c : Cxt,
+  ss : Array[Tm],
+  cls : Array[Clause],
+  goal : Val?,
+) -> (Tm, Val) raise ElabError {
+  let svals : Array[Val] = []
+  let sts = ss.map(s => {
+    let ((s, ty), run) = k_running(() => k_infer(c, s))
+    svals.push(k_value(c, s, ty, run))
+    (s, ty)
+  })
+  let patterns = (cl : Clause) => {
+    let mut cur = c
+    let pats : Array[CPat] = []
+    for i = 0; i < cl.pats.length(); i = i + 1 {
+      let out = k_pat(cur, cl.pats[i], sts[i].1, true, Some(svals[i]), true)
+      cur = out.cxt
+      pats.push(out.pat)
+      if out.conflict {
+        return (cur, pats, true)
+      }
+    }
+    (cur, pats, false)
+  }
+  let goal = match goal {
+    Some(g) => g
+    // the type of the first branch that has one
+    None => {
+      let mut found = any_val()
+      for cl in cls {
+        let (cur, _, conflict) = patterns(cl)
+        if !conflict {
+          let ty = k_infer(cur, cl.body).1
+          if !is_any(ty) {
+            found = k_strengthen(c, cur, ty)
+            break
+          }
+        }
+      }
+      found
+    }
+  }
+  let out : Array[Clause] = []
+  for cl in cls {
+    let (cur, pats, conflict) = patterns(cl)
+    if !conflict {
+      let cond = cl.cond.map(g => k_check(cur, g, VData("Bool", [])))
+      let body = k_check(cur, cl.body, cur.subst(goal))
+      out.push({ pats, cond, body, })
+    }
+  }
+  for cl in out {
+    check_prop_pats(c, cl.pats, goal)
+  }
+  let t = Match(sts.map(s => s.0), out)
+  if !cubical() {
+    return (t, goal)
+  }
+  // as `elab_match` does
+  let mut cc = c
+  let problem : Array[Val] = []
+  let scrs : Array[Tm] = []
+  for i = 0; i < ss.length(); i = i + 1 {
+    match force(c.subst(svals[i])) {
+      VRigid(x, []) if c.bound[x] => problem.push(svals[i])
+      VLit(_) | VCon(_, _) as w => problem.push(w)
+      _ => {
+        problem.push(v_var(cc.lvl))
+        cc = cc.bind("_", sts[i].1)
+        scrs.push(sts[i].0)
+      }
+    }
+  }
+  (match_term(cc, c.lvl, problem, scrs, out, goal, t), goal)
+}
+
+///|
+/// A match with a `return` clause: `m` is the motive, a function of the
+/// indices and of the scrutinee.
+fn k_motive(c : Cxt, m : Tm, t : Tm) -> (Tm, Val) raise ElabError {
+  // (in cubical type theory, the match is translated)
+  let t = if t is App(App(Global("%match"), t, _), _, _) { t } else { t }
+  guard t is Match([s], cls) else { return k_infer(c, t) }
+  let ((s, a), run) = k_running(() => k_infer(c, s))
+  let sval = k_value(c, s, a, run)
+  guard force(a) is VData(d, sp) && data_info(d) is Some(di) else {
+    c.fail("cannot match on a value of type " + c.show(a))
+  }
+  let np = di.nparams
+  let mut cm = c
+  let mut dty = globals[d].vty
+  let tsp : Spine = []
+  let mut r = m
+  for k = 0; k < np + di.nindices; k = k + 1 {
+    guard force(dty) is VPi(_, i, _, dom, cl) else { break }
+    if k < np {
+      tsp.push((sp[k].0, i))
+      dty = inst(cl, sp[k].0)
+    } else {
+      guard r is Lam(x, _, _, b) else { break }
+      let v = v_var(cm.lvl)
+      cm = cm.bind(x, dom)
+      tsp.push((v, i))
+      dty = inst(cl, v)
+      r = b
+    }
+  }
+  guard r is Lam(x, _, _, b) else { c.fail("internal error: a bad motive") }
+  let cc = cm.bind(x, VData(d, tsp))
+  let (r, _) = k_sort(cc, b)
+  let idx = sp[np:].to_owned().map(x => x.0)
+  let res = eval([..c.env, ..idx, sval], r)
+  let out : Array[Clause] = []
+  for cl in cls {
+    let p = k_pat(c, cl.pats[0], a, false, Some(sval), false)
+    if p.conflict {
+      continue
+    }
+    let (idx, xv) = match p.ret_ty {
+      Some(VData(_, rsp)) => (rsp[np:].to_owned().map(x => x.0), v_var(p.slot))
+      _ => (idx, sval)
+    }
+    let g = p.cxt.subst(eval([..p.cxt.env[0:c.lvl].to_owned(), ..idx, xv], r))
+    check_prop_pats(c, [p.pat], res)
+    out.push({
+      pats: [p.pat],
+      cond: cl.cond.map(g => k_check(p.cxt, g, VData("Bool", []))),
+      body: k_check(p.cxt, cl.body, g),
+    })
+  }
+  (
+    match_term(
+      cc,
+      c.lvl,
+      [v_var(cc.lvl - 1)],
+      [..idx.map(v => c.quote(v)), s],
+      out,
+      eval(cc.env, r),
+      Match([s], out),
+    ),
+    res,
+  )
+}
+
+///|
+/// The pattern `p` against a value of type `ty0` (`check_pat` on core
+/// patterns).
+fn k_pat(
+  cxt : Cxt,
+  p : CPat,
+  ty0 : Val,
+  index_unify : Bool,
+  scrut : Val?,
+  refine_scrut : Bool,
+) -> PatOut raise ElabError {
+  let ty = force(cxt.subst(ty0))
+  let simple = (x : String) => {
+    let c2 = match scrut {
+      Some(v) => cxt.define_local(x, ty, v)
+      None => cxt.bind(x, ty)
+    }
+    { cxt: c2, pat: p, slot: cxt.lvl, conflict: false, ret_ty: None, }
+  }
+  let no = (c : Cxt) => {
+    cxt: c,
+    pat: CPWild,
+    slot: cxt.lvl,
+    conflict: true,
+    ret_ty: None,
+  }
+  match p {
+    CPVar(x) => simple(x)
+    CPWild => simple("_")
+    CPLit(l) => {
+      k_unify(cxt, ty, lit_type(l))
+      let out = simple("_")
+      let v = match scrut {
+        Some(v) if refine_scrut && !is_mut_var(out.cxt, v) => Some(v)
+        Some(_) => None
+        None => Some(v_var(out.slot))
+      }
+      match v {
+        Some(v) =>
+          match out.cxt.refine([(v, VLit(l))]) {
+            ROk(c2) => { ..out, cxt: c2, }
+            RConflict => no(out.cxt)
+            RStuck(_) => out
+          }
+        None => out
+      }
+    }
+    CPCon(n, ps) => {
+      guard ty is VData(d, sp) && data_info(d) is Some(di) else {
+        cxt.fail("the constructor " + n + " against " + cxt.show(ty))
+      }
+      let con = match di.cons.iter().find_first(x => k_base(x) == k_base(n)) {
+        Some(x) => x
+        None => n
+      }
+      let (_, conty) = k_use(cxt, con, [])
+      guard con_info(con) is Some(ci) else {
+        cxt.fail(n + " is not a constructor")
+      }
+      let s = cxt.lvl
+      let mut cur = cxt.bind("_", ty)
+      let mut cty = conty
+      let args : Spine = []
+      let levels = kentries.get(con) is Some(e) && !e.levels.is_empty()
+      for k = 0; k < ci.nparams; k = k + 1 {
+        guard force(cty) is VPi(_, i, _, dom, cl) else {
+          cxt.fail("bad constructor type")
+        }
+        // the levels of the datatype are those of its parameters
+        if levels {
+          k_unify(cxt, dom, k_infer(cxt, cxt.quote(sp[k].0)).1)
+        }
+        args.push((sp[k].0, i))
+        cty = inst(cl, sp[k].0)
+      }
+      let cps : Array[CPat] = []
+      for k = 0; k < ci.nargs && k < ps.length(); k = k + 1 {
+        guard force(cty) is VPi(_, i, _, a, cl) else {
+          cxt.fail("bad constructor type")
+        }
+        let out = k_pat(cur, ps[k], a, true, None, false)
+        if out.conflict {
+          return no(out.cxt)
+        }
+        cur = out.cxt
+        cps.push(out.pat)
+        args.push((v_var(out.slot), i))
+        cty = inst(cl, v_var(out.slot))
+      }
+      let ret = force(cur.subst(cty))
+      let eqs = [(v_var(s), VCon(con, args))]
+      if index_unify && ret is VData(_, rsp) {
+        for k = ci.nparams; k < sp.length() && k < rsp.length(); k = k + 1 {
+          eqs.push((sp[k].0, rsp[k].0))
+        }
+      }
+      match cur.refine(eqs) {
+        ROk(c2) => cur = c2
+        RConflict => return no(cur)
+        RStuck(msg) =>
+          cxt.fail("cannot decide whether " + n + " matches (" + msg + ")")
+      }
+      if refine_scrut && scrut is Some(v) && !is_mut_var(cur, v) {
+        match cur.refine([(v, v_var(s))]) {
+          ROk(c2) => cur = c2
+          RConflict => return no(cur)
+          RStuck(_) => ()
+        }
+      }
+      {
+        cxt: cur,
+        pat: CPCon(con, cps),
+        slot: s,
+        conflict: false,
+        ret_ty: Some(ret),
+      }
+    }
+  }
+}

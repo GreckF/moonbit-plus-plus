@@ -298,7 +298,7 @@ fn get_val(r : Reader, ty : Val) -> Val raise ReadFail {
       let k = r.int(';')
       let elem = match force(ty) {
         VData("Array", [(a, _)]) => a
-        _ => VU
+        _ => VU(LAny)
       }
       let xs : Array[Val] = []
       for _ in 0..<k {

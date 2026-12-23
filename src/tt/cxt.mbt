@@ -234,7 +234,7 @@ fn occurs(lvl : Int32, x : Int32, v : Val) -> Bool {
     VMatch(_, vs, _, sp, ..) =>
       vs.iter().any(a => occurs(lvl, x, a)) || sp_occ(sp)
     VRaises(a, b) => occurs(lvl, x, a) || occurs(lvl, x, b)
-    VU | VProp | VLit(_) => false
+    VU(_) | VProp | VLit(_) => false
   }
 }
 
@@ -269,7 +269,7 @@ pub fn Cxt::refine(self : Cxt, eqs0 : Array[(Val, Val)]) -> Refined {
           cur = cur.define_var(x, other)
         }
       (VCon(c1, sp1), VCon(c2, sp2)) => {
-        if c1 != c2 {
+        if !same_con(c1, c2) {
           return RConflict
         }
         if sp1.length() != sp2.length() {

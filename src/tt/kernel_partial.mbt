@@ -1,0 +1,240 @@
+///|
+/// What may not return a value (doc/mbtpp/safe.md): `abort`, `xs[i]`, a
+/// foreign function, a `#partial` function. With `termination(on)`, its type
+/// must be inhabited (as for `partial` in Lean): it can then stand for some
+/// unknown value of that type, and proves nothing.
+///
+/// It is so where it is used, since `abort` returns any type; a function of
+/// the Prelude that breaks the rule itself (`Option::unwrap`) is partial
+/// too.
+
+///|
+/// The functions of the Prelude that may not return a value, found by the
+/// kernel.
+let kpartial : Map[String, Bool] = @percheck.map()
+
+///|
+/// The primitives that always return a value of their result type, whatever
+/// it is.
+fn is_total_prim(n : String) -> Bool {
+  n is ("%quote" | "%splice" | "%raise" | "%app" | "Code::run") ||
+  is_cubical_prim(n)
+}
+
+///|
+/// May a call of `n` not return?
+fn may_not_return(n : String) -> Bool {
+  if kpartial.contains(n) {
+    return true
+  }
+  match elab_globals.get(n) {
+    Some({ kind: GPrim(p, _), .. }) => p != "%axiom" && !is_total_prim(n)
+    // a function of an imported package
+    Some({ kind: GFunc(None, _, _), .. }) => !raw_bodies.contains(n)
+    _ => false
+  }
+}
+
+///|
+/// `n`, applied to `args`, has the type `ty` here.
+fn k_partial_use(
+  c : Cxt,
+  n : String,
+  args : Array[(Tm, Icit)],
+  ty : Val,
+) -> Unit raise ElabError {
+  if !checks.val.termination || !may_not_return(k_base(n)) {
+    return
+  }
+  // `for x in xs` reads the elements of `xs`, which are there
+  if n == "Array::op_get" &&
+    args is [_, (Var(ix), _), ..] &&
+    c.names[c.lvl - 1 - ix].has_prefix("__a$") {
+    return
+  }
+  if !inhabited(c, ty, 0) {
+    if !is_user_def(kcurrent.val) {
+      kpartial.set(kcurrent.val, true)
+      return
+    }
+    c.fail(
+      show_partial(n) +
+      " may not return a value, and the type " +
+      c.show(ty) +
+      " is not known to be inhabited",
+    )
+  }
+}
+
+///|
+fn show_partial(n : String) -> String {
+  match n {
+    "Array::op_get" => "`xs[i]`"
+    _ => n
+  }
+}
+
+///|
+/// Is an element of the type `ty` found in the context? A small search:
+/// hypotheses, constructors, constant functions.
+fn inhabited(c : Cxt, ty0 : Val, depth : Int32) -> Bool {
+  if depth > 6 {
+    return false
+  }
+  let ty = force(ty0)
+  // unknown (a metavariable of the search)
+  if ty is VFlex(_, _) {
+    return false
+  }
+  for l = c.lvl - 1; l >= 0; l = l - 1 {
+    if inhabited_by(c, c.types[l], ty, depth) {
+      return true
+    }
+  }
+  match ty {
+    VU(_) | VProp => true
+    VPi(x, _, _, a, cl) =>
+      inhabited(c.bind(x, a), inst(cl, v_var(c.lvl)), depth)
+    // a function that raises errors may always do so
+    VRaises(r, _) =>
+      row_flat(codomain_row(ty)).0.iter().any(i => item_effect(i) is None) ||
+      inhabited(c, r, depth)
+    VData(
+      "Int"
+      | "String"
+      | "Char"
+      | "Bool"
+      | "Unit"
+      | "Double"
+      | "Int64"
+      | "UInt"
+      | "UInt64"
+      | "Byte"
+      | "Float"
+      | "BigInt"
+      | "Error"
+      | "Array"
+      | "Json"
+      | "%I"
+      | "%Any",
+      _
+    ) => true
+    VData("Code", [(a, _)]) => inhabited(c, a, depth + 1)
+    VData("%PathP", [(_, _), (x, _), (y, _)]) => c.try_unify(x, y)
+    VData(d, sp) =>
+      match data_info(d) {
+        Some(di) =>
+          di.cons
+          .iter()
+          .any(con => {
+            let snap = snapshot_metas()
+            let ok = built_by(c, con, sp, depth)
+            if !ok {
+              restore_metas(snap)
+            }
+            ok
+          })
+        None => false
+      }
+    _ => false
+  }
+}
+
+///|
+/// Does an element of the type `hty` give one of `ty`: itself, a result (if
+/// it is a function), or a field (`Default(T)`)?
+fn inhabited_by(c : Cxt, hty0 : Val, ty : Val, depth : Int32) -> Bool {
+  let hty = force(c.subst(hty0))
+  if hty is VFlex(_, _) || is_any(hty) {
+    return false
+  }
+  if (hty is VU(_)) != (ty is VU(_)) && ty is VU(_) {
+    return true
+  }
+  if c.try_unify(ty, hty) {
+    return true
+  }
+  match hty {
+    VPi(_, _, _, a, cl) => {
+      let snap = snapshot_metas()
+      let m = c.eval(c.fresh_meta())
+      let r = strip_total(inst(cl, m))
+      if r is Some(r) &&
+        inhabited_by(c, r, ty, depth) &&
+        inhabited(c, a, depth + 1) {
+        return true
+      }
+      restore_metas(snap)
+      false
+    }
+    VData(d, sp) =>
+      match data_info(d) {
+        Some({ fields: Some(_), nparams, cons: [con], .. }) if depth < 3 &&
+          sp.length() == nparams &&
+          globals.get(con) is Some(g) => {
+          let mut t = g.vty
+          for a in sp {
+            guard force(t) is VPi(_, _, _, _, cl) else { return false }
+            t = inst(cl, a.0)
+          }
+          while force(t) is VPi(_, _, _, a, cl) {
+            let snap = snapshot_metas()
+            if inhabited_by(c, a, ty, depth + 1) {
+              return true
+            }
+            restore_metas(snap)
+            // (a field that the later ones depend on is not looked into)
+            guard !tm_occurs(cl.body, 0) else { return false }
+            t = inst(cl, v_var(c.lvl))
+          }
+          false
+        }
+        _ => false
+      }
+    _ => false
+  }
+}
+
+///|
+/// The result of a function that returns one: without errors nor effects.
+fn strip_total(ty : Val) -> Val? {
+  match force(ty) {
+    VRaises(r, _) as t =>
+      if row_flat(codomain_row(t)).0.is_empty() {
+        Some(r)
+      } else {
+        None
+      }
+    t => Some(t)
+  }
+}
+
+///|
+/// Does the constructor `con` build an element of its datatype at `sp`?
+fn built_by(c : Cxt, con : String, sp : Spine, depth : Int32) -> Bool {
+  guard con_info(con) is Some(ci) && globals.get(con) is Some(g) else {
+    return false
+  }
+  let mut t = g.vty
+  for k = 0; k < ci.nparams; k = k + 1 {
+    guard force(t) is VPi(_, _, _, _, cl) && k < sp.length() else {
+      return false
+    }
+    t = inst(cl, sp[k].0)
+  }
+  let args : Array[(Val, Val)] = []
+  while force(t) is VPi(_, _, _, a, cl) {
+    let m = c.eval(c.fresh_meta())
+    args.push((m, a))
+    t = inst(cl, m)
+  }
+  guard force(t) is VData(_, rsp) else { return false }
+  for k = ci.nparams; k < sp.length() && k < rsp.length(); k = k + 1 {
+    if !c.try_unify(sp[k].0, rsp[k].0) {
+      return false
+    }
+  }
+  args
+  .iter()
+  .all(a => !(force(a.0) is VFlex(_, _)) || inhabited(c, a.1, depth + 1))
+}

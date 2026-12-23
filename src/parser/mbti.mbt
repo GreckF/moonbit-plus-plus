@@ -320,7 +320,11 @@ pub fn parse_mbti(
       continue
     }
     try {
-      let p = { toks: tokenize(item.text, line0=item.line), i: 0, }
+      let p = {
+        toks: tokenize(item.text, line0=item.line),
+        i: 0,
+        levels: None,
+      }
       for d in mbti_item(p, pkg_path) {
         raw.push((d, item.attrs))
       }

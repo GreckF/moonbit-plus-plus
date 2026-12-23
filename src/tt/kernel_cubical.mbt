@@ -1,0 +1,201 @@
+///|
+/// The kernel on cubical type theory (kernel_check.mbt): the types of the
+/// primitives, whose universes have levels. That the ends of paths and the
+/// sides of compositions agree does not depend on levels: the elaborator
+/// checked it.
+
+///|
+/// A line of types: `(i) => A`, and the level of `A`.
+fn k_line(c : Cxt, t : Tm) -> (Tm, Val, Level) raise ElabError {
+  let l = fresh_level()
+  let t = match t {
+    Lam(x, i, g, b) => {
+      let c2 = c.bind(x, interval())
+      let (b, s) = k_sort(c2, b)
+      if s is KType(l2) {
+        k_unify(c2, VU(l), VU(l2))
+      }
+      Lam(x, i, g, b)
+    }
+    _ => k_check(c, t, over_interval(_ => VU(l)))
+  }
+  (t, c.eval(t), l)
+}
+
+///|
+/// A partial element, of the type `a(o)` where `phi` is true.
+fn k_partial(
+  c : Cxt,
+  t : Tm,
+  phi : Val,
+  a : (Val) -> Val,
+) -> Tm raise ElabError {
+  k_check(c, t, partial_type(phi, a))
+}
+
+///|
+/// The system `[face => u, ..rest]` against `(IsOne(phi)) -> A`: `u` is
+/// checked where its face is true.
+fn k_system(
+  c : Cxt,
+  face : Tm,
+  u : Tm,
+  rest : Tm,
+  ty : Val,
+) -> Tm raise ElabError {
+  let face = k_check(c, face, interval())
+  let phi = c.eval(face)
+  guard force(ty) is VPi(x, i, g, _, cl) else {
+    c.fail("a system against " + c.show(ty))
+  }
+  let mut out = u
+  for f in faces_of(phi) {
+    if restrict(c, f) is Some(c2) {
+      let dom = VData("%IsOne", [(phi, Expl)])
+      out = k_check(c2, u, c2.subst(VPi(x, i, g, dom, cl)))
+    }
+  }
+  prim("%sys", [face, out, k_check(c, rest, ty)])
+}
+
+///|
+/// The application of the primitive `n`.
+fn k_cubical(
+  c : Cxt,
+  n : String,
+  args : Array[(Tm, Icit)],
+) -> (Tm, Val) raise ElabError {
+  let arity = match cub_arity.get(n) {
+    Some(k) => k
+    None => c.fail("internal error: a match of the kernel in a term")
+  }
+  // the constants and the operations of the interval have ordinary types
+  if n is ("%i0" | "%i1" | "%imin" | "%imax" | "%ineg" | "%one") {
+    let (f, ty) = k_use(c, n, [])
+    return k_apply(c, f, ty, args)
+  }
+  if args.length() < arity {
+    c.fail("internal error: " + n + " without its arguments")
+  }
+  let a = (k : Int32) => args[k].0
+  let (t, ty) = match n {
+    "%plam" => {
+      let (line, lv, _) = k_line(c, a(0))
+      let x = k_check(c, a(1), ap(lv, i0()))
+      let y = k_check(c, a(2), ap(lv, i1()))
+      let f = k_check(c, a(3), over_interval(i => ap(lv, i)))
+      (
+        prim(n, [line, x, y, f]),
+        VData("%PathP", [(lv, Expl), (c.eval(x), Expl), (c.eval(y), Expl)]),
+      )
+    }
+    "%papp" => {
+      let (line, lv, _) = k_line(c, a(0))
+      let x = k_check(c, a(1), ap(lv, i0()))
+      let y = k_check(c, a(2), ap(lv, i1()))
+      let p = k_check(
+        c,
+        a(3),
+        VData("%PathP", [(lv, Expl), (c.eval(x), Expl), (c.eval(y), Expl)]),
+      )
+      let r = k_check(c, a(4), interval())
+      (prim(n, [line, x, y, p, r]), ap(lv, c.eval(r)))
+    }
+    "%transp" | "%transpX" | "%transpP" => {
+      let (line, lv, _) = k_line(c, a(0))
+      let phi = k_check(c, a(1), interval())
+      let x = k_check(c, a(2), ap(lv, i0()))
+      (prim(n, [line, phi, x]), ap(lv, i1()))
+    }
+    "%hcomp" => {
+      let (ty, _) = k_sort(c, a(0))
+      let tv = c.eval(ty)
+      let phi = k_check(c, a(1), interval())
+      let pv = c.eval(phi)
+      let u = k_check(c, a(2), over_interval(_ => partial_type(pv, _ => tv)))
+      let x = k_check(c, a(3), tv)
+      (prim(n, [ty, phi, u, x]), tv)
+    }
+    "%comp" => {
+      let (line, lv, _) = k_line(c, a(0))
+      let phi = k_check(c, a(1), interval())
+      let pv = c.eval(phi)
+      let u = k_check(
+        c,
+        a(2),
+        over_interval(i => partial_type(pv, _ => ap(lv, i))),
+      )
+      let x = k_check(c, a(3), ap(lv, i0()))
+      (prim(n, [line, phi, u, x]), ap(lv, i1()))
+    }
+    "%Glue" => {
+      let (g, _, _, _, _, l) = k_glue(c, args)
+      (g, VU(l))
+    }
+    "%glue" => {
+      let (g, tb, pv, tv, _, _) = k_glue(c, args)
+      let x = k_partial(c, a(4), pv, o => ap(tv, o))
+      let b = k_check(c, a(5), tb)
+      (prim(n, [..flatten_app(g).1.map(y => y.0), x, b]), c.eval(g))
+    }
+    "%unglue" => {
+      let (g, tb, _, _, _, _) = k_glue(c, args)
+      let x = k_check(c, a(4), c.eval(g))
+      (prim(n, [..flatten_app(g).1.map(y => y.0), x]), tb)
+    }
+    "%inS" => {
+      let (ty, _) = k_sort(c, a(0))
+      let tv = c.eval(ty)
+      let phi = k_check(c, a(1), interval())
+      let x = k_check(c, a(2), tv)
+      let xv = c.eval(x)
+      let u = VLam("_", Expl, true, native(_ => xv))
+      (
+        prim(n, [ty, phi, x]),
+        VData("%Sub", [(tv, Expl), (c.eval(phi), Expl), (u, Expl)]),
+      )
+    }
+    "%outS" => {
+      let (ty, _) = k_sort(c, a(0))
+      let tv = c.eval(ty)
+      let phi = k_check(c, a(1), interval())
+      let pv = c.eval(phi)
+      let u = k_partial(c, a(2), pv, _ => tv)
+      let s = VData("%Sub", [(tv, Expl), (pv, Expl), (c.eval(u), Expl)])
+      let x = k_check(c, a(3), s)
+      (prim(n, [ty, phi, u, x]), tv)
+    }
+    // a system applied to a proof that a face is true
+    "%sys" => {
+      let (u, ty) = k_infer(c, App(a(1), a(3), Expl))
+      ignore(u)
+      let o = k_check(c, a(3), VData("%IsOne", [(c.eval(a(0)), Expl)])) catch {
+        _ => a(3)
+      }
+      let (_, dom) = (o, native(_ => ty))
+      let pty = VPi("_", Expl, true, VData("%IsOne", [(i1(), Expl)]), dom)
+      (App(k_system(c, a(0), a(1), a(2), pty), o, Expl), ty)
+    }
+    _ => c.fail("internal error: the kernel does not know " + n)
+  }
+  k_apply(c, t, ty, args[arity:].to_owned())
+}
+
+///|
+/// `Glue(A, phi, T, e)`: the term, `A`, `phi`, `T`, `e` and the level, that
+/// of `T` (which is equivalent to `A`, whatever the level of `A`).
+fn k_glue(
+  c : Cxt,
+  args : Array[(Tm, Icit)],
+) -> (Tm, Val, Val, Val, Val, Level) raise ElabError {
+  let (base, _) = k_sort(c, args[0].0)
+  let bv = c.eval(base)
+  let phi = k_check(c, args[1].0, interval())
+  let pv = c.eval(phi)
+  let l = fresh_level()
+  let t = k_partial(c, args[2].0, pv, _ => VU(l))
+  let tv = c.eval(t)
+  ignore(k_use(c, "Equiv", []))
+  let e = k_partial(c, args[3].0, pv, o => equiv_ty(ap(tv, o), bv))
+  (prim("%Glue", [base, phi, t, e]), bv, pv, tv, c.eval(e), l)
+}

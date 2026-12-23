@@ -172,7 +172,7 @@ fn data_type_params(d : String) -> Array[Bool]? {
   for _ in 0..<di.nparams {
     match t {
       Pi(_, _, _, a, b) => {
-        out.push(a is U)
+        out.push(a is U(_))
         t = b
       }
       _ => return None
@@ -780,7 +780,7 @@ fn Gen::native_sig(self : Gen, name : String) -> TSig? {
         if self.er.fun_erased(name, i) {
           params.push(None)
           // an effect variable is not a type parameter (tt/effects.mbt)
-          if a is U && !@tt.only_in_rows(b) {
+          if a is U(_) && !@tt.only_in_rows(b) {
             tparams.push(Some(ntvars))
             ctx.push(TyIs(NVar(ntvars)))
             ntvars = ntvars + 1

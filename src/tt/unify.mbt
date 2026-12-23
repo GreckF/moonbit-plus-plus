@@ -104,7 +104,7 @@ fn rename(p : PRen, v : Val) -> Tm raise UnifyError {
       Lam(x, i, g, rename(lift_pren(p), inst(cl, v_var(p.cod))))
     VPi(x, i, g, a, cl) =>
       Pi(x, i, g, rename(p, a), rename(lift_pren(p), inst(cl, v_var(p.cod))))
-    VU => U
+    VU(l) => U(l)
     VProp => PropU
     VLit(l) => Lit(l)
     VRaises(a, e) => Raises(rename(p, a), rename(p, e))
@@ -251,7 +251,7 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
   // unfolding (a large `Nat` literal `int_to_nat(n)` against itself, say);
   // only when no meta is solved by it (no first-order approximation)
   match (force_meta(t0), force_meta(u0)) {
-    (VGlobal(a, sp1, ..), VGlobal(b, sp2, ..)) if a == b &&
+    (VGlobal(a, sp1, ..), VGlobal(b, sp2, ..)) if same_global(a, b) &&
       sp1.length() == sp2.length() => {
       let snap = snapshot_metas()
       let same = try {
@@ -309,7 +309,8 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
         inst(c2, v_var(lvl)),
       )
     }
-    (VU, VU) | (VProp, VProp) => ()
+    (VU(l1), VU(l2)) => unify_levels(l1, l2)
+    (VProp, VProp) => ()
     (VLit(a), VLit(b)) =>
       if !lit_same(a, b) {
         raise UnifyError("literal mismatch")
@@ -334,8 +335,9 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
       unify_rows(ts, codomain_row(VRaises(a, e)), VData("%RowNil", []))
     }
     (a, b) if is_row(a) || is_row(b) => unify_rows(ts, a, b)
-    (VData(a, sp1), VData(b, sp2)) | (VCon(a, sp1), VCon(b, sp2)) if a == b =>
-      unify_sp(ts, sp1, sp2)
+    (VData(a, sp1), VData(b, sp2)) | (VCon(a, sp1), VCon(b, sp2)) if same_global(
+        a, b,
+      ) => unify_sp(ts, sp1, sp2)
     // two splices are the same when their code is, wherever they are
     // written (staging.mbt)
     (VPrim(_, _, ..), VPrim(_, _, ..)) if spliced_code(t) is Some(c1) &&
@@ -346,11 +348,13 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
         unify(ts, xs[k], ys[k])
       }
     (VGlobal(a, sp1, ..), VGlobal(b, sp2, ..)) => {
-      if a == b {
+      if k_base(a) == k_base(b) {
         let snap = snapshot_metas()
         try {
-          unify_sp(ts, sp1, sp2)
-          return
+          if same_global(a, b) {
+            unify_sp(ts, sp1, sp2)
+            return
+          }
         } catch {
           _ => restore_metas(snap)
         }
@@ -483,7 +487,7 @@ pub fn is_prop_type(ts : LTypes, ty : Val) -> Bool {
       }
     VPi(_, _, _, a, cl) =>
       is_prop_type(types_push(ts, Some(a)), inst(cl, v_var(types_lvl(ts))))
-    VU | VProp | VLit(_) | VLam(_, _, _, _) | VRaises(_, _) => false
+    VU(_) | VProp | VLit(_) | VLam(_, _, _, _) | VRaises(_, _) => false
     other =>
       match type_of(ts, other) {
         Some(s) => force(s) is VProp

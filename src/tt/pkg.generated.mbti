@@ -116,6 +116,8 @@ pub fn is_special(String) -> Bool
 
 pub let last_error : Array[(@parser.Pos, String)]
 
+pub let level_zero : Level
+
 pub fn lit_same(@parser.Lit, @parser.Lit) -> Bool
 
 pub fn lit_type(@parser.Lit) -> Val
@@ -205,6 +207,8 @@ pub fn show_global_body(String) -> String?
 pub fn show_global_type(String) -> String?
 
 pub fn show_tm(Array[String], Tm) -> String
+
+pub fn show_universe(Level) -> String
 
 pub fn snapshot_metas() -> Array[Val?]
 
@@ -409,6 +413,23 @@ pub(all) struct Import {
   mbti : String
 }
 
+pub(all) enum LVar {
+  LParam(String)
+  LMeta(Int32)
+} derive(Eq, @debug.Debug)
+pub fn LVar::equal(Self, Self) -> Bool
+pub fn LVar::not_equal(Self, Self) -> Bool
+pub fn LVar::to_repr(Self) -> @debug.Repr
+
+pub(all) enum Level {
+  LAny
+  LMax(Int32, Array[(LVar, Int32)])
+} derive(Eq, @debug.Debug)
+pub fn Level::equal(Self, Self) -> Bool
+pub fn Level::not_equal(Self, Self) -> Bool
+pub fn Level::show(Self) -> String
+pub fn Level::to_repr(Self) -> @debug.Repr
+
 pub(all) struct MbtHint {
   file : String
   line : Int32
@@ -467,7 +488,7 @@ pub(all) enum Tm {
   App(Tm, Tm, Icit)
   Pi(String, Icit, Bool, Tm, Tm)
   Let(String, Tm, Tm, Tm)
-  U
+  U(Level)
   PropU
   Lit(@parser.Lit)
   Match(Array[Tm], Array[Clause])
@@ -496,7 +517,7 @@ pub(all) enum Val {
   VPrim(String, Array[(Val, Icit)], mut memo~ : Memo)
   VLam(String, Icit, Bool, Closure)
   VPi(String, Icit, Bool, Val, Closure)
-  VU
+  VU(Level)
   VProp
   VLit(@parser.Lit)
   VRaises(Val, Val)

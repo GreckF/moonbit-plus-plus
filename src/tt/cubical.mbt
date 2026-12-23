@@ -339,7 +339,7 @@ fn vsubst(l : Int32, r : Val, v : Val) -> Val {
       app_spine(match_vals(env.map(go), vs.map(go), cls), gsp(sp))
     VStuck(env, t, sp) => VStuck(env.map(go), t, gsp(sp))
     VArrLit(vs) => VArrLit(vs.map(go))
-    VU | VProp | VLit(_) => v
+    VU(_) | VProp | VLit(_) => v
   }
 }
 
