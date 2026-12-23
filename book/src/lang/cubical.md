@@ -167,3 +167,15 @@ Cons(false, Cons(true, Nil))
 | `Equiv::ua_beta(e, x)` | `Path(transport(Equiv::ua(e), x), e.f(x))` |
 | `Equiv::ext(d, e, h)` | 由 `h : Path(d.f, e.f)` 得到 `Path(d, e)` |
 | `Equiv::univalence(A, B)` | `Equiv(Path(A, B), Equiv(A, B))` |
+
+## 更多例子
+
+这些完整的程序可以在 Playground 中打开：
+
+| 例子 | 内容 |
+| --- | --- |
+| [cubical_circle](https://greckf.github.io/moonbit-plus-plus/playground.html#example=cubical_circle) | 圆的回路就是整数：基本群的完整证明（encode-decode） |
+| [cubical_torus](https://greckf.github.io/moonbit-plus-plus/playground.html#example=cubical_torus) | 环面等于两个圆的乘积，每个分支都是 `refl` |
+| [cubical_multiset](https://greckf.github.io/moonbit-plus-plus/playground.html#example=cubical_multiset) | 有限多重集合：不考虑顺序的列表，函数必须保持这一点 |
+| [cubical_binary](https://greckf.github.io/moonbit-plus-plus/playground.html#example=cubical_binary) | 二进制数与一元数相等，把加法和它的定律搬过去 |
+| [cubical_sets](https://greckf.github.io/moonbit-plus-plus/playground.html#example=cubical_sets) | 集合层面：作为商类型的整数，唯一的等式证明 |

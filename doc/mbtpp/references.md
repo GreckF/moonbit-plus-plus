@@ -68,6 +68,14 @@ MoonBit++ 的设计与实现所参考的文献。每条注明用在哪里；采�
 24. Jonathan Sterling, Carlo Angiuli, Daniel Gratzer. Cubical Syntax for Reflection-Free Extensional
    Equality. FSCD 2019. arXiv:1904.08562. <https://arxiv.org/abs/1904.08562>
    — 同上，会议版本。
+25. Daniel R. Licata, Michael Shulman. Calculating the Fundamental Group of the Circle in Homotopy Type
+   Theory. LICS 2013. arXiv:1301.3443. <https://arxiv.org/abs/1301.3443>
+   — encode-decode 方法（[examples/cubical_circle.mbtpp](../../examples/cubical_circle.mbtpp)）。
+26. The agda/cubical library. <https://github.com/agda/cubical>
+   — 圆的 `decode` 所用的方块、环面与两个圆的乘积、二进制数的例子
+   （[examples/cubical_circle.mbtpp](../../examples/cubical_circle.mbtpp)、
+   [cubical_torus.mbtpp](../../examples/cubical_torus.mbtpp)、
+   [cubical_binary.mbtpp](../../examples/cubical_binary.mbtpp)）。
 
 ## 分阶段元编程
 

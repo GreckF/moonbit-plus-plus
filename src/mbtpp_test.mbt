@@ -339,6 +339,73 @@ test "example cubical" {
 }
 
 ///|
+test "example cubical_circle" {
+  inspect(
+    run_example("cubical_circle.mbtpp"),
+    content=(
+      #|3
+      #|-3
+      #|2
+      #|
+    ),
+  )
+}
+
+///|
+test "example cubical_torus" {
+  inspect(
+    run_example("cubical_torus.mbtpp"),
+    content=(
+      #|(true, false)
+      #|(true, true)
+      #|(true, false)
+      #|
+    ),
+  )
+}
+
+///|
+test "example cubical_multiset" {
+  inspect(
+    run_example("cubical_multiset.mbtpp"),
+    content=(
+      #|66
+      #|6
+      #|6
+      #|
+    ),
+  )
+}
+
+///|
+test "example cubical_binary" {
+  inspect(
+    run_example("cubical_binary.mbtpp"),
+    content=(
+      #|1101
+      #|0
+      #|110
+      #|1010
+      #|
+    ),
+  )
+}
+
+///|
+test "example cubical_sets" {
+  inspect(
+    run_example("cubical_sets.mbtpp"),
+    content=(
+      #|-1
+      #|1
+      #|4
+      #|4
+      #|
+    ),
+  )
+}
+
+///|
 test "example effects_dt" {
   inspect(
     run_example("effects_dt.mbtpp"),

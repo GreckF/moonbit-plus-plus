@@ -1,0 +1,119 @@
+// Finite multisets: lists where the order does not matter. The equation
+// is part of the type, so every function has to respect it, and the checker
+// rejects the ones that do not.
+
+#extension(cubical)
+
+enum Bag(A : Type) {
+  Empty
+  Add(x : A, rest : Bag(A))
+  Swap(x : A, y : A, rest : Bag(A)) : Path(Bag::Add(x, Bag::Add(y, rest)), Bag::Add(y, Bag::Add(x, rest)))
+}
+
+// ---- arithmetic, with paths ----
+
+fn plus_zero(n : Nat) -> Path(n + Z, n) {
+  match n {
+    Z => Path::refl
+    S(m) => plus_zero(m).cong((k) => S(k))
+  }
+}
+
+fn plus_succ(m : Nat, n : Nat) -> Path(m + S(n), S(m + n)) {
+  match m {
+    Z => Path::refl
+    S(k) => plus_succ(k, n).cong((x) => S(x))
+  }
+}
+
+fn plus_comm(m : Nat, n : Nat) -> Path(m + n, n + m) {
+  match m {
+    Z => plus_zero(n).sym()
+    S(k) => plus_comm(k, n).cong((x) => S(x)).trans(plus_succ(n, k).sym())
+  }
+}
+
+fn plus_assoc(a : Nat, b : Nat, c : Nat) -> Path((a + b) + c, a + (b + c)) {
+  match a {
+    Z => Path::refl
+    S(k) => plus_assoc(k, b, c).cong((x) => S(x))
+  }
+}
+
+fn plus_swap(a : Nat, b : Nat, c : Nat) -> Path(a + (b + c), b + (a + c)) {
+  plus_assoc(a, b, c).sym()
+  .trans(plus_comm(a, b).cong((x) => x + c))
+  .trans(plus_assoc(b, a, c))
+}
+
+// ---- functions on multisets ----
+
+// The case of Swap is the proof that the order does not matter.
+fn sum(b : Bag(Nat)) -> Nat {
+  match b {
+    Empty => Z
+    Add(x, rest) => x + sum(rest)
+    Swap(x, y, rest, i) => plus_swap(x, y, sum(rest))(i)
+  }
+}
+
+fn[A : Type] size(b : Bag(A)) -> Nat {
+  match b {
+    Empty => Z
+    Add(_, rest) => S(size(rest))
+    Swap(_, _, rest, _) => S(S(size(rest)))
+  }
+}
+
+fn[A : Type, B : Type] map(f : (A) -> B, b : Bag(A)) -> Bag(B) {
+  match b {
+    Empty => Bag::Empty
+    Add(x, rest) => Bag::Add(f(x), map(f, rest))
+    Swap(x, y, rest, i) => Bag::Swap(f(x), f(y), map(f, rest))(i)
+  }
+}
+
+fn[A : Type] union(a : Bag(A), b : Bag(A)) -> Bag(A) {
+  match a {
+    Empty => b
+    Add(x, rest) => Bag::Add(x, union(rest, b))
+    Swap(x, y, rest, i) => Bag::Swap(x, y, union(rest, b))(i)
+  }
+}
+
+// This one is rejected, because the first element depends on the order:
+//
+//   fn first(b : Bag(Nat)) -> Nat {
+//     match b { Empty => 0; Add(x, _) => x; Swap(x, _, _, _) => x }
+//   }
+//
+//   error: the case of Swap(x, y, rest, i) does not agree with its boundary when i = i1:
+//     expected: y
+//     actual:   x
+
+fn bag(xs : List[Nat]) -> Bag(Nat) {
+  match xs {
+    Nil => Bag::Empty
+    Cons(x, rest) => Bag::Add(x, bag(rest))
+  }
+}
+
+// Different orders give the same multiset, so any function agrees on them.
+fn rotate(x : Nat, y : Nat, z : Nat) -> Path(bag(Cons(x, Cons(y, Cons(z, Nil)))), bag(Cons(y, Cons(z, Cons(x, Nil))))) {
+  let first : Path[Bag(Nat)](Bag::Add(x, Bag::Add(y, Bag::Add(z, Bag::Empty))), Bag::Add(y, Bag::Add(x, Bag::Add(z, Bag::Empty)))) = Bag::Swap(x, y, Bag::Add(z, Bag::Empty))
+  let second : Path[Bag(Nat)](Bag::Add(x, Bag::Add(z, Bag::Empty)), Bag::Add(z, Bag::Add(x, Bag::Empty))) = Bag::Swap(x, z, Bag::Empty)
+  first.trans(second.cong((b) => Bag::Add(y, b)))
+}
+
+fn[B : Type] any_function(f : (Bag(Nat)) -> B) -> Path(f(bag(Cons(1, Cons(2, Cons(3, Nil))))), f(bag(Cons(2, Cons(3, Cons(1, Nil)))))) {
+  rotate(1, 2, 3).cong(f)
+}
+
+fn main {
+  let a = bag(Cons(3, Cons(1, Cons(2, Nil))))
+  let b = map((x : Nat) => x * 10, a)
+  println(sum(union(a, b)))
+  println(size(union(a, b)))
+  // the other end of the path: the sum in the other order
+  println(any_function(sum)(i1))
+}

@@ -1,0 +1,126 @@
+// Set-level cubical type theory: paths, function extensionality and quotients,
+// with unique proofs of equations (so without univalence).
+
+#extension(set-level-cubical)
+
+// ---- the integers, as differences of natural numbers ----
+
+// Sub(a, b) stands for a - b.
+enum Diff {
+  Sub(Nat, Nat)
+  Cancel(a : Nat, b : Nat) : Path(Diff::Sub(S(a), S(b)), Diff::Sub(a, b))
+}
+
+fn negate(x : Diff) -> Diff {
+  match x {
+    Sub(a, b) => Diff::Sub(b, a)
+    Cancel(a, b, i) => Diff::Cancel(b, a)(i)
+  }
+}
+
+fn negate_twice(x : Diff) -> Path(negate(negate(x)), x) {
+  match x {
+    Sub(_, _) => Path::refl
+    Cancel(_, _, _) => Path::refl
+  }
+}
+
+// So these two functions are equal.
+let involution : Path((x : Diff) => negate(negate(x)), (x : Diff) => x) = Path::funext(negate_twice)
+
+fn plus_succ(m : Nat, n : Nat) -> Path(m + S(n), S(m + n)) {
+  match m {
+    Z => Path::refl
+    S(k) => plus_succ(k, n).cong((x) => S(x))
+  }
+}
+
+fn cancel_right(a : Nat, b : Nat, c : Nat, d : Nat) -> Path(Diff::Sub(a + S(c), b + S(d)), Diff::Sub(a + c, b + d)) {
+  let moved : Path(Diff::Sub(a + S(c), b + S(d)), Diff::Sub(S(a + c), S(b + d))) = (j) => Diff::Sub(plus_succ(a, c)(j), plus_succ(b, d)(j))
+  let cancel : Path(Diff::Sub(S(a + c), S(b + d)), Diff::Sub(a + c, b + d)) = Diff::Cancel(a + c, b + d)
+  moved.trans(cancel)
+}
+
+fn add_nats(a : Nat, b : Nat, y : Diff) -> Diff {
+  match y {
+    Sub(c, d) => Diff::Sub(a + c, b + d)
+    Cancel(c, d, i) => cancel_right(a, b, c, d)(i)
+  }
+}
+
+// In the case of Cancel a square is needed. Moving the path at i = i1 back
+// along i gives a path that has the right ends at i = i0, and all paths with the same
+// ends are equal here; with #extension(cubical) this would be rejected.
+fn add_cancel(a : Nat, b : Nat, y : Diff) -> Path(add_nats(S(a), S(b), y), add_nats(a, b, y)) {
+  match y {
+    Sub(c, d) => Diff::Cancel(a + c, b + d)
+    Cancel(c, d, i) =>
+      transp(
+        (k) => Path(add_nats(S(a), S(b), Cancel(c, d, i || !k)), add_nats(a, b, Cancel(c, d, i || !k))),
+        i,
+        Diff::Cancel(a + c, b + d),
+      )
+  }
+}
+
+fn add(x : Diff, y : Diff) -> Diff {
+  match x {
+    Sub(a, b) => add_nats(a, b, y)
+    Cancel(a, b, i) => add_cancel(a, b, y)(i)
+  }
+}
+
+// Addition computes on every way to write a number, and so does reading it off.
+fn minus(a : Nat, b : Nat) -> String {
+  match a {
+    Z => if b == 0 { "0" } else { "-" + b.to_string() }
+    S(m) =>
+      match b {
+        Z => a.to_string()
+        S(n) => minus(m, n)
+      }
+  }
+}
+
+fn show(x : Diff) -> String {
+  match x {
+    Sub(a, b) => minus(a, b)
+    Cancel(a, b, _) => minus(a, b)
+  }
+}
+
+// ---- proofs are unique ----
+
+fn[A : Type, x : A, y : A, z : A, w : A] assoc(p : Path(x, y), q : Path(y, z), r : Path(z, w)) -> p.trans(q).trans(r) === p.trans(q.trans(r)) {
+  Refl
+}
+
+// A subset: elements with a proof. Two are equal when the elements are.
+fn is_even(n : Nat) -> Bool {
+  match n {
+    Z => true
+    S(m) => not(is_even(m))
+  }
+}
+
+struct Even {
+  value : Nat
+  even : Path(is_even(value), true)
+}
+
+fn even_ext(x : Even, y : Even, p : Path(x.value, y.value)) -> Path(x, y) {
+  (i) => {
+    value: p(i),
+    even: transp((k) => Path(is_even(p(i && k)), true), !i, x.even),
+  }
+}
+
+fn main {
+  let two = Diff::Sub(5, 3)
+  let minus_three = Diff::Sub(1, 4)
+  println(show(add(two, minus_three)))
+  println(show(negate(add(two, minus_three))))
+  println(show(add(Diff::Cancel(4, 2)(i1), two)))
+  let four : Even = { value: 4, even: Path::refl }
+  println(even_ext(four, four, Path::refl)(i1).value)
+}

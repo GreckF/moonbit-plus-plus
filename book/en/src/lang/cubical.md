@@ -175,3 +175,15 @@ along `Equiv::ua(e)` applies `e`.
 | `Equiv::ua_beta(e, x)` | `Path(transport(Equiv::ua(e), x), e.f(x))` |
 | `Equiv::ext(d, e, h)` | `Path(d, e)` from `h : Path(d.f, e.f)` |
 | `Equiv::univalence(A, B)` | `Equiv(Path(A, B), Equiv(A, B))` |
+
+## More examples
+
+These programs can be opened in the Playground:
+
+| Example | What it does |
+| --- | --- |
+| [cubical_circle](https://greckf.github.io/moonbit-plus-plus/playground.html#example=cubical_circle) | the loops of the circle are the integers: the whole proof (encode-decode) |
+| [cubical_torus](https://greckf.github.io/moonbit-plus-plus/playground.html#example=cubical_torus) | the torus is the product of two circles; every case is `refl` |
+| [cubical_multiset](https://greckf.github.io/moonbit-plus-plus/playground.html#example=cubical_multiset) | finite multisets: lists without an order, which functions have to respect |
+| [cubical_binary](https://greckf.github.io/moonbit-plus-plus/playground.html#example=cubical_binary) | binary and unary numbers are equal; addition and its laws are moved over |
+| [cubical_sets](https://greckf.github.io/moonbit-plus-plus/playground.html#example=cubical_sets) | set-level: the integers as a quotient, and unique proofs of equations |

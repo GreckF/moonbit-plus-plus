@@ -1,0 +1,115 @@
+// The torus is the product of two circles. In cubical type theory each case of
+// the proof is `refl`: both sides compute to the same point.
+
+#extension(cubical)
+
+enum Circle {
+  Base
+  Loop : Path(Circle::Base, Circle::Base)
+}
+
+// A point, two loops, and a square whose opposite sides are the same loop.
+enum Torus {
+  Point
+  LineA : Path(Torus::Point, Torus::Point)
+  LineB : Path(Torus::Point, Torus::Point)
+  Surface : PathP((i) => Path(Torus::LineA(i), Torus::LineA(i)), Torus::LineB, Torus::LineB)
+}
+
+fn to_circles(t : Torus) -> (Circle, Circle) {
+  match t {
+    Point => (Base, Base)
+    LineA(i) => (Loop(i), Base)
+    LineB(j) => (Base, Loop(j))
+    Surface(i, j) => (Loop(i), Loop(j))
+  }
+}
+
+fn from_circles(c : Circle, d : Circle) -> Torus {
+  match c {
+    Base =>
+      match d {
+        Base => Point
+        Loop(j) => LineB(j)
+      }
+    Loop(i) =>
+      match d {
+        Base => LineA(i)
+        Loop(j) => Surface(i, j)
+      }
+  }
+}
+
+fn there_and_back(t : Torus) -> Path(from_circles(to_circles(t).0, to_circles(t).1), t) {
+  match t {
+    Point => Path::refl
+    LineA(_) => Path::refl
+    LineB(_) => Path::refl
+    Surface(_, _) => Path::refl
+  }
+}
+
+fn back_and_there(c : Circle, d : Circle) -> Path(to_circles(from_circles(c, d)), (c, d)) {
+  match c {
+    Base =>
+      match d {
+        Base => Path::refl
+        Loop(_) => Path::refl
+      }
+    Loop(_) =>
+      match d {
+        Base => Path::refl
+        Loop(_) => Path::refl
+      }
+  }
+}
+
+let torus_equiv : Equiv(Torus, (Circle, Circle)) = Equiv::from_iso({
+  f: to_circles,
+  g: (p) => from_circles(p.0, p.1),
+  right: (p) => back_and_there(p.0, p.1),
+  left: (t) => there_and_back(t),
+})
+
+let torus_is_two_circles : Path(Torus, (Circle, Circle)) = Equiv::ua(torus_equiv)
+
+// The surface makes the two loops commute.
+let line_a : Path(Torus::Point, Torus::Point) = Torus::LineA
+
+let line_b : Path(Torus::Point, Torus::Point) = Torus::LineB
+
+fn commute() -> Path(line_a.trans(line_b), line_b.trans(line_a)) {
+  (k) => (i) => hcomp((j) => [
+    i = i0 => Torus::Point,
+    i = i1 => Torus::Surface(!k || j, k || j),
+  ], Torus::Surface(i && !k, i && k))
+}
+
+// Each time around a circle flips a Bool, so transport tells the loops of the
+// torus apart: it computes how often (mod 2) a loop goes around each circle.
+let flip : Equiv(Bool, Bool) = Equiv::from_iso({
+  f: (b) => not(b),
+  g: (b) => not(b),
+  right: (b) => match b { true => Path::refl; false => Path::refl },
+  left: (b) => match b { true => Path::refl; false => Path::refl },
+})
+
+fn Flip(c : Circle) -> Type {
+  match c {
+    Base => Bool
+    Loop(i) => Equiv::ua(flip)(i)
+  }
+}
+
+fn parity(p : Path(Torus::Point, Torus::Point)) -> (Bool, Bool) {
+  (
+    transp((i) => Flip(to_circles(p(i)).0), i0, false),
+    transp((i) => Flip(to_circles(p(i)).1), i0, false),
+  )
+}
+
+fn main {
+  println(parity(line_a))
+  println(parity(line_a.trans(line_b)))
+  println(parity(line_b.trans(line_a).trans(line_b)))
+}

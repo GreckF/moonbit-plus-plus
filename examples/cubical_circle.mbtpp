@@ -1,0 +1,170 @@
+// The loops of the circle are the integers: the fundamental group of the
+// circle, by the encode-decode method.
+
+#extension(cubical)
+
+enum Circle {
+  Base
+  Loop : Path(Circle::Base, Circle::Base)
+}
+
+// The integers: n, and -(n + 1).
+enum Z2 {
+  Pos(Nat)
+  NegSuc(Nat)
+}
+
+fn suc(x : Z2) -> Z2 {
+  match x {
+    Pos(n) => Pos(S(n))
+    NegSuc(Z) => Pos(Z)
+    NegSuc(S(n)) => NegSuc(n)
+  }
+}
+
+fn pred(x : Z2) -> Z2 {
+  match x {
+    Pos(Z) => NegSuc(Z)
+    Pos(S(n)) => Pos(n)
+    NegSuc(n) => NegSuc(S(n))
+  }
+}
+
+fn suc_pred(x : Z2) -> Path(suc(pred(x)), x) {
+  match x {
+    Pos(Z) => Path::refl
+    Pos(S(_)) => Path::refl
+    NegSuc(_) => Path::refl
+  }
+}
+
+fn pred_suc(x : Z2) -> Path(pred(suc(x)), x) {
+  match x {
+    Pos(_) => Path::refl
+    NegSuc(Z) => Path::refl
+    NegSuc(S(_)) => Path::refl
+  }
+}
+
+let suc_equiv : Equiv(Z2, Z2) = Equiv::from_iso({
+  f: suc,
+  g: pred,
+  right: suc_pred,
+  left: pred_suc,
+})
+
+// Over each point of the circle lie the integers; going around adds one.
+fn Cover(c : Circle) -> Type {
+  match c {
+    Base => Z2
+    Loop(i) => Equiv::ua(suc_equiv)(i)
+  }
+}
+
+// ---- from paths to integers ----
+
+fn[c : Circle] encode(p : Path(Circle::Base, c)) -> Cover(c) {
+  transp((i) => Cover(p(i)), i0, Pos(Z))
+}
+
+fn winding(p : Path(Circle::Base, Circle::Base)) -> Z2 {
+  encode(p)
+}
+
+// ---- from integers to loops ----
+
+let once : Path(Circle::Base, Circle::Base) = Circle::Loop
+
+fn power(n : Z2) -> Path(Circle::Base, Circle::Base) {
+  match n {
+    Pos(Z) => Path::refl
+    Pos(S(k)) => power(Pos(k)).trans(once)
+    NegSuc(Z) => once.sym()
+    NegSuc(S(k)) => power(NegSuc(k)).trans(once.sym())
+  }
+}
+
+// Moving along p.trans(q) is moving along p, then along q.
+fn[A : Type, x : A, y : A, z : A] along_trans(F : (A) -> Type, p : Path(x, y), q : Path(y, z), a : F(x)) -> Path(q.subst(F, p.subst(F, a)), p.trans(q).subst(F, a)) {
+  (j) => transp((i) => F(q(i || j)), j, transp((i) => F(hfill((k) => [i = i0 => x, i = i1 => q(k)], p(i), j)), i0, a))
+}
+
+// Moving along p, then back, changes nothing.
+fn[A : Type, x : A, y : A] along_sym(F : (A) -> Type, p : Path(x, y), a : F(x)) -> Path(p.sym().subst(F, p.subst(F, a)), a) {
+  (j) => transp((i) => F(p(!i && !j)), j, transp((i) => F(p(i && !j)), j, a))
+}
+
+// So one turn of the circle adds one, and one turn back subtracts one.
+fn forward(n : Z2) -> Path(once.subst(Cover, n), suc(n)) {
+  Equiv::ua_beta(suc_equiv, n)
+}
+
+fn backward(n : Z2) -> Path(once.sym().subst(Cover, n), pred(n)) {
+  suc_pred(n).sym().trans(forward(pred(n)).sym()).cong((m) => once.sym().subst(Cover, m)).trans(along_sym(Cover, once, pred(n)))
+}
+
+// Going around n times and counting gives n again.
+fn winding_power(n : Z2) -> Path(winding(power(n)), n) {
+  match n {
+    Pos(Z) => Path::refl
+    Pos(S(k)) =>
+      along_trans(Cover, power(Pos(k)), once, Pos(Z)).sym()
+      .trans(forward(winding(power(Pos(k)))))
+      .trans(winding_power(Pos(k)).cong(suc))
+    NegSuc(Z) => backward(Pos(Z))
+    NegSuc(S(k)) =>
+      along_trans(Cover, power(NegSuc(k)), once.sym(), Pos(Z)).sym()
+      .trans(backward(winding(power(NegSuc(k)))))
+      .trans(winding_power(NegSuc(k)).cong(pred))
+  }
+}
+
+// One more turn: a square between the powers of pred(n) and of n.
+fn turn(n : Z2) -> PathP((i) => Path(Circle::Base, Circle::Loop(i)), power(pred(n)), power(n)) {
+  match n {
+    Pos(Z) => (i) => (j) => Loop(i || !j)
+    Pos(S(k)) => (i) => (j) => hfill((l) => [j = i0 => Circle::Base, j = i1 => once(l)], power(Pos(k))(j), i)
+    NegSuc(k) => (i) => (j) => hfill((l) => [j = i0 => Circle::Base, j = i1 => once(!l)], power(NegSuc(k))(j), !i)
+  }
+}
+
+fn decode(c : Circle, n : Cover(c)) -> Path(Circle::Base, c) {
+  match c {
+    Base => power(n)
+    Loop(i) => (j) => hcomp((k) => [
+      i = i0 => power(pred_suc(n)(k))(j),
+      i = i1 => power(n)(j),
+      j = i0 => Circle::Base,
+      j = i1 => Circle::Loop(i),
+    ], turn(unglue(n))(i)(j))
+  }
+}
+
+// Every path is the one its number describes: by path induction only the
+// trivial path is left, and there both sides compute.
+fn[c : Circle] decode_encode(p : Path(Circle::Base, c)) -> Path(decode(c, encode(p)), p) {
+  p.j((d, q) => Path(decode(d, encode(q)), q), Path::refl)
+}
+
+let loops : Equiv(Path(Circle::Base, Circle::Base), Z2) = Equiv::from_iso({
+  f: winding,
+  g: power,
+  right: winding_power,
+  left: (p) => decode_encode(p),
+})
+
+// So the loops and the integers are the same type.
+let loops_are_integers : Path(Path(Circle::Base, Circle::Base), Z2) = Equiv::ua(loops)
+
+fn show(x : Z2) -> String {
+  match x {
+    Pos(n) => n.to_string()
+    NegSuc(n) => "-" + S(n).to_string()
+  }
+}
+
+fn main {
+  println(show(winding(power(Pos(3)))))
+  println(show(winding(power(Pos(2)).trans(once.sym()).trans(power(NegSuc(3))))))
+  println(show(transport(loops_are_integers, once.trans(once))))
+}
