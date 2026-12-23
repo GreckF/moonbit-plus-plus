@@ -72,6 +72,9 @@ error: Bad is not strictly positive: the constructor MkBad takes Bad to the left
 Recursive calls must be on parts of the arguments. Several functions can call each other, and the arguments
 can take turns getting smaller: the checker uses the size-change principle, so the Ackermann function and
 merging two lists are accepted. Local recursive functions, methods and `impl`s are checked too.
+When a method of an `impl` passes that `impl` to a generic function (`b` calls `twice(self)`, and `twice` only
+uses the method `a`), the checker assumes that all its methods are called, and may reject it; write the calls
+in `b` itself then.
 
 Recursion on numbers (`f(n - 1)` with `n : Int`) is not accepted, as an `Int` has no "parts". Use `Nat` or a
 loop, or write `#partial`:
@@ -151,6 +154,10 @@ fn main {
 - If a function has a lambda that uses an outer `let mut` variable, the type checker does not compute that
   function: the type of the lambda does not say that it changes variables. The arms of effect handlers are not
   restricted.
+- For the same reason, there is no error when such a lambda is given to a function that takes its parameter to
+  be pure: at run time, a proof of `f(()) === f(())` may then be about two different values. The type checker
+  does not compute such calls, so this proves no false proposition; but in the running program, an equation
+  obtained in this way need not hold.
 - The length of a mutable array changes too, so a field saying "the length of `data` is `len`" cannot simply be
   proved by `Refl`.
 
@@ -173,14 +180,14 @@ package that is not safe.
 | Feature | In safe mode |
 | --- | --- |
 | [Propositions](proofs.md) | `Prop` stays impredicative. Proofs cannot be eliminated into data, including proofs inside of data |
-| [Errors](errors.md) | Allowed. A function that returns a proof cannot raise errors |
+| [Errors](errors.md) | Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught |
 | [Algebraic effects](effects.md) | Allowed, and handlers are computed in types as usual; the results of operations are unknowns |
 | [async](async.md) | Allowed; the type checker never runs async functions |
 | [Staging](staging.md) | Allowed; generators have to pass the checks too |
 | [Controlled unfolding](unfolding.md) | Does not affect consistency. The checks see the definitions of opaque functions |
 | [Traits](traits.md) | Allowed; recursion between `impl`s has to end too. Trait objects are in `Type(1)` |
 | `derive` | Allowed; a derived method that is not structurally recursive counts as `#partial` |
-| [Cubical type theory](cubical.md) | Univalence and higher inductive types are available; the types of the indices of a proposition must be in `Type` |
+| [Cubical type theory](cubical.md) | Univalence and higher inductive types are available; the types of the indices of a proposition must be in `Type`, `Prop` is in `Type(1)`, and the types in [`PreType`](cubical.md) have no transport |
 | [Set-level](set-level.md) | Allowed; the K rule is consistent with having no `Glue` |
 
 ## What Is Trusted

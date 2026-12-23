@@ -119,3 +119,5 @@ MoonBit++ 的设计与实现所参考的文献。每条注明用在哪里；采�
     Elimination, and Effects. POPL 2020. — 类型不能依赖有效应的计算（`src/tt/kernel_purity.mbt`）。
 32. Agda 用户手册：Safe Agda. <https://agda.readthedocs.io/en/latest/language/safe-agda.html>
     — `--safe`：排除不一致的特性，导入的模块也必须是安全的（`check_imports`）。
+33. Agda 用户手册：Two-Level Type Theory. <https://agda.readthedocs.io/en/latest/language/two-level.html>
+    — 非纤维化类型的宇宙 `SSet`，内层的数据类型不能消去到外层；`PreType`（`src/tt/kernel_check.mbt`）。

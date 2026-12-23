@@ -27,7 +27,10 @@ fn main {
 - **错误类型**：`suberror Name { C(…) }`，或单个构造子的简写 `suberror Name(String)`。
 - **声明**：函数类型 `-> T raise E`；`raise` 不写类型时为 `Error`（任何错误）。
 - **抛出**：`raise e`。
-- **捕获**：`try e catch { 模式 => … }`，分支按错误的构造子匹配，没有匹配的错误继续向外抛出。
+- **捕获**：`try e catch { 模式 => … }`，分支按错误的构造子匹配，没有匹配的错误继续向外抛出：
+  外层的函数必须声明了它们，否则是错误（用 `_ => …` 捕获其余的错误）。
+- **检查**：声明了 `raise E` 的函数只能抛出类型为 `E` 的错误；声明了 `raise` 的函数可以抛出任何错误。需要
+  `(A) -> B raise` 的地方可以用 `(A) -> B raise E` 的函数。
 - **`try? e`**：得到 `Result[T, Error]`，不抛出。
 - Prelude 中的 `fail(msg)` 抛出 `Failure(msg)`。
 

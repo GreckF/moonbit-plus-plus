@@ -113,6 +113,11 @@ fn[A : Type, x : A, y : A] trans_refl(p : Path(x, y)) -> Path(p, trans(p, Path::
 | `fill((j) => A, (j) => [..], base, j)` | 它的填充 |
 | `Extension(A, phi, u)` | `A` 中在 `phi` 上等于 `u : Partial(phi, A)` 的元素；用 `inS(x)` 构造，用 `outS(x)` 取出 |
 
+区间 `I`、`IsOne(phi)`、`Partial(phi, A)`、`Extension(..)` 和由它们构成的函数类型没有传输和复合，它们在
+`PreType` 中，而不是 `Type` 中。返回这种类型的函数写作 `fn P(i : I) -> PreType { .. }`。在
+[安全模式](safe.md)中，它们不能用在需要传输的地方：路径、`transp`、`hcomp`、数据类型的字段，以及对高阶归纳类型
+的匹配的结果。
+
 没有类型标注时，复合的类型就是 `base` 的类型；也可以写 `hcomp[A](..)` 给出。
 
 ## Glue 与泛等公理

@@ -69,6 +69,8 @@ error: Bad is not strictly positive: the constructor MkBad takes Bad to the left
 
 递归调用必须在参数的一部分上进行。多个函数可以互相调用，几个参数可以轮流变小：检查器使用
 size-change 原理，所以 Ackermann 函数和归并都能通过。局部递归函数、方法和 `impl` 也在检查范围内。
+`impl` 的方法把 `impl` 自己传给泛型函数（在 `b` 中调用 `twice(self)`，而 `twice` 只用到方法 `a`）时，检查器
+认为所有方法都会被调用，可能因此拒绝；这时把用到的方法直接写在 `b` 里。
 
 在数上递归（`f(n - 1)`，`n : Int`）不会被接受，因为 `Int` 没有“部分”。可以改用 `Nat` 或循环，或者写
 `#partial`：
@@ -147,6 +149,9 @@ fn main {
 - 带循环和 `let mut` 的函数仍然可以在类型里计算，例如 `sum_to(5) === 10` 可以用 `Refl` 证明。
 - 函数里如果有 lambda 使用了外层的 `let mut` 变量，类型检查器就不计算这个函数：从 lambda 的类型看不出
   它会改变变量。效应处理器的分支不受此限制。
+- 同样的原因，把这样的 lambda 传给一个假定参数是纯函数的函数时，不会报错：`f(()) === f(())` 的证明在运行时
+  可能对应两个不同的值。类型检查器不计算这样的调用，所以这不能证明假命题；但在运行的程序中，由此得到的等式
+  不一定成立。
 - 可变数组的长度也会变，所以“`data` 的长度是 `len`”这样的字段不能直接用 `Refl` 证明。
 
 ## 导入
@@ -166,14 +171,14 @@ moonbitlang/core/math is a MoonBit package, which has no such checks
 | 特性 | 在安全模式中 |
 | --- | --- |
 | [命题](proofs.md) | `Prop` 仍是非直谓的。证明不能消去到数据，包括作为数据一部分的证明 |
-| [错误](errors.md) | 允许。返回证明的函数不能抛出错误 |
+| [错误](errors.md) | 允许。返回证明的函数不能抛出错误，也不能有未捕获的错误 |
 | [代数效应](effects.md) | 允许，处理器在类型里照常计算；操作的结果是未知数 |
 | [async](async.md) | 允许；类型检查器从不运行 async 函数 |
 | [分阶段元编程](staging.md) | 允许；生成器也要通过这些检查 |
 | [受控展开](unfolding.md) | 不影响可靠性。这些检查会看不透明函数的定义 |
 | [trait](traits.md) | 允许；`impl` 之间的递归也要终止。trait 对象在 `Type(1)` 中 |
 | `derive` | 允许；生成的方法若不是结构递归，就当作 `#partial` |
-| [立方类型论](cubical.md) | 泛等公理、高阶归纳类型都可用；命题的索引类型必须在 `Type` 中 |
+| [立方类型论](cubical.md) | 泛等公理、高阶归纳类型都可用；命题的索引类型必须在 `Type` 中，`Prop` 在 `Type(1)` 中，[`PreType`](cubical.md) 中的类型不能传输 |
 | [集合层面](set-level.md) | 允许；K 规则与没有 `Glue` 是一致的 |
 
 ## 可信的部分

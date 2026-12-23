@@ -29,7 +29,10 @@ fn main {
 - **Declaration**: function type `-> T raise E`; `raise` without a type means `Error` (any error).
 - **Raising**: `raise e`.
 - **Catching**: `try e catch { pattern => … }`. Arms match on the error's constructor; errors that
-  match no arm keep propagating outward.
+  match no arm keep propagating outward, and the enclosing function must declare them (`_ => …` catches
+  the rest).
+- **Checking**: a function declared with `raise E` can only raise errors of type `E`; one declared with
+  `raise` can raise any. A function `(A) -> B raise E` can be used where `(A) -> B raise` is expected.
 - **`try? e`**: produces a `Result[T, Error]` instead of raising.
 - `fail(msg)` in the Prelude raises `Failure(msg)`.
 

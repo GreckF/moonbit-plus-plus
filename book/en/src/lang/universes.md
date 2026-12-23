@@ -136,6 +136,9 @@ fn main {
 }
 ```
 
-The only exception are propositions: the check lets them be used for any parameter in `Type(u)`.
+The only exception are propositions: a type parameter that is found from the arguments can be a proposition, as
+in `id(h)` for a proof `h`. Written out, a proposition is not a `Type(u)`: `List[P]` is an error.
+
+`Prop` itself is in `Type(0)`; in [cubical type theory](cubical.md) it is in `Type(1)`.
 
 Levels are only used for checking. They do not affect how programs run, and are not in the compiled code.

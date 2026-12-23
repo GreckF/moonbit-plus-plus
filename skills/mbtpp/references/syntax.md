@@ -424,6 +424,7 @@ fn main {
 }
 ```
 
+- `raise E` 的函数只能抛出 `E`；`try` 没有捕获全的错误要由外层函数声明，否则加 `_ => …`。
 - `raise` 不写类型即 `Error`；`fail(msg)` 抛出 `Failure`；`e catch { … }` 要在同一行。
 - 检查时会抛出的调用计算为值 `raise e`，可以写进类型：`head(Nil) === raise Empty`。
 - 返回证明的函数不能声明 `raise`。

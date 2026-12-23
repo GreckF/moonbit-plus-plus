@@ -120,6 +120,11 @@ fn[A : Type, x : A, y : A] trans_refl(p : Path(x, y)) -> Path(p, trans(p, Path::
 | `fill((j) => A, (j) => [..], base, j)` | its filler |
 | `Extension(A, phi, u)` | the elements of `A` that are `u : Partial(phi, A)` on `phi`; made with `inS(x)`, used with `outS(x)` |
 
+The interval `I`, `IsOne(phi)`, `Partial(phi, A)`, `Extension(..)` and the function types made of them have no
+transport or composition: they are in `PreType`, not in `Type`. A function that returns such a type is written
+`fn P(i : I) -> PreType { .. }`. In [safe mode](safe.md) they cannot be used where transport is needed: in
+paths, `transp`, `hcomp`, the fields of datatypes, and the result of a match on a higher inductive type.
+
 Without a type annotation, the type of the composition is that of `base`; `hcomp[A](..)` gives it.
 
 ## Glue and univalence
