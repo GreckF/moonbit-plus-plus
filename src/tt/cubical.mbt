@@ -687,6 +687,9 @@ fn cub_rule(n : String, sp : Spine, lazily : Bool) -> Val? {
       match (a(0), a(1), force(a(2))) {
         (VLit(LStr(c)), VLit(LInt(k)), VCon(c2, args)) if c == c2 &&
           k < args.length() => Some(args[k].0)
+        // an element of an array
+        (VLit(LStr("[]")), VLit(LInt(k)), VArrLit(xs)) if k < xs.length() =>
+          Some(xs[k])
         _ => None
       }
     _ => None

@@ -118,6 +118,18 @@ fn run_prim(p : String, sp : Spine) -> Val? {
         }
         _ => None
       }
+    ("%abort", 1) => {
+      if aborted.val is None && force(args[0]) is VLit(LStr(s)) {
+        aborted.val = Some(s)
+      }
+      None
+    }
+    ("%panic", _) => {
+      if aborted.val is None {
+        aborted.val = Some("panic")
+      }
+      None
+    }
     _ => None
   }
 }

@@ -359,6 +359,39 @@ fn Machine::prim(
       effect_markers.val = effect_markers.val + 1
       RLit(LInt(effect_markers.val))
     }
+    // cubical type theory without transport or composition (see
+    // tt/cubical_run.mbt): the interval has only its ends
+    ("%i0" | "%i1", []) => RCon(p, [])
+    ("%imin", [RCon("%i1", _), r]) | ("%imax", [RCon("%i0", _), r]) => r
+    ("%imin" | "%imax", [r, _]) => r
+    ("%ineg", [RCon(e, _)]) => RCon(if e == "%i0" { "%i1" } else { "%i0" }, [])
+    ("%one", _) => RType
+    ("%plam", [_, _, _, f]) => f
+    ("%papp", [_, _, _, f, r]) => self.apply(f, r, Expl)
+    (p, _) if @tt.eliminator_layout(p) is Some((first, cons, nvars)) => {
+      let x = args[first + cons.length() + nvars]
+      let (k, own) = match x {
+        RCon(c, own) => (cons.search(c), own)
+        // a proof that is not computed (an axiom)
+        _ =>
+          match cons {
+            [c] => {
+              let n = @tt.con_info(c).map(ci => ci.nargs).unwrap_or(0)
+              (Some(0), Array::make(n, RType))
+            }
+            _ => (None, [])
+          }
+      }
+      guard k is Some(k) else { raise CAbort("no branch for " + show_rval(x)) }
+      let mut r = args[first + k]
+      for a in args[first + cons.length():] {
+        r = self.apply(r, a, Expl)
+      }
+      for a in own {
+        r = self.apply(r, a, Expl)
+      }
+      r
+    }
     ("%panic", _) => raise CAbort("panic")
     ("%abort", [RLit(LStr(s))]) => raise CAbort(s)
     ("%array_make", [RLit(LInt(n)), x]) => RArr(Array::make(n, x))
@@ -485,8 +518,27 @@ fn big_gcd(a : BigInt, b : BigInt) -> BigInt {
 }
 
 ///|
+/// Run the global `name` with the evaluator of the type checker, if it needs
+/// that (see tt/cubical_run.mbt).
+fn run_evaluator(
+  name : String,
+  write : (String) -> Unit,
+) -> Bool raise RunError {
+  if !@tt.needs_evaluator(name) {
+    return false
+  }
+  match @tt.run_with_evaluator(name, write) {
+    Some(msg) => raise RunError(msg)
+    None => true
+  }
+}
+
+///|
 /// Run `main` of the program that was last type checked.
 pub fn run_main(write : (String) -> Unit) -> Unit raise RunError {
+  if run_evaluator("main", write) {
+    return
+  }
   let m = { cache: {}, write, }
   let body = match @tt.global_body("main") {
     Some(b) => b
@@ -506,6 +558,9 @@ pub fn run_global(
   name : String,
   write : (String) -> Unit,
 ) -> Unit raise RunError {
+  if run_evaluator(name, write) {
+    return
+  }
   let m = { cache: {}, write, }
   let body = match @tt.global_body(name) {
     Some(b) => b

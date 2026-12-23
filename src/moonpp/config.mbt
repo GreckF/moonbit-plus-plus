@@ -152,45 +152,62 @@ fn package_imports(dir : String) -> Array[(String, String)] raise Failure {
 }
 
 ///|
-/// The order in which the files of a package are checked, if the package
-/// gives one: `options("mbtpp-order": [ "b.mbtpp", "a.mbtpp" ])` in its
-/// `moon.pkg` (or `"mbtpp-order"` in a `moon.pkg.json`).
-fn package_order(dir : String) -> Array[String]? raise Failure {
+/// The strings that the package in `dir` lists as its option `key`:
+/// `options("mbtpp-order": [ "b.mbtpp", "a.mbtpp" ])` in its `moon.pkg` (or
+/// `"mbtpp-order"` in a `moon.pkg.json`). `what` says what they are.
+fn package_list(
+  dir : String,
+  key : String,
+  what : String,
+) -> Array[String]? raise Failure {
+  let bad_item = file => {
+    die(dir + "/" + file + ": " + key.escape() + " lists " + what)
+  }
+  let bad = file => {
+    die(dir + "/" + file + ": " + key.escape() + " must be a list")
+  }
   match read_moon_file(dir + "/moon.pkg") {
     Some(f) =>
-      return match f.option("mbtpp-order") {
+      return match f.option(key) {
         Some(MList(xs)) =>
-          Some(
-            xs.map(x => {
-              match x {
-                MStr(s) => s
-                _ => die(dir + "/moon.pkg: \"mbtpp-order\" lists file names")
-              }
-            }),
-          )
-        Some(_) => die(dir + "/moon.pkg: \"mbtpp-order\" must be a list")
+          Some(xs.map(x => if x is MStr(s) { s } else { bad_item("moon.pkg") }))
+        Some(_) => bad("moon.pkg")
         None => None
       }
     None => ()
   }
   match read_json(dir + "/moon.pkg.json") {
     Some(j) =>
-      match (if j is Object(obj) { obj.get("mbtpp-order") } else { None }) {
+      match (if j is Object(obj) { obj.get(key) } else { None }) {
         Some(Array(xs)) =>
           Some(
             xs.map(x => {
-              match x {
-                String(s) => s
-                _ =>
-                  die(dir + "/moon.pkg.json: \"mbtpp-order\" lists file names")
+              if x is String(s) {
+                s
+              } else {
+                bad_item("moon.pkg.json")
               }
             }),
           )
-        Some(_) => die(dir + "/moon.pkg.json: \"mbtpp-order\" must be a list")
+        Some(_) => bad("moon.pkg.json")
         None => None
       }
     None => None
   }
+}
+
+///|
+/// The order in which the files of a package are checked, if the package
+/// gives one.
+fn package_order(dir : String) -> Array[String]? raise Failure {
+  package_list(dir, "mbtpp-order", "file names")
+}
+
+///|
+/// The language extensions of a package, those of its files aside:
+/// `options("mbtpp-extensions": [ "cubical" ])`.
+fn package_extensions(dir : String) -> Array[String] raise Failure {
+  package_list(dir, "mbtpp-extensions", "names of extensions").unwrap_or([])
 }
 
 ///|

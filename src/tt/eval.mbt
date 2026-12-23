@@ -102,6 +102,15 @@ pub fn app_val(f : Val, a : Val, i : Icit) -> Val {
     VLam(_, _, _, cl) if i != Impl =>
       match strict(a) {
         Some(r) if is_raise(r) => r
+        // a lambda with mutable state is run, as the functions of the
+        // program are (see exec.mbt)
+        Some(_) if unfold_everything.val &&
+          !(cl.body is Lam(_, _, _, _)) &&
+          needs_run(cl.body) =>
+          match run_callback(f, [a]) {
+            Some(v) => v
+            None => inst(cl, a)
+          }
         Some(_) => inst(cl, a)
         None => delayed_app(f, a, i)
       }

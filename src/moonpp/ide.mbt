@@ -64,7 +64,14 @@ fn cmd_ide(
     imports => (imports, None)
   }
   println(
-    ide_report(file, srcs, imports, import_error?, prelude=opts.prelude).stringify(),
+    ide_report(
+      file,
+      srcs,
+      imports,
+      import_error?,
+      prelude=opts.prelude,
+      extensions=package_extensions(dir),
+    ).stringify(),
   )
   true
 }
@@ -79,6 +86,7 @@ fn ide_report(
   imports : Array[@tt.Import],
   import_error? : String,
   prelude~ : Bool = true,
+  extensions~ : Array[String] = [],
 ) -> Json {
   let files = srcs.map(s => s.0)
   let diags : Array[Json] = []
@@ -86,7 +94,7 @@ fn ide_report(
     diags.push(diag(file, 1, 1, "error", msg))
   }
   let mut ok = true
-  @tt.check_package(srcs, prelude~, imports~) catch {
+  @tt.check_package(srcs, prelude~, imports~, extensions~) catch {
     @tt.CheckError(msg) => {
       ok = false
       match @tt.last_error {

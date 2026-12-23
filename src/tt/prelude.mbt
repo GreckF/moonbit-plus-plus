@@ -1166,23 +1166,22 @@ pub let prelude_src : String =
   #|  }
   #|}
   #|
+  #|// (the proofs are matched last: matching `p` first would make the next
+  #|// equations need the K rule, see cubical_tree.mbt)
   #|impl[T : DecEq] DecEq for List[T] with deq(a, b) {
   #|  match (a, b) {
   #|    (Nil, Nil) => Yes(Refl)
   #|    (Cons(x, xs), Cons(y, ys)) =>
   #|      match DecEq::deq(x, y) {
+  #|        No(n) => No(h => match h { Refl => n(Refl) })
   #|        Yes(p) =>
-  #|          match p {
-  #|            Refl =>
-  #|              match DecEq::deq(xs, ys) {
-  #|                Yes(q) =>
-  #|                  match q {
-  #|                    Refl => Yes(Refl)
-  #|                  }
-  #|                No(n) => No(h => match h { Refl => n(Refl) })
+  #|          match DecEq::deq(xs, ys) {
+  #|            No(n) => No(h => match h { Refl => n(Refl) })
+  #|            Yes(q) =>
+  #|              match (p, q) {
+  #|                (Refl, Refl) => Yes(Refl)
   #|              }
   #|          }
-  #|        No(n) => No(h => match h { Refl => n(Refl) })
   #|      }
   #|    (Nil, Cons(_, _)) => No(h => match h {})
   #|    (Cons(_, _), Nil) => No(h => match h {})
@@ -1193,18 +1192,15 @@ pub let prelude_src : String =
   #|  match (x, y) {
   #|    ((a1, b1), (a2, b2)) =>
   #|      match DecEq::deq(a1, a2) {
+  #|        No(n) => No(h => match h { Refl => n(Refl) })
   #|        Yes(p) =>
-  #|          match p {
-  #|            Refl =>
-  #|              match DecEq::deq(b1, b2) {
-  #|                Yes(q) =>
-  #|                  match q {
-  #|                    Refl => Yes(Refl)
-  #|                  }
-  #|                No(n) => No(h => match h { Refl => n(Refl) })
+  #|          match DecEq::deq(b1, b2) {
+  #|            No(n) => No(h => match h { Refl => n(Refl) })
+  #|            Yes(q) =>
+  #|              match (p, q) {
+  #|                (Refl, Refl) => Yes(Refl)
   #|              }
   #|          }
-  #|        No(n) => No(h => match h { Refl => n(Refl) })
   #|      }
   #|  }
   #|}
@@ -1213,25 +1209,19 @@ pub let prelude_src : String =
   #|  match (x, y) {
   #|    ((a1, b1, c1), (a2, b2, c2)) =>
   #|      match DecEq::deq(a1, a2) {
+  #|        No(n) => No(h => match h { Refl => n(Refl) })
   #|        Yes(p) =>
-  #|          match p {
-  #|            Refl =>
-  #|              match DecEq::deq(b1, b2) {
-  #|                Yes(q) =>
-  #|                  match q {
-  #|                    Refl =>
-  #|                      match DecEq::deq(c1, c2) {
-  #|                        Yes(r) =>
-  #|                          match r {
-  #|                            Refl => Yes(Refl)
-  #|                          }
-  #|                        No(n) => No(h => match h { Refl => n(Refl) })
-  #|                      }
-  #|                  }
+  #|          match DecEq::deq(b1, b2) {
+  #|            No(n) => No(h => match h { Refl => n(Refl) })
+  #|            Yes(q) =>
+  #|              match DecEq::deq(c1, c2) {
   #|                No(n) => No(h => match h { Refl => n(Refl) })
+  #|                Yes(r) =>
+  #|                  match (p, q, r) {
+  #|                    (Refl, Refl, Refl) => Yes(Refl)
+  #|                  }
   #|              }
   #|          }
-  #|        No(n) => No(h => match h { Refl => n(Refl) })
   #|      }
   #|  }
   #|}

@@ -94,7 +94,8 @@ fn check_files(
   let imports = load_imports(dir)
   // splices that call imported MoonBit functions (tt/ffi.mbt)
   install_ffi_host(dir, imports)
-  @tt.check_package(srcs, prelude=opts.prelude, imports~) catch {
+  let extensions = package_extensions(dir)
+  @tt.check_package(srcs, prelude=opts.prelude, imports~, extensions~) catch {
     @tt.CheckError(msg) => die(msg)
   }
   if opts.verbose && @tt.import_skipped.length() > 0 {

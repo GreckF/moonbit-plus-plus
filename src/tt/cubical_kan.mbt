@@ -289,7 +289,8 @@ fn transp_rule(l : Val, phi : Val, x : Val) -> Val? {
   let at = (r : Val) => {
     let w = force(ap(l, r))
     match (w, ty) {
-      (VPi(_, _, _, _, _), VPi(_, _, _, _, _)) => w
+      (VPi(_, _, _, _, _), VPi(_, _, _, _, _))
+      | (VRaises(_, _), VRaises(_, _)) => w
       (VData(a, _), VData(b, _)) if a == b => w
       _ => force(vsubst(d, r, ty))
     }
@@ -358,6 +359,34 @@ fn transp_rule(l : Val, phi : Val, x : Val) -> Val? {
       )
     }
     VData("%Sub", _) => None
+    // a new array
+    VData("Array", [(_, _)]) =>
+      match force(x) {
+        VArrLit(xs) => {
+          let elem = line(r => {
+            match at(r) {
+              VData(_, [(a, _)]) => a
+              w => w
+            }
+          })
+          Some(VArrLit(xs.map(v => vp("%transp", [elem, phi, v]))))
+        }
+        VPrim("%raise", _) as r => Some(r)
+        _ => None
+      }
+    // the result of a call that has effects
+    VRaises(_, _) => {
+      let result = line(r => {
+        match at(r) {
+          VRaises(a, _) => a
+          w => w
+        }
+      })
+      match force(x) {
+        VPrim("%raise", _) as r => Some(r)
+        x => Some(vp("%transp", [result, phi, x]))
+      }
+    }
     VPrim("%Glue", sp) => {
       let sp = sp.map(a => a.0)
       Some(transp_glue(r => sp.map(a => vsubst(d, r, a)), phi, x))
@@ -740,6 +769,30 @@ fn hcomp_rule(ty0 : Val, phi : Val, u : Val, u0 : Val) -> Val? {
           } else {
             None
           }
+        VArrLit(xs) => {
+          guard sp is [(elem, _)] &&
+            tube_all(phi, u, s => s is VArrLit(ys) && ys.length() == xs.length()) else {
+            return None
+          }
+          Some(
+            VArrLit(
+              xs.mapi((k, x) => {
+                hcomp_v(
+                  elem,
+                  [
+                    (
+                      phi,
+                      i => {
+                        vp("%conarg", [VLit(LStr("[]")), VLit(LInt(k)), at(i)])
+                      },
+                    ),
+                  ],
+                  x,
+                )
+              }),
+            ),
+          )
+        }
         VCon(c, args) => {
           if di.builtin || !tube_all(phi, u, s => s is VCon(c2, _) && c2 == c) {
             return None

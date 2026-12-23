@@ -46,6 +46,8 @@ pub let derived_lines : Array[Int32]
 
 pub fn effect_of(Val) -> (Bool, Val?)
 
+pub fn eliminator_layout(String) -> (Int32, Array[String], Int32)?
+
 pub fn empty_cxt(@parser.Pos) -> Cxt
 
 pub fn env_push(Array[Val], Val) -> Array[Val]
@@ -142,6 +144,8 @@ pub fn nat_lit(Tm) -> Int32?
 
 pub let nat_natives : Map[String, (String, Int32)]
 
+pub fn needs_evaluator(String) -> Bool
+
 pub fn new_meta() -> Int32
 
 pub fn nf(Array[Val], Tm) -> Tm
@@ -177,6 +181,8 @@ pub fn quote_full(Int32, Val) -> Tm
 pub fn raise_val(Val) -> Val
 
 pub fn restore_metas(Array[Val?]) -> Unit
+
+pub fn run_with_evaluator(String, (String) -> Unit) -> String?
 
 pub fn setup() -> Unit
 

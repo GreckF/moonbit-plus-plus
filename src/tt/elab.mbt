@@ -136,6 +136,17 @@ fn global_entry(cxt : Cxt, name : String) -> GEntry raise ElabError {
 ///|
 /// The error for a name not found: `@pkg.f` of a package not imported says so.
 fn[T] unknown_name(cxt : Cxt, x : String) -> T raise ElabError {
+  if !cubical() &&
+    (
+      cubical_names.contains(x) ||
+      x is ("Path" | "Partial" | "Equiv" | "IsProp" | "IsSet" | "Contr")
+    ) {
+    cxt.fail(
+      "unknown name " +
+      x +
+      " (for cubical type theory, put `#extension(cubical)` at the top of the file)",
+    )
+  }
   if not_cubical.contains(x) {
     cxt.fail(
       x +

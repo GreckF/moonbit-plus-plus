@@ -1416,6 +1416,12 @@ pub fn runtime_code() -> String {
 pub fn generate_files(
   imports : Array[(String, String)],
 ) -> Array[(String, String)] raise CodegenError {
+  // (transport computes on types, which compiled code does not have)
+  if @tt.cubical() {
+    raise CodegenError(
+      "packages of cubical type theory cannot be compiled to MoonBit; run them with `moonpp run`",
+    )
+  }
   if !@tt.globals.contains("main") {
     raise CodegenError("no main function")
   }
