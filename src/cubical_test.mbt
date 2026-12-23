@@ -490,12 +490,13 @@ test "cubical: winding numbers of the circle" {
         #|}
       ),
     ),
-  content=(
-    #|3
-  #|-2
-  #|45
-  #|
-  ))
+    content=(
+      #|3
+      #|-2
+      #|45
+      #|
+    ),
+  )
 }
 
 ///|
@@ -534,17 +535,18 @@ test "cubical: programs with transport are run" {
         #|}
       ),
     ),
-  content=(
-    #|false
-  #|true
-  #|[false, true]
-  #|(true, false)
-  #|(false, 3)
-  #|[1, 2, 3, 4]
-  #|caught 3
-  #|end true
-  #|runtime error: boom
-  ))
+    content=(
+      #|false
+      #|true
+      #|[false, true]
+      #|(true, false)
+      #|(false, 3)
+      #|[1, 2, 3, 4]
+      #|caught 3
+      #|end true
+      #|runtime error: boom
+    ),
+  )
 }
 
 ///|
@@ -570,11 +572,12 @@ test "cubical: programs without transport are run by the interpreter" {
         #|}
       ),
     ),
-  content=(
-    #|6
-  #|45
-  #|
-  ))
+    content=(
+      #|6
+      #|45
+      #|
+    ),
+  )
 }
 
 ///|
@@ -616,8 +619,10 @@ test "cubical: no K rule" {
         #|}
       ),
     ),
-  content=(#|t.mbtpp:3:3: error: cannot match on a value of type x === x without the K rule: the index x is also in its parameters. Its indices must be distinct variables or constructors applied to such; generalize them with `match e as x in T return R`
-  ))
+    content=(
+      #|t.mbtpp:3:3: error: cannot match on a value of type x === x without the K rule: the index x is also in its parameters. Its indices must be distinct variables or constructors applied to such; generalize them with `match e as x in T return R`
+    ),
+  )
 }
 
 ///|
@@ -632,8 +637,10 @@ test "cubical: no K rule in tactics" {
         #|}
       ),
     ),
-  content=(#|t.mbtpp:4:3: error: cannot match on a value of type x === x without the K rule: the index x is also in its parameters. Its indices must be distinct variables or constructors applied to such; generalize them with `match e as x in T return R`
-  ))
+    content=(
+      #|t.mbtpp:4:3: error: cannot match on a value of type x === x without the K rule: the index x is also in its parameters. Its indices must be distinct variables or constructors applied to such; generalize them with `match e as x in T return R`
+    ),
+  )
 }
 
 ///|
@@ -644,11 +651,12 @@ test "cubical: no proof irrelevance" {
         #|fn[P : Prop] irr(p : P, q : P) -> Path(p, q) { (_) => p }
       ),
     ),
-  content=(
-    #|t.mbtpp:2:48: error: this path does not have the expected end at _ = i1:
-  #|  expected: q
-  #|  actual:   p
-  ))
+    content=(
+      #|t.mbtpp:2:48: error: this path does not have the expected end at _ = i1:
+      #|  expected: q
+      #|  actual:   p
+    ),
+  )
 }
 
 ///|
@@ -659,11 +667,12 @@ test "cubical: no uniqueness of paths" {
         #|fn[A : Type, x : A, y : A] sep(p : Path(x, y), q : Path(x, y)) -> Path(p, q) { (_) => p }
       ),
     ),
-  content=(
-    #|t.mbtpp:2:80: error: this path does not have the expected end at _ = i1:
-  #|  expected: q
-  #|  actual:   p
-  ))
+    content=(
+      #|t.mbtpp:2:80: error: this path does not have the expected end at _ = i1:
+      #|  expected: q
+      #|  actual:   p
+    ),
+  )
 }
 
 ///|
@@ -674,11 +683,12 @@ test "cubical: transport along a constant line is not the identity by definition
         #|fn[A : Type] coe_id(a : A) -> Path(transp((_) => A, i0, a), a) { (_) => a }
       ),
     ),
-  content=(
-    #|t.mbtpp:2:66: error: this path does not have the expected end at _ = i0:
-  #|  expected: transp((_) => A, i0, a)
-  #|  actual:   a
-  ))
+    content=(
+      #|t.mbtpp:2:66: error: this path does not have the expected end at _ = i0:
+      #|  expected: transp((_) => A, i0, a)
+      #|  actual:   a
+    ),
+  )
 }
 
 ///|
@@ -689,8 +699,10 @@ test "cubical: a line of types must be constant where transp is the identity" {
         #|fn[A : Type, B : Type] f(p : Path(A, B), i : I, a : A) -> B { transp((j) => p(j), i, a) }
       ),
     ),
-  content=(#|t.mbtpp:2:63: error: transp: the line of types is not constant when i = i1: (j) => p(j)
-  ))
+    content=(
+      #|t.mbtpp:2:63: error: transp: the line of types is not constant when i = i1: (j) => p(j)
+    ),
+  )
 }
 
 ///|
@@ -702,12 +714,13 @@ test "cubical: the clauses of a system must agree" {
         #|fn[A : Type, x : A, y : A] g(i : I, j : I) -> Partial(i || j, A) { [i = i1 => x, j = i1 => y] }
       ),
     ),
-  content=(
-    #|t.mbtpp:3:68: error: the clauses of the system disagree when i = i1 && j = i1:
-  #|  x
-  #|  is not
-  #|  y
-  ))
+    content=(
+      #|t.mbtpp:3:68: error: the clauses of the system disagree when i = i1 && j = i1:
+      #|  x
+      #|  is not
+      #|  y
+    ),
+  )
 }
 
 ///|
@@ -718,8 +731,10 @@ test "cubical: a partial element must be defined everywhere it should" {
         #|fn[A : Type, x : A, y : A] f(i : I) -> Partial(i || !i, A) { [i = i0 => x] }
       ),
     ),
-  content=(#|t.mbtpp:2:62: error: this system is defined when i = i0, but it should be when i = i1 || i = i0
-  ))
+    content=(
+      #|t.mbtpp:2:62: error: this system is defined when i = i0, but it should be when i = i1 || i = i0
+    ),
+  )
 }
 
 ///|
@@ -730,11 +745,12 @@ test "cubical: paths have a direction" {
         #|fn[A : Type, x : A, y : A] f(p : Path(x, y)) -> Path(y, x) { p }
       ),
     ),
-  content=(
-    #|t.mbtpp:2:62: error: type mismatch
-  #|  expected: Path(y, x)
-  #|  actual:   Path(x, y)
-  ))
+    content=(
+      #|t.mbtpp:2:62: error: type mismatch
+      #|  expected: Path(y, x)
+      #|  actual:   Path(x, y)
+    ),
+  )
 }
 
 ///|
@@ -746,11 +762,12 @@ test "cubical: the interval is not Bool" {
         #|fn g(i : I) -> Bool { i }
       ),
     ),
-  content=(
-    #|t.mbtpp:3:23: error: type mismatch
-  #|  expected: Bool
-  #|  actual:   I
-  ))
+    content=(
+      #|t.mbtpp:3:23: error: type mismatch
+      #|  expected: Bool
+      #|  actual:   I
+    ),
+  )
 }
 
 ///|
@@ -771,11 +788,12 @@ test "cubical: functions respect path constructors" {
         #|}
       ),
     ),
-  content=(
-    #|t.mbtpp:8:3: error: the case of Loop(i) does not agree with its boundary when i = i0:
-  #|  expected: true
-  #|  actual:   false
-  ))
+    content=(
+      #|t.mbtpp:8:3: error: the case of Loop(i) does not agree with its boundary when i = i0:
+      #|  expected: true
+      #|  actual:   false
+    ),
+  )
 }
 
 ///|
@@ -797,10 +815,11 @@ test "cubical: path constructors must be matched" {
         #|}
       ),
     ),
-  content=(
-    #|t.mbtpp:9:3: error: match is not exhaustive; missing case(s):
-  #|  Merid(_, _)
-  ))
+    content=(
+      #|t.mbtpp:9:3: error: match is not exhaustive; missing case(s):
+      #|  Merid(_, _)
+    ),
+  )
 }
 
 ///|
@@ -812,11 +831,12 @@ test "cubical: patterns of points do not respect paths" {
         #|fn f(c : Circle) -> Bool { c is Base }
       ),
     ),
-  content=(
-    #|t.mbtpp:3:30: error: the case of Loop(i) does not agree with its boundary when i = i0:
-  #|  expected: true
-  #|  actual:   false
-  ))
+    content=(
+      #|t.mbtpp:3:30: error: the case of Loop(i) does not agree with its boundary when i = i0:
+      #|  expected: true
+      #|  actual:   false
+    ),
+  )
 }
 
 ///|
@@ -828,8 +848,10 @@ test "cubical: matches on higher inductive types are pure" {
         #|fn f(c : Circle) -> Bool { guard c is Base else { return false }; true }
       ),
     ),
-  content=(#|t.mbtpp:3:36: error: a match on a type with path constructors must be pure: without errors, effects or mutable variables
-  ))
+    content=(
+      #|t.mbtpp:3:36: error: a match on a type with path constructors must be pure: without errors, effects or mutable variables
+    ),
+  )
 }
 
 ///|
@@ -841,8 +863,10 @@ test "cubical: higher inductive constructors are not injective" {
         #|fn f(a : Bool, b : Bool, p : Tr::In(a) === Tr::In(b)) -> a === b { match p { Refl => Refl } }
       ),
     ),
-  content=(#|t.mbtpp:3:68: error: cannot match on a value of type In(a) === In(b) without the K rule: the index In(b) is not a variable. Its indices must be distinct variables or constructors applied to such; generalize them with `match e as x in T return R`
-  ))
+    content=(
+      #|t.mbtpp:3:68: error: cannot match on a value of type In(a) === In(b) without the K rule: the index In(b) is not a variable. Its indices must be distinct variables or constructors applied to such; generalize them with `match e as x in T return R`
+    ),
+  )
 }
 
 ///|
@@ -854,8 +878,10 @@ test "cubical: higher inductive constructors are not disjoint" {
         #|fn f(p : Int2::Pos(Z) === Int2::Neg(Z)) -> Int { match p { } }
       ),
     ),
-  content=(#|t.mbtpp:3:50: error: cannot match on a value of type Pos(0) === Neg(0) without the K rule: the index Neg(0) is not a variable. Its indices must be distinct variables or constructors applied to such; generalize them with `match e as x in T return R`
-  ))
+    content=(
+      #|t.mbtpp:3:50: error: cannot match on a value of type Pos(0) === Neg(0) without the K rule: the index Neg(0) is not a variable. Its indices must be distinct variables or constructors applied to such; generalize them with `match e as x in T return R`
+    ),
+  )
 }
 
 ///|
@@ -867,8 +893,10 @@ test "cubical: no eliminations of propositions into types" {
         #|fn[A : Prop, B : Prop] f(o : Or(A, B)) -> Bool { match o { L(_) => true; R(_) => false } }
       ),
     ),
-  content=(#|t.mbtpp:3:50: error: cannot eliminate a proof of Or into a type that is not a proposition
-  ))
+    content=(
+      #|t.mbtpp:3:50: error: cannot eliminate a proof of Or into a type that is not a proposition
+    ),
+  )
 }
 
 ///|
@@ -879,8 +907,10 @@ test "set-level cubical: no Glue in the set-level theory" {
         #|fn f(A : Type) -> Type { Glue(A, []) }
       ),
     ),
-  content=(#|t.mbtpp:2:26: error: there are no Glue types with #extension(set-level-cubical): univalence contradicts the uniqueness of identity proofs
-  ))
+    content=(
+      #|t.mbtpp:2:26: error: there are no Glue types with #extension(set-level-cubical): univalence contradicts the uniqueness of identity proofs
+    ),
+  )
 }
 
 ///|
@@ -893,8 +923,10 @@ test "extensions: unknown" {
         #|let a : Int = 1
       ),
     ),
-  content=(#|t.mbtpp:1:12: error: unknown extension foo (the extensions are cubical and set-level-cubical)
-  ))
+    content=(
+      #|t.mbtpp:1:12: error: unknown extension foo (the extensions are cubical and set-level-cubical)
+    ),
+  )
 }
 
 ///|
@@ -908,8 +940,10 @@ test "extensions: only one level" {
         #|let a : Int = 1
       ),
     ),
-  content=(#|t.mbtpp:2:12: error: the extensions cubical and set-level-cubical cannot be used together
-  ))
+    content=(
+      #|t.mbtpp:2:12: error: the extensions cubical and set-level-cubical cannot be used together
+    ),
+  )
 }
 
 ///|
@@ -923,8 +957,10 @@ test "extensions: at the top of the file" {
         #|#extension(cubical)
       ),
     ),
-  content=(#|t.mbtpp:3:1: parse error: #extension(..) must come before the declarations of the file
-  ))
+    content=(
+      #|t.mbtpp:3:1: parse error: #extension(..) must come before the declarations of the file
+    ),
+  )
 }
 
 ///|
@@ -938,6 +974,39 @@ test "extensions: needed for paths" {
         #|}
       ),
     ),
-  content=(#|t.mbtpp:1:26: error: unknown name Path (for cubical type theory, put `#extension(cubical)` at the top of the file)
+    content=(
+      #|t.mbtpp:1:26: error: unknown name Path (for cubical type theory, put `#extension(cubical)` at the top of the file)
+    ),
+  )
+}
+
+///|
+test "cubical: derive(DecEq) without the K rule" {
+  inspect(
+    @mbtpp.run_source(
+      "t.mbtpp",
+      (
+        #|#extension(cubical)
+        #|enum Shape {
+        #|  Rect(Int, Int, Bool)
+        #|  Dot
+        #|  Many(List[Int], Int)
+        #|} derive(DecEq)
+        #|
+        #|struct P {
+        #|  x : Int
+        #|  y : String
+        #|} derive(DecEq)
+        #|
+        #|fn main {
+        #|  println(DecEq::deq(Rect(1, 2, true), Rect(1, 2, true)) is Yes(_))
+        #|  println(DecEq::deq(Rect(1, 2, true), Rect(1, 3, true)) is Yes(_))
+        #|}
+      ),
+    ),
+  content=(
+    #|true
+  #|false
+  #|
   ))
 }

@@ -382,16 +382,25 @@ fn struct_body(tr : String, fields : Array[String]) -> String {
 /// `Yes(Refl)` when `DecEq::deq(x_k, y_k)` proves each pair equal: the
 /// proofs are matched with `Refl`, which unifies the fields; otherwise `No`
 /// with the refutation of the pair (by matching an equality of the values).
+/// Without the K rule (cubical type theory) the proofs are matched last: the
+/// refutation of the second pair after unifying the first one would need it.
+/// (So the type of a field cannot depend on another field there.)
 fn deq_chain(xs : Array[String], ys : Array[String]) -> String {
+  let late = cubical()
   let mut code = "Yes(Refl)"
+  if late {
+    for k = xs.length() - 1; k >= 0; k = k - 1 {
+      code = "match p\{k} { Refl => " + code + " }"
+    }
+  }
   for k = xs.length() - 1; k >= 0; k = k - 1 {
     code = "match DecEq::deq(" +
       xs[k] +
       ", " +
       ys[k] +
-      ") { Yes(p\{k}) => match p\{k} { Refl => " +
-      code +
-      " }; No(n\{k}) => No(h => match h { Refl => n\{k}(Refl) }) }"
+      ") { Yes(p\{k}) => " +
+      (if late { code } else { "match p\{k} { Refl => " + code + " }" }) +
+      "; No(n\{k}) => No(h => match h { Refl => n\{k}(Refl) }) }"
   }
   code
 }
