@@ -92,6 +92,7 @@ fn check_files(
     srcs.push((relative(f, cwd), src))
   }
   let imports = load_imports(dir)
+  check_dependencies(opts, dir, srcs.map(s => s.1), [])
   // splices that call imported MoonBit functions (tt/ffi.mbt)
   install_ffi_host(dir, imports)
   let extensions = package_extensions(dir)
@@ -105,6 +106,47 @@ fn check_files(
     }
   }
   imports
+}
+
+///|
+/// The packages that a safe package imports are checked too (each is
+/// checked as its extensions say; `check_package` compares these). `srcs`:
+/// the sources of the package in `dir`; `users`: the packages that import
+/// it.
+fn check_dependencies(
+  opts : Options,
+  dir : String,
+  srcs : Array[String],
+  users : Array[String],
+) -> Unit raise Failure {
+  if !@tt.has_checks(@tt.package_switches(package_extensions(dir), srcs)) {
+    return
+  }
+  for imp in package_imports(dir) {
+    let (path, _) = imp
+    guard mbtpp_package_dir(path, dir) is Some(pd) else { continue }
+    if users.contains(path) {
+      die("the package " + path + " imports itself")
+    }
+    let files = ordered_files(pd, package_files(pd)).map(f => {
+      let src = @fs.read_file_to_string(f) catch {
+        @fs.IOError(msg) => die("cannot read " + f + ": " + msg)
+      }
+      (relative(f, current_dir()), src)
+    })
+    let imports = load_imports(pd)
+    check_dependencies(opts, pd, files.map(f => f.1), [..users, path])
+    install_ffi_host(pd, imports)
+    @tt.check_package(
+      files,
+      prelude=opts.prelude,
+      imports~,
+      extensions=package_extensions(pd),
+    ) catch {
+      @tt.CheckError(msg) => die("in the package " + path + ": " + msg)
+      _ => die("in the package " + path)
+    }
+  }
 }
 
 ///|

@@ -66,6 +66,43 @@ fn mooncakes_package_dir(pkg : String, dir : String) -> String? {
 }
 
 ///|
+/// The directory of package `pkg`, imported by the package in `dir`, if it
+/// is written in MoonBit++. (A package that also has MoonBit files is not:
+/// they are not checked.)
+fn mbtpp_package_dir(pkg : String, dir : String) -> String? {
+  if pkg.has_prefix("moonbitlang/core/") {
+    return None
+  }
+  let pd = match mooncakes_package_dir(pkg, dir) {
+    Some(pd) => pd
+    None => {
+      guard local_package_dir(pkg, dir) is Some(pd) else { return None }
+      pd
+    }
+  }
+  if package_files(pd).is_empty() ||
+    list_dir(pd)
+    .iter()
+    .any(f => f.has_suffix(".mbt") && !f.has_suffix("test.mbt")) {
+    None
+  } else {
+    Some(pd)
+  }
+}
+
+///|
+/// The extensions of the package in `dir`: those of its configuration, and
+/// those of its files.
+fn all_extensions(dir : String) -> Array[String] raise Failure {
+  let srcs = package_files(dir).map(f => {
+    @fs.read_file_to_string(f) catch {
+      @fs.IOError(msg) => die("cannot read " + f + ": " + msg)
+    }
+  })
+  @tt.package_switches(package_extensions(dir), srcs)
+}
+
+///|
 /// Where the interface of package `pkg` is.
 fn find_mbti(pkg : String, dir : String) -> String? {
   let core = "moonbitlang/core/"
@@ -102,7 +139,8 @@ fn load_imports(dir : String) -> Array[@tt.Import] raise Failure {
     let src = @fs.read_file_to_string(mbti) catch {
       @fs.IOError(msg) => die("cannot read " + mbti + ": " + msg)
     }
-    out.push({ pkg_alias, path, mbti: src, })
+    let extensions = mbtpp_package_dir(path, dir).map(all_extensions)
+    out.push({ pkg_alias, path, mbti: src, extensions, })
   }
   out
 }

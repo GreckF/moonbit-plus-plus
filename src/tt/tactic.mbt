@@ -336,18 +336,9 @@ fn run_tactics_in(
           new_goals.push(h)
           clauses.push({ pats: [out.pat], cond: None, body: h.meta, })
         }
-        solve_goal(
-          g,
-          match_term(
-            g.cxt,
-            g.cxt.lvl,
-            [sval],
-            [],
-            clauses,
-            g.ty,
-            Match([Var(g.cxt.lvl - 1 - l)], clauses),
-          ),
-        )
+        let plain = Match([Var(g.cxt.lvl - 1 - l)], clauses)
+        let t = match_term(g.cxt, g.cxt.lvl, [sval], [], clauses, g.ty, plain)
+        solve_goal(g, if cubical() { k_mark("%match", plain, t) } else { t })
       }
       TRewrite(_, h, rev) => {
         let (th, hty) = infer_ins(g.cxt, h)

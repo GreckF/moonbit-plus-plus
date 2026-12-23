@@ -259,3 +259,68 @@ test "the directories of a path" {
     ),
   )
 }
+
+///|
+test "config: a safe package imports safe packages" {
+  let dir = scratch("safe")
+  let mbti = "package \"u/geo/shapes\"\n\npub fn area(Int) -> Int\n"
+  write_files(dir, [
+    ("moon.work", "members = [\n  \"./app\",\n  \"./geo\",\n  \"./raw\",\n]\n"),
+    ("app/moon.mod", "name = \"u/app\"\n"),
+    ("geo/moon.mod", "name = \"u/geo\"\n"),
+    ("raw/moon.mod", "name = \"u/raw\"\n"),
+    (
+      "app/main/moon.pkg", "import {\n  \"u/geo/shapes\",\n}\n\noptions(\"mbtpp-extensions\": [ \"safe\" ])\n",
+    ),
+    ("app/raw/moon.pkg", "import {\n  \"u/raw/shapes\",\n}\n"),
+    ("geo/shapes/moon.pkg", ""),
+    ("geo/shapes/pkg.generated.mbti", mbti),
+    ("raw/shapes/moon.pkg", ""),
+    ("raw/shapes/pkg.generated.mbti", mbti),
+    ("raw/shapes/a.mbt", "pub fn area(x : Int) -> Int { x }\n"),
+  ])
+  let main = dir + "/app/main"
+  let opts : Options = {
+    prelude: true,
+    verbose: false,
+    compiled: false,
+    output: None,
+    args: [],
+  }
+  write_file(main + "/a.mbtpp", "fn f(x : Int) -> Int { @shapes.area(x) }\n")
+  let check = (src : String) => {
+    write_file(dir + "/geo/shapes/a.mbtpp", src)
+    ignore(check_files(opts, main, package_files(main))) catch {
+      Failure(msg) => return msg.replace_all(old=dir, new="..")
+    }
+    "ok"
+  }
+  let area = "pub fn area(x : Int) -> Int { x * x }\n"
+  inspect(
+    check("#extension(safe)\n" + area),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    check(area),
+    content=(
+      #|../app/main/a.mbtpp:1:1: error: a package with #extension(safe) can only import packages with #extension(safe), but u/geo/shapes is not checked with positivity(on), termination(on), purity(on), type-in-type(off), axioms(off)
+    ),
+  )
+  // the imported package is checked too
+  inspect(
+    check("#extension(safe)\nfn bad(n : Int) -> False { bad(n) }\n" + area),
+    content=(
+      #|in the package u/geo/shapes: ../geo/shapes/a.mbtpp:2:1: error: cannot show that bad terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  debug_inspect(
+    load_imports(dir + "/app/raw").map(i => (i.path, i.extensions)),
+    content=(
+      #|[("u/raw/shapes", None)]
+    ),
+  )
+}

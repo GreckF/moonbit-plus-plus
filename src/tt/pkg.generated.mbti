@@ -82,6 +82,8 @@ pub fn global_val(String) -> Val
 
 pub let globals : Map[String, GEntry]
 
+pub fn has_checks(Array[String]) -> Bool
+
 pub fn head_tm(Int32, Tm) -> Tm
 
 pub let import_skipped : Array[String]
@@ -165,6 +167,8 @@ pub fn nf(Array[Val], Tm) -> Tm
 pub fn normalize(Tm) -> String
 
 pub fn only_in_rows(Tm) -> Bool
+
+pub fn package_switches(Array[String], Array[String]) -> Array[String]
 
 pub fn param_labels(String) -> Array[(String, Bool)?]?
 
@@ -411,6 +415,7 @@ pub(all) struct Import {
   pkg_alias : String
   path : String
   mbti : String
+  extensions : Array[String]?
 }
 
 pub(all) enum LVar {

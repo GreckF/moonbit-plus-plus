@@ -61,7 +61,12 @@ fn cmd_ide(
   let (imports, import_error) = try load_imports(dir) catch {
     Failure(msg) => ([], Some(msg))
   } noraise {
-    imports => (imports, None)
+    imports =>
+      try check_dependencies(opts, dir, srcs.map(s => s.1), []) catch {
+        Failure(msg) => (imports, Some(msg))
+      } noraise {
+        _ => (imports, None)
+      }
   }
   println(
     ide_report(

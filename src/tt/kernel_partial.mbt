@@ -61,7 +61,12 @@ fn k_partial_use(
       show_partial(n) +
       " may not return a value, and the type " +
       c.show(ty) +
-      " is not known to be inhabited",
+      " is not known to be inhabited" +
+      (if n == "Array::op_get" {
+        "\nhint: `xs.get(i)` gives an Option"
+      } else {
+        ""
+      }),
     )
   }
 }

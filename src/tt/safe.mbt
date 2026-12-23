@@ -209,3 +209,94 @@ fn is_user_def(name : String) -> Bool {
     None => decl_pos.contains(name) || impl_pos.contains(name)
   }
 }
+
+///|
+/// The extensions of a package, given by its configuration (`extensions`) and
+/// by its files (`srcs`), as in its configuration.
+pub fn package_switches(
+  extensions : Array[String],
+  srcs : Array[String],
+) -> Array[String] {
+  let out = extensions.copy()
+  for src in srcs {
+    let found = @parser.parse_extensions(src) catch { _ => [] }
+    for x in found {
+      out.push(show_switch(x.1, x.2))
+    }
+  }
+  out
+}
+
+///|
+/// Do the extensions of a package (see `package_switches`) switch on checks,
+/// which its imports need too?
+pub fn has_checks(extensions : Array[String]) -> Bool {
+  let exts = listed_extensions(extensions) catch { _ => return false }
+  let (_, on) = read_extensions(exts) catch { _ => return false }
+  on.any()
+}
+
+///|
+/// What a package proves depends on what it imports: the checks `on` of a
+/// package must be on in the packages that it imports (which are checked
+/// with them, see `check_files` in moonpp).
+fn check_imports(
+  on : Checks,
+  exts : Array[(Pos, String, Bool)],
+  imports : Array[Import],
+) -> Unit raise ElabError {
+  guard on.any() else { return }
+  let pos = match exts.iter().find_first(x => x.0.line > 0) {
+    Some(x) => x.0
+    // (given by the configuration of the package)
+    None => { line: file_stride + 1, col: 1, }
+  }
+  for im in imports {
+    guard im.extensions is Some(l) else {
+      raise ElabError(
+        pos,
+        "a package with " +
+        on.show() +
+        " can only import packages with " +
+        on.show() +
+        ", but " +
+        im.path +
+        " is a MoonBit package, which has no such checks",
+      )
+    }
+    let (_, theirs) = read_extensions(listed_extensions(l)) catch {
+      ElabError(_, msg) | CheckError(msg) =>
+        raise ElabError(pos, "in " + im.path + ": " + msg)
+      _ => raise ElabError(pos, "in " + im.path + ": bad extensions")
+    }
+    let missing = on.missing_in(theirs)
+    if !missing.is_empty() {
+      raise ElabError(
+        pos,
+        "a package with " +
+        on.show() +
+        " can only import packages with " +
+        on.show() +
+        ", but " +
+        im.path +
+        " is not checked with " +
+        missing.join(", "),
+      )
+    }
+  }
+}
+
+///|
+fn Checks::show(self : Checks) -> String {
+  if self.all() {
+    return "#extension(safe)"
+  }
+  let none : Checks = {
+    positivity: false,
+    termination: false,
+    purity: false,
+    universes: false,
+    no_axioms: false,
+  }
+  "#extension(" + self.missing_in(none).join(", ") + ")"
+}

@@ -439,8 +439,16 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       k_partial_use(c, n, rest(2), ty)
       (t, ty)
     }
-    (Global("%handle"), _) =>
-      c.fail("internal error: the kernel cannot infer the type of a handler")
+    (Global("%handle"), [(m, _), (d, _), (b, _), .. more]) => {
+      k_dispatch(c, d)
+      let (b, ty) = k_infer(c, b)
+      let t = apps(Global("%handle"), [
+        (erase_levels(m), Expl),
+        (erase_levels(d), Expl),
+        (b, Expl),
+      ])
+      k_apply(c, t, ty, more.to_owned())
+    }
     (Global("%raise"), _) =>
       (apps(h, args.map(a => (k_infer(c, a.0).0, a.1))), any_val())
     // a redex (`match` on an expression, see `with_motive`)

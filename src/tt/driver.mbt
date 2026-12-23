@@ -129,10 +129,14 @@ fn check_src(
 ///|
 /// An imported MoonBit package: the alias it is referred to with
 /// (`@alias.name`), its path, and the text of its `.mbti` interface.
+/// `extensions`: those of the package if it is written in MoonBit++ (as
+/// `package_switches` gives them); a MoonBit package has none, and is not
+/// safe.
 pub(all) struct Import {
   pkg_alias : String
   path : String
   mbti : String
+  extensions : Array[String]?
 }
 
 ///|
@@ -185,16 +189,7 @@ pub fn check_package(
   setup()
   last_error.clear()
   prelude_nat.val = true
-  let exts : Array[(Pos, String, Bool)] = []
-  for x in extensions {
-    let (_, n, on) = @parser.parse_extension(x) catch {
-      _ =>
-        raise CheckError(
-          "error: \"mbtpp-extensions\": " + x + " is not an extension",
-        )
-    }
-    exts.push(({ line: 0, col: 0, }, n, on))
-  }
+  let exts = listed_extensions(extensions)
   for k = 0; k < files.length(); k = k + 1 {
     // (a parse error is reported below)
     let found = @parser.parse_extensions(
@@ -208,6 +203,12 @@ pub fn check_package(
     }
   }
   let (level, on) = read_extensions(exts) catch {
+    ElabError(p, msg) => {
+      last_error.push((p, msg))
+      raise CheckError(package_pos(files, p) + ": error: " + msg)
+    }
+  }
+  check_imports(on, exts, imports) catch {
     ElabError(p, msg) => {
       last_error.push((p, msg))
       raise CheckError(package_pos(files, p) + ": error: " + msg)
@@ -258,6 +259,22 @@ pub fn check_package(
       raise CheckError(package_pos(files, p) + ": error: " + msg + hints)
     }
   }
+}
+
+///|
+/// The extensions given by the configuration of a package.
+fn listed_extensions(
+  extensions : Array[String],
+) -> Array[(Pos, String, Bool)] raise CheckError {
+  extensions.map(x => {
+    let (_, n, on) = @parser.parse_extension(x) catch {
+      _ =>
+        raise CheckError(
+          "error: \"mbtpp-extensions\": " + x + " is not an extension",
+        )
+    }
+    ({ line: 0, col: 0, }, n, on)
+  })
 }
 
 ///|

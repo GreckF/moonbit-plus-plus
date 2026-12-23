@@ -464,7 +464,10 @@ fn k_constructor(
           ", so " +
           k_base(d) +
           " cannot be in " +
-          show_universe(l2.known())
+          show_universe(l2.known()) +
+          "\nhint: `enum D : .. -> " +
+          show_universe(l.known()) +
+          "` declares a datatype of that universe"
         })
       _ => ()
     }

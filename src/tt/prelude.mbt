@@ -141,6 +141,11 @@ pub let prelude_src : String =
   #|fn[T] Array::op_set(self : Array[T], i : Int, x : T) -> Unit = "%array_set"
   #|fn[T] Array::push(self : Array[T], x : T) -> Unit = "%array_push"
   #|
+  #|// the element at `i`, if there is one
+  #|fn[T] Array::get(self : Array[T], i : Int) -> Option[T] {
+  #|  if i >= 0 && i < self.length() { Some(self[i]) } else { None }
+  #|}
+  #|
   #|// the elements from `start` to `end` (excluded), e.g. for `[x, ..rest]`
   #|fn[T] Array::slice(self : Array[T], start : Int, end : Int) -> Array[T] {
   #|  let out : Array[T] = Array::new()

@@ -207,7 +207,7 @@ test "wrong index" {
     content=(
       #|t.mbtpp:5:38: error: type mismatch
       #|  expected: Vector[Int](1)
-      #|  actual:   Vector[?867(_)](0)
+      #|  actual:   Vector[?872(_)](0)
     ),
   )
 }
@@ -265,7 +265,7 @@ test "a run that cannot finish keeps the call folded" {
     content=(
       #|t.mbtpp:2:37: error: type mismatch
       #|  expected: abs(x) === x
-      #|  actual:   ?865(x) === ?865(x)
+      #|  actual:   ?870(x) === ?870(x)
     ),
   )
   // arrays are mutable
@@ -279,7 +279,7 @@ test "a run that cannot finish keeps the call folded" {
     content=(
       #|t.mbtpp:2:31: error: type mismatch
       #|  expected: first(()) === 1
-      #|  actual:   ?866 === ?866
+      #|  actual:   ?871 === ?871
     ),
   )
 }
@@ -405,7 +405,7 @@ test "indexing an empty vector" {
     content=(
       #|t.mbtpp:32:36: error: type mismatch
       #|  expected: Fin(0)
-      #|  actual:   Fin(S(?871(_)))
+      #|  actual:   Fin(S(?876(_)))
     ),
   )
 }
@@ -418,8 +418,8 @@ test "ill-typed object term" {
     ),
     content=(
       #|t.mbtpp:26:40: error: type mismatch
-      #|  expected: Term(Empty, TArr(?866(_), TInt))
-      #|  actual:   Term(?868(_), TInt)
+      #|  expected: Term(Empty, TArr(?871(_), TInt))
+      #|  actual:   Term(?873(_), TInt)
     ),
   )
 }
@@ -431,7 +431,7 @@ test "unbound object variable" {
     content=(
       #|t.mbtpp:26:37: error: type mismatch
       #|  expected: Elem(Empty, TInt)
-      #|  actual:   Elem(Ext(?867(_), ?868(_)), ?868(_))
+      #|  actual:   Elem(Ext(?872(_), ?873(_)), ?873(_))
     ),
   )
 }
@@ -669,7 +669,7 @@ test "file order: a hint when a later file's function is needed" {
     content=(
       #|facts.mbtpp:1:36: error: type mismatch
       #|  expected: Shape::area(Sq(3)) === 9
-      #|  actual:   ?865 === ?865
+      #|  actual:   ?870 === ?870
       #|hint: Shape::area is defined in shapes.mbtpp, which is checked after facts.mbtpp, so its definition could not be used here; the error may come from that. Files are checked in dictionary order; to check shapes.mbtpp first, list it in the package's moon.pkg: options("mbtpp-order": [ "shapes.mbtpp", ... ])
     ),
   )
