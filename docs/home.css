@@ -17,7 +17,7 @@ code, pre { font-family: var(--mono); font-variant-ligatures: none; }
 .hero h1 b { color: var(--accent); font-weight: inherit; letter-spacing: -0.12em; }
 .hero p { margin: 0 0 24px; font-size: 19px; }
 .hero .small { font-size: 15px; color: var(--muted); margin: 24px 0 0; }
-.hero img { display: block; width: min(38vw, 420px); height: auto; }
+.hero img { display: block; width: min(36vw, 390px); height: auto; margin-top: 28px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .actions .button { font-size: 16px; padding: 10px 20px; }
 
@@ -86,7 +86,7 @@ footer p { margin: 0 0 6px; }
   .panel header p { flex-basis: 100%; }
   .hero { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .hero > div { padding: 36px 0 28px; }
-  .hero img { width: min(68vw, 300px); margin: 0 auto; }
+  .hero img { width: min(68vw, 290px); margin: 0 auto; }
   .hero p { font-size: 17px; }
   .group ul { grid-template-columns: minmax(0, 1fr); }
   h2 { font-size: 24px; }
