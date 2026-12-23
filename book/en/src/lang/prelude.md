@@ -37,4 +37,4 @@ Methods on built-in types:
 | `String` | `+`, `==`, `compare`, `length`, `s[i]`, `substring(start, end)`, `to_string` |
 | `Char` | `==`, `compare`, `to_int`, `to_string` |
 | `Bool` | `==`, `not`, `to_string` |
-| `Array[T]` | `Array::make(n, x)`, `Array::new()`, `length`, `size` (`Nat`), `xs[i]`, `xs[i] = v`, `push` |
+| `Array[T]` | `Array::make(n, x)`, `Array::new()`, `length`, `size` (`Nat`), `xs[i]`, `xs.get(i)` (an `Option`), `xs[i] = v`, `push` |

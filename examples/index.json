@@ -21,7 +21,8 @@
       { "name": "proofs", "zh": "关于自然数、列表和向量的证明", "en": "Proofs about natural numbers, lists and vectors" },
       { "name": "struct_proof", "zh": "字段中带有证明的结构体", "en": "A struct that carries a proof in a field" },
       { "name": "stlc", "zh": "简单类型 λ 演算，证明它的进展性", "en": "Simply typed lambda calculus, with a proof of progress" },
-      { "name": "unfolding", "zh": "受控展开：不透明的定义", "en": "Controlled unfolding: opaque definitions" }
+      { "name": "unfolding", "zh": "受控展开：不透明的定义", "en": "Controlled unfolding: opaque definitions" },
+      { "name": "safe", "zh": "安全模式与宇宙多态", "en": "Safe mode and universe polymorphism" }
     ]
   },
   {

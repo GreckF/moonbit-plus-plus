@@ -104,3 +104,18 @@ MoonBit++ 的设计与实现所参考的文献。每条注明用在哪里；采�
    （[编译到 MoonBit](../../book/src/interop/compile.md#nat)，`src/codegen/natlike.mbt`）。
 13. Edwin Brady. Idris 2: Quantitative Type Theory in Practice. ECOOP 2021.
    — Idris 2 把形状与 `Nat` 相同的类型编译为整数；同上。
+
+## 安全模式
+
+27. Antonius J. C. Hurkens. A Simplification of Girard's Paradox. TLCA 1995, LNCS 902.
+    — `Type : Type` 的不一致性；作为测试（[safe.md](safe.md)，`src/safe_test.mbt`）。
+28. Mario Carneiro. The Type Theory of Lean. 硕士论文, 2019.
+    — 宇宙层级与层级多态（[safe.md](safe.md)，`src/tt/kernel_level.mbt`）。
+29. Chin Soon Lee, Neil D. Jones, Amir M. Ben-Amram. The Size-Change Principle for Program Termination.
+    POPL 2001. — 终止检查（`src/tt/termination.mbt`）。
+30. The Lean Language Reference：Definitions. <https://lean-lang.org/doc/reference/latest/Definitions/Definitions/>
+    — 不透明的常量，它的类型必须有值；`#partial`（`src/tt/kernel_partial.mbt`）。
+31. Pierre-Marie Pédrot, Nicolas Tabareau. The Fire Triangle: How to Mix Substitution, Dependent
+    Elimination, and Effects. POPL 2020. — 类型不能依赖有效应的计算（`src/tt/kernel_purity.mbt`）。
+32. Agda 用户手册：Safe Agda. <https://agda.readthedocs.io/en/latest/language/safe-agda.html>
+    — `--safe`：排除不一致的特性，导入的模块也必须是安全的（`check_imports`）。

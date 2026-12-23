@@ -1,0 +1,117 @@
+// Safe mode: with this extension, a proof is a proof. Datatypes are strictly
+// positive, recursion ends, universes have levels, types do not depend on
+// mutable state, and there are no axioms.
+#extension(safe)
+
+// ---- 1. Universe levels: `Type` is in `Type(1)`, which is in `Type(2)`, ...
+
+// A definition can be for all levels: `u` is one of its parameters.
+struct Monoid.{u} {
+  carrier : Type(u)
+  unit : carrier
+  op : (carrier, carrier) -> carrier
+}
+
+// The levels that are not written are found.
+fn fold(m : Monoid, xs : List[m.carrier]) -> m.carrier {
+  match xs {
+    Nil => m.unit
+    Cons(x, rest) => (m.op)(x, fold(m, rest))
+  }
+}
+
+let nat_add : Monoid.{0} = { carrier: Nat, unit: 0, op: (a, b) => a + b }
+
+// Types, with pairs: a monoid in the next universe.
+let types : Monoid.{1} = { carrier: Type, unit: Unit, op: (a, b) => (a, b) }
+
+lemma sum_ok() -> fold(nat_add, Cons(1, Cons(2, Cons(3, Nil)))) === 6 { Refl }
+
+let triple : fold(types, Cons(Int, Cons(Bool, Nil))) = (7, (true, ()))
+
+// A constructor that takes a type makes the datatype larger.
+enum Exp : [T] -> Type(1) {
+  Num(Int) : Exp[Int]
+  Less(Exp[Int], Exp[Int]) : Exp[Bool]
+  If[T](Exp[Bool], Exp[T], Exp[T]) : Exp[T]
+}
+
+fn[T] Exp::eval(self : Exp[T]) -> T {
+  match self {
+    Num(n) => n
+    Less(a, b) => a.eval() < b.eval()
+    If(c, t, e) => if c.eval() { t.eval() } else { e.eval() }
+  }
+}
+
+// ---- 2. Recursion
+
+// Calls on parts of the arguments: any order, any number of functions.
+fn merge(xs : List[Int], ys : List[Int]) -> List[Int] {
+  match (xs, ys) {
+    (Nil, ys) => ys
+    (xs, Nil) => xs
+    (Cons(x, xs1), Cons(y, ys1)) =>
+      if x <= y {
+        Cons(x, merge(xs1, Cons(y, ys1)))
+      } else {
+        Cons(y, merge(Cons(x, xs1), ys1))
+      }
+  }
+}
+
+// Nobody knows whether this ends. A partial function runs, but the type
+// checker does not compute it, and its result type must have a value.
+#partial
+fn collatz(n : Int) -> Int {
+  if n <= 1 {
+    0
+  } else if n % 2 == 0 {
+    1 + collatz(n / 2)
+  } else {
+    1 + collatz(3 * n + 1)
+  }
+}
+
+// ---- 3. Mutable state
+
+// Loops and `let mut` are as usual, and are computed in types.
+fn sum_to(n : Int) -> Int {
+  let mut s = 0
+  for i in 0..<n {
+    s = s + i
+  }
+  s
+}
+
+lemma sum_to_ok() -> sum_to(5) === 10 { Refl }
+
+// What is read from an array may be another value the next time: a type can
+// only speak of it through a name.
+struct Checked {
+  value : Int
+  ok : (value <= 100) === true
+}
+
+fn read(xs : Array[Int], i : Int) -> Option[Checked] {
+  match xs.get(i) {
+    None => None
+    Some(x) =>
+      match reflect(x <= 100) {
+        IsTrue(p) => Some({ value: x, ok: p })
+        IsFalse(_) => None
+      }
+  }
+}
+
+fn main {
+  println(fold(nat_add, Cons(4, Cons(5, Nil))))
+  println(triple.0)
+  println(Exp::If(Less(Num(1), Num(2)), Num(10), Num(20)).eval())
+  println(merge(Cons(1, Cons(4, Nil)), Cons(2, Cons(3, Nil))))
+  println(collatz(27))
+  match read([5, 500], 0) {
+    Some(c) => println(c.value)
+    None => println("none")
+  }
+}

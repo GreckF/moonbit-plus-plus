@@ -14,6 +14,7 @@
 * Indexed Inductive Types and Dependent Pattern Matching
 * 编译器：翻译到 MoonBit，MoonBit 类型能表达的部分生成原生 MoonBit 代码
 * 完整的de Morgan Cubical Type Theory 支持
+* 安全模式：正性、终止性、纯粹性检查与 Lean 4 风格的宇宙多态，使证明可靠
 * Tactic系统
 * 完整的代数效应
 * 2LTT风格的分阶段元编程
@@ -120,7 +121,8 @@ moonpp run --compiled          # 编译到 MoonBit 并用 `moon run` 运行
 `node scripts/check-book.mjs` 检查其中的示例）。设计说明见
 [doc/mbtpp/proposal.md](doc/mbtpp/proposal.md)（代数效应见
 [doc/mbtpp/effects.md](doc/mbtpp/effects.md)，分阶段元编程见
-[doc/mbtpp/staging.md](doc/mbtpp/staging.md)），实现说明见
+[doc/mbtpp/staging.md](doc/mbtpp/staging.md)，安全模式见
+[doc/mbtpp/safe.md](doc/mbtpp/safe.md)），实现说明见
 [doc/mbtpp/implementation.md](doc/mbtpp/implementation.md)，参考文献见
 [doc/mbtpp/references.md](doc/mbtpp/references.md)。
 

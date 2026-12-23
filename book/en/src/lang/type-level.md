@@ -32,7 +32,8 @@ exceptions are run, staying folded when the run cannot finish (see
 
 ## Time limits
 
-There is no termination checking, so a computation during type checking may never end. The checking
+By default there is no termination checking (see [Safe Mode](safe.md)), so a computation during type
+checking may never end. The checking
 of each definition is therefore limited in time, 30 seconds by default; beyond that, the definition
 fails, with the function being evaluated at that moment:
 

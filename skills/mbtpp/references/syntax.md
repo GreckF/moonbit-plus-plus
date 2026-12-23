@@ -65,7 +65,8 @@ fn main {
 
 ## 类型
 
-- `Type : Type`（逻辑不一致，有意的取舍）；`Prop : Type` 是命题的宇宙，证明无关。
+- 默认 `Type : Type`（逻辑不一致，有意的取舍）；`Prop : Type` 是命题的宇宙，证明无关。要可靠的证明，用
+  [安全模式](#安全模式)。
 - 函数类型：`(Int, Int) -> Int`、依赖的 `(n : Nat, v : Vector[Int](n)) -> Int`、
   `forall x y : A, P(x, y)`、`[T](x : T) -> T`、`(A) -> B raise E`、`(A) -> B!E`（效应）。
 - 类型就是值：`Array[Int]`、`Vector[T](n)` 是普通应用，`[...]` 给隐式参数，`(...)` 给显式参数。
@@ -506,3 +507,32 @@ fn main {
 - `Id::subst_prop(p, motive, px)`：`motive` 返回 `Prop` 的 `subst`。
 - 程序中与 Prelude 同名的类型取代 Prelude 的（连同其方法与实例）。
 - `moonpp --no-prelude` 关闭 Prelude。
+
+## 安全模式
+
+文件开头写 `#extension(safe)`（整个包有效；或 `moon.pkg` 的 `"mbtpp-extensions": [ "safe" ]`），可与 `cubical`、
+`set-level-cubical` 同用。等于打开 `positivity`、`termination`、`purity`、`type-in-type(off)`、`axioms(off)`，
+每项也可单独打开；`safe` 不能与 `termination(off)` 等同时出现。
+
+```moonbit
+#extension(safe)
+
+struct Monoid.{u} {
+  carrier : Type(u)
+  unit : carrier
+  op : (carrier, carrier) -> carrier
+}
+
+let nat_add : Monoid.{0} = { carrier: Nat, unit: 0, op: (a, b) => a + b }
+
+fn main {
+  println((nat_add.op)(2, 3))
+}
+```
+
+- 宇宙：`Type` 即 `Type(0)`，`Type : Type(1)`；层级参数 `f.{u, v}`，表达式 `u + 1`、`max(u, v)`；没有累积性。
+  构造子带类型参数的 GADT 写 `enum E : [T] -> Type(1)`。
+- 递归在参数的一部分上（`Nat`、`List` 等，不能是 `Int`）；否则写 `#partial`，它在证明里不计算，类型要有值。
+- `xs[i]`、`abort` 要求类型有值；对抽象的元素类型用 `xs.get(i)`（返回 `Option`）。
+- 类型不能谈论 `let mut` 变量、数组元素、有效应的调用；先用 `let x = …` 命名。
+- 只能导入同样安全的 MoonBit++ 包，不能导入 MoonBit 包（包括 `moonbitlang/core`）。

@@ -111,7 +111,7 @@
   "starts a new argument group" flag; unification compares the flags, and
   application requires a whole group. Implicit binders attach to the following
   explicit group. A function with no parameters takes one `Unit` argument.
-- `Type : Type`; `Prop : Type` is impredicative and proof irrelevant.
+- `Type : Type` (with levels in [safe mode](safe.md)); `Prop : Type` is impredicative and proof irrelevant.
   Matching on a proof is only allowed into a proposition unless the datatype is
   a subsingleton (such as `===`).
 - `match` compiles to a core `Match` over a list of scrutinees and clauses with
@@ -141,7 +141,7 @@
   the interpreter and the uniform code represent code by a closure. The
   splices of stage 0 are gone from the definitions once a package is
   checked.
-- There is no termination or positivity checking, so type checking can loop.
+- By default there is no termination or positivity checking, so type checking can loop; see [safe mode](safe.md).
 
 ## Differences from the original description
 

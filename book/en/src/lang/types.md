@@ -4,7 +4,8 @@
 
 - `Type : Type`: types are values, and the type of a type is `Type`. This makes the logic
   inconsistent (false propositions can be proved), a deliberate trade-off like the lack of
-  termination checking; see [Propositions and proofs](proofs.md).
+  termination checking; see [Propositions and proofs](proofs.md). In [safe mode](safe.md) universes have
+  levels, see [Universe Polymorphism](universes.md).
 - `Prop : Type`: the universe of propositions. Values of types in `Prop` are proofs; proofs are irrelevant, so any two proofs of the same type are considered equal.
   See [Propositions and proofs](proofs.md).
 

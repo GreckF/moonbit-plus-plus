@@ -2,7 +2,8 @@
 
 ## Language
 
-- No termination checking or strict positivity checking (by design): you can "prove" false propositions.
+- By default there is no termination checking or strict positivity checking (by design): you can "prove" false propositions. For proofs to rely on, use [safe mode](lang/safe.md).
+- The checks of [safe mode](lang/safe.md) are not machine-verified; safe packages cannot import MoonBit packages; the termination check does not accept recursion on `Int`.
 - No automation tactics such as `simp`, `omega`, or `auto`. For the limits of algebraic effects, see [Algebraic Effects](lang/effects.md#limitations).
 - Recursive local functions cannot use the `let mut` variables around them.
 - `Show` does not quote strings and characters inside containers: `println(Some("x"))` prints

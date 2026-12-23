@@ -7,6 +7,7 @@ expressions while checking proofs, so many equalities follow directly by computa
 - [lemma](lemma.md): declaring theorems.
 - [Tactics](tactics.md): building proofs step by step with `proof { … }`.
 - [Controlled Unfolding](unfolding.md): `#opaque` functions that unfold during checking only where asked.
+- [Safe Mode](safe.md): `#extension(safe)` rules out "proofs" of false propositions.
 
 User-defined propositions are enums whose universe is `Prop`:
 
@@ -22,8 +23,9 @@ lemma and_comm[A : Prop, B : Prop](p : And[A, B]) -> And[B, A] {
 }
 ```
 
-> There is no termination checking and no strict positivity checking: recursive functions and
-> recursive proofs are accepted as they are, so false propositions can be "proved".
+> By default there is no termination checking and no strict positivity checking: recursive functions
+> and recursive proofs are accepted as they are, so false propositions can be "proved".
+> [Safe mode](safe.md) switches on these checks.
 >
 > Propositions are proof irrelevant: two proofs of a proposition are equal, and a proof is
 > eliminated only into a proposition, or into any type when the proposition is a subsingleton (at

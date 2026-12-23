@@ -80,7 +80,7 @@ options(
 - main 包用 `"is-main": true`（`moon fmt` 改写成的 `pkgtype(kind: "executable")` 也认）。
 - `"mbtpp-order"`：先检查列出的文件。文件默认按文件名字典序检查，证明需要计算的函数必须在先检查的
   文件中。
-- `"mbtpp-extensions": [ "cubical" ]`：为包打开立方类型论。
+- `"mbtpp-extensions": [ "cubical" ]`：为包打开立方类型论；`"safe"` 打开安全模式。
 - 旧格式 `moon.mod.json`、`moon.pkg.json` 也能读；新版 `moon` 不接受 `moon.mod.json`，在根目录
   `moon fmt` 迁移。
 

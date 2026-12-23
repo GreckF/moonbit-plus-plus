@@ -31,8 +31,8 @@ enum Torus {
 
 The path may be between paths (`Surface`), and its ends may mention earlier constructors and the
 arguments of this one. As an expression `Circle::Loop` is a path, so `Loop(i)` is an element of
-`Circle`, and `Loop(i0)` is `Base` by definition. As for other types, strict positivity is not
-checked.
+`Circle`, and `Loop(i0)` is `Base` by definition. As for other types, strict positivity is
+only checked with `positivity` (see [Safe Mode](safe.md)).
 
 ## Matching
 

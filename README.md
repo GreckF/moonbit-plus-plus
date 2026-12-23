@@ -16,6 +16,8 @@ errors and `async`, it adds
 * a compiler to MoonBit, which generates native MoonBit code for the parts
   MoonBit's types can express
 * full support for de Morgan cubical type theory
+* a safe mode, where proofs can be relied on: positivity, termination, purity
+  and Lean 4-style universe polymorphism
 * a tactic system
 * full algebraic effects
 * staged metaprogramming in the style of 2LTT
@@ -140,7 +142,8 @@ and [book/src](book/src) (an [mdBook](https://github.com/rust-lang/mdBook):
 notes are in [doc/mbtpp/proposal.md](doc/mbtpp/proposal.md) (algebraic effects:
 [doc/mbtpp/effects.md](doc/mbtpp/effects.md), staged metaprogramming:
 [doc/mbtpp/staging.md](doc/mbtpp/staging.md), cubical type theory:
-[doc/mbtpp/cubical.md](doc/mbtpp/cubical.md), in Chinese), the implementation in
+[doc/mbtpp/cubical.md](doc/mbtpp/cubical.md), safe mode:
+[doc/mbtpp/safe.md](doc/mbtpp/safe.md), in Chinese), the implementation in
 [doc/mbtpp/implementation.md](doc/mbtpp/implementation.md), and the references in
 [doc/mbtpp/references.md](doc/mbtpp/references.md).
 
