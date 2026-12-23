@@ -11,7 +11,7 @@
 /// take one).
 fn runtime_fns() -> Array[String] {
   let out : Array[String] = []
-  for line in runtime_src.split("\n") {
+  for line in [runtime_src, kan_src].join("\n").split("\n") {
     let l = line.to_owned()
     let rest = if l.has_prefix("fn[") {
       match l.find("] ") {
@@ -105,6 +105,13 @@ fn source_name(n : String) -> String {
 /// The functions and global `let`s of the program (not of the Prelude)
 /// without a native version, with the reason (`moonpp build --verbose`).
 pub fn native_report(
+  imports : Array[(String, String)],
+) -> Array[(String, String)] {
+  in_mode(() => native_report_of(imports))
+}
+
+///|
+fn native_report_of(
   imports : Array[(String, String)],
 ) -> Array[(String, String)] {
   let g = Gen::new(imports)

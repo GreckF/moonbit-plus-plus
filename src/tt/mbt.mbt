@@ -562,10 +562,6 @@ pub(all) struct MbtHint {
 pub fn mbt_hints(
   native_fns : (Array[String]) -> Array[String],
 ) -> Array[MbtHint] {
-  // these packages are not compiled
-  if cubical() {
-    return []
-  }
   let in_package = (n : String) => {
     match global_files.get(n) {
       Some(f) => source_files.contains(f)

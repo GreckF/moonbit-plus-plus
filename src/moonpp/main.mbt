@@ -450,7 +450,8 @@ fn compile(opts : Options, path : String?) -> (String, String) raise Failure {
       $|
       $|Each `.mbtpp` file of the package is compiled to the `.mbt` file of the
       $|same name in `\{pkg}/`; `mbtpp_prelude.mbt` has the prelude, `mbtpp_imports.mbt`
-      $|the glue for imported MoonBit packages and `mbtpp_runtime.mbt` the runtime.
+      $|the glue for imported MoonBit packages and `mbtpp_runtime.mbt` the runtime
+      $|(`mbtpp_cubical.mbt`: that of transport and composition, if they are used).
       $|
     ),
   )

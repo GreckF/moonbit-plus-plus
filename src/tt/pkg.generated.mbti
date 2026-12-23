@@ -28,6 +28,12 @@ pub fn clause_body_val(Array[Val], Int32, Clause) -> Val
 
 pub fn clause_guard_val(Array[Val], Int32, Clause) -> Val?
 
+pub fn code_case(String) -> CodeCase?
+
+pub fn code_tele(String) -> CodeTele
+
+pub fn compiles_transport() -> Bool
+
 pub fn con_info(String) -> ConInfo?
 
 pub fn[T] concat(Array[T], Array[T]) -> Array[T]
@@ -104,6 +110,8 @@ pub fn is_prop_type(Array[Val?], Val) -> Bool
 
 pub fn is_raise(Val) -> Bool
 
+pub fn is_special(String) -> Bool
+
 pub let last_error : Array[(@parser.Pos, String)]
 
 pub fn lit_same(@parser.Lit, @parser.Lit) -> Bool
@@ -157,6 +165,8 @@ pub fn only_in_rows(Tm) -> Bool
 pub fn param_labels(String) -> Array[(String, Bool)?]?
 
 pub fn pat_slots(CPat) -> Int32
+
+pub fn path_con_faces(String) -> Array[(Tm, Tm)]?
 
 pub fn pats_slots(Array[CPat]) -> Int32
 
@@ -230,6 +240,8 @@ pub fn unify(Array[Val?], Val, Val) -> Unit raise UnifyError
 
 pub fn v_var(Int32) -> Val
 
+pub fn[T] with_plain_globals(() -> T raise?) -> T raise?
+
 pub fn xtt() -> Bool
 
 // Errors
@@ -265,6 +277,29 @@ pub fn Clause::to_repr(Self) -> @debug.Repr
 pub(all) struct Closure {
   env : Array[Val]
   body : Tm
+}
+
+pub(all) struct CodeCase {
+  data : String
+  cons : Array[String]
+  idx : Array[CodeIdx]
+  nvars : Int32
+  ndeps : Int32
+  const_motive : Bool
+  arity : Int32
+}
+
+pub(all) enum CodeIdx {
+  XVar
+  XCon(String, Array[CodeIdx])
+  XLit(@parser.Lit)
+  XAny
+}
+
+pub(all) struct CodeTele {
+  moves : Array[Bool]
+  uses : Array[Array[Int32]]
+  result_moves : Bool
 }
 
 pub(all) struct ConInfo {

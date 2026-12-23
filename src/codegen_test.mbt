@@ -1270,3 +1270,85 @@ test "codegen: a native program has nothing to report" {
     content="",
   )
 }
+
+///|
+test "codegen: cubical programs without transport are ordinary programs" {
+  // no types, no eliminators: the same native code as without the extension
+  let src =
+    #|enum Vec[T] : Nat -> Type {
+    #|  VNil : Vec[T](Z)
+    #|  VCons[n : Nat](T, Vec[T](n)) : Vec[T](S(n))
+    #|}
+    #|
+    #|fn[n : Nat] sum(v : Vec[Int](n)) -> Int {
+    #|  match v {
+    #|    VNil => 0
+    #|    VCons(x, xs) => x + sum(xs)
+    #|  }
+    #|}
+    #|
+    #|fn main {
+    #|  println(sum(VCons(1, VCons(2, VNil))))
+    #|}
+  let code = fn_code("#extension(cubical)\n" + src, "sum")
+  assert_eq(code, fn_code(src, "sum"))
+  inspect(
+    code,
+    content=(
+      #|fn f_sum_t(v : E_Vec[Int]) -> Int {
+      #|match v {
+      #|(E_Vec::VNil) => 0
+      #|(E_Vec::VCons(x, xs)) => (x + f_sum_t(xs))
+      #|_ => rt_stop("no match")
+      #|}
+      #|fn f_sum(a1 : Value) -> Value raise {
+      #|  VInt(f_sum_t(vec_of_value(a1, (x => as_int(x)))))
+      #|}
+    ),
+  )
+}
+
+///|
+test "codegen: transport computes on types" {
+  let src =
+    #|#extension(cubical)
+    #|enum Circle {
+    #|  Base
+    #|  Loop : Path(Circle::Base, Circle::Base)
+    #|}
+    #|
+    #|fn family(c : Circle) -> Type {
+    #|  match c {
+    #|    Base => Bool
+    #|    Loop(_) => Bool
+    #|  }
+    #|}
+    #|
+    #|fn move(l : Path(Circle::Base, Circle::Base), b : Bool) -> Bool {
+    #|  transp((i) => family(l(i)), i0, b)
+    #|}
+    #|
+    #|fn main {
+    #|  println(move(Circle::Loop, true))
+    #|}
+  inspect(
+    fn_code(src, "family"),
+    content=(
+      #|fn f_family(c : Value) -> Value raise {
+      #|kan_case({ nparams: 0, idx: [], fixed: true, motive: (ys, x, zs) => value_id(KU), deps: [], branch: (ys, x, c, zs) => match c {
+      #|(K_Circle_Base) => (KData(kan_builtin("Bool", 0), []))
+      #|(K_Circle_Loop(_)) => (KData(kan_builtin("Bool", 0), []))
+      #|_ => rt_fail("no match for " + show_value(c))
+      #|} }, [], c, [])
+      #|}
+    ),
+  )
+  inspect(
+    fn_code(src, "move"),
+    content=(
+      #|fn f_move(l : Value, b : Value) -> Value raise {
+      #|kan_transp(kan_line(VFun(i => f_family(apply(l, i)))), kan_i0, b)
+      #|}
+    ),
+  )
+}

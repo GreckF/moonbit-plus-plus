@@ -41,6 +41,7 @@ fn Gen::compute_nat_like(self : Gen, d : String) -> NatLike? {
     d.has_prefix("%") ||
     d.has_prefix("@") ||
     is_mbt_type(d) ||
+    (kan.val && di.nparams + di.nindices > 0) ||
     di.cons.length() != 2 {
     return None
   }

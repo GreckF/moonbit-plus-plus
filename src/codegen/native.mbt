@@ -135,6 +135,7 @@ fn Gen::enum_ok(self : Gen, d : String) -> Bool {
     Some(di) =>
       !di.builtin &&
       !di.is_prop &&
+      !(kan.val && @tt.is_special(d)) &&
       !di.is_trait &&
       // effect capabilities stay uniform: their fields are closures of any
       // type (see tt/effects.mbt)
@@ -659,7 +660,9 @@ fn Gen::need_enum(self : Gen, d : String) -> Unit {
     ["v : Value", ..of_params].join(", ") +
     ") -> " +
     en +
-    " raise {\n  match v {\n",
+    " raise {\n  match " +
+    (if kan.val { "kan_view(v)" } else { "v" }) +
+    " {\n",
   )
   for c in di.cons {
     let fields = self.con_fields(c).unwrap()

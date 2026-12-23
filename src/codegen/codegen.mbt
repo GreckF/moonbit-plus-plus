@@ -562,6 +562,9 @@ fn Gen::clauses_dynamic(
 /// Is `t` a proof (an erased local, or a use of a lemma or of a constructor
 /// of a proposition)? It is not computed.
 fn is_erased_tm(env : Array[Local], t : @tt.Tm) -> Bool {
+  if kan.val {
+    return false
+  }
   match t {
     Var(ix) => env[env.length() - 1 - ix] is LErased
     _ => {
@@ -752,10 +755,16 @@ fn Gen::prim_call(self : Gen, p : String, args : Array[String]) -> String {
     return "prim(" + p.escape() + ", [" + args.join(", ") + "])"
   }
   if p == "%nat_deq" {
+    // (proofs are values where transport computes on them)
+    let (yes, no) = if kan.val {
+      ([self.con_code("Id::Refl", [])], ["VType"])
+    } else {
+      ([], [])
+    }
     return "if as_nat(\{args[0]}) == as_nat(\{args[1]}) { " +
-      self.con_code("Dec::Yes", []) +
+      self.con_code("Dec::Yes", yes) +
       " } else { " +
-      self.con_code("Dec::No", []) +
+      self.con_code("Dec::No", no) +
       " }"
   }
   match (inline_prims.get(p), native_prims.get(p)) {
@@ -767,6 +776,12 @@ fn Gen::prim_call(self : Gen, p : String, args : Array[String]) -> String {
         subst_args(tpl, args.mapi((i, a) => self.of_value(tys[i], a, None))),
         None,
       )
+    _ if kan.val =>
+      "prim(" +
+      p.escape() +
+      ", [" +
+      args.map(a => "kan_view(" + a + ")").join(", ") +
+      "])"
     _ => "prim(" + p.escape() + ", [" + args.join(", ") + "])"
   }
 }
@@ -812,6 +827,7 @@ fn Gen::app(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
     _ => ()
   }
   match h {
+    Global(n) if kan.val && self.kan_app(env, n, args) is Some(c) => return c
     Global(n) =>
       match @tt.globals.get(n) {
         Some(g) =>
@@ -835,6 +851,22 @@ fn Gen::app(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
               let rest = args[total:].to_owned().map(a => self.tm(env, a))
               let x = self.tm(env, args[ci.nparams + nl.field])
               return apply_rest(self.prim_call("%nat_succ", [x]), rest)
+            }
+            GCon(ci) if kan.val &&
+              args.length() >= ci.nparams + ci.nargs &&
+              @tt.path_con_faces(n) is Some(fs) => {
+              let total = ci.nparams + ci.nargs
+              let lets = StringBuilder()
+              let xs = Array::makei(total, k => {
+                let x = self.name("p")
+                lets.write_string("let \{x} = \{self.tm(env, args[k])}\n")
+                x
+              })
+              let rest = args[total:].to_owned().map(a => self.tm(env, a))
+              return apply_rest(
+                "{\n\{lets.to_string()}\{self.kan_path_con(n, fs, xs)}\n}",
+                rest,
+              )
             }
             GCon(ci) if args.length() >= ci.nparams + ci.nargs => {
               let total = ci.nparams + ci.nargs
@@ -911,8 +943,8 @@ fn Gen::tm(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
     }
     App(_, _, _) => self.app(env, t)
     // a proof is not computed
-    Let(_, ty, v, b) if @tt.is_prop_head(ty) || is_erased_tm(env, v) =>
-      self.tm(push_local(env, LErased), b)
+    Let(_, ty, v, b) if (@tt.is_prop_head(ty) && !kan.val) ||
+      is_erased_tm(env, v) => self.tm(push_local(env, LErased), b)
     Let(x, _, v, b) => {
       let n = self.name(x)
       "{\nlet " +
@@ -933,6 +965,18 @@ fn Gen::tm(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
       self.tm(push_local(env, LMut(n)), b) +
       "\n}"
     }
+    U | PropU if kan.val => "KU"
+    Pi(x, _, _, a, b) if kan.val => {
+      let v = self.name(x)
+      "KPi(" +
+      self.tm(env, a) +
+      ", " +
+      v +
+      " => value_id(" +
+      self.tm(push_local(env, LVar(v)), b) +
+      "))"
+    }
+    Raises(a, _) if kan.val => "KRaises(" + self.tm(env, a) + ")"
     U
     | PropU
     | Pi(_, _, _, _, _)
@@ -968,6 +1012,7 @@ fn Gen::tm(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
               return "VType"
             }
             let code = self.tm(env, s)
+            let code = if kan.val { kan_scrutinee(code, k, cls) } else { code }
             if is_ident(code) {
               code
             } else {
@@ -1043,7 +1088,9 @@ fn Gen::global_value(self : Gen, n : String) -> String {
       self.nat_con(n) is Some(_) => "VNat(0N)"
     Some({ kind: GCon(ci), .. }) if ci.nparams + ci.nargs == 0 =>
       self.con_code(n, [])
-    Some({ kind: GData(_), .. }) => "VType"
+    Some({ kind: GData(_), .. }) if !kan.val => "VType"
+    Some({ kind: GData(_) | GPrim(_, _), .. }) if kan.val &&
+      self.kan_app([], n, []) is Some(c) => c
     _ => self.gid(n) + "_v()"
   }
 }
@@ -1232,6 +1279,24 @@ fn Gen::global_def(self : Gen, name : String) -> Unit raise CodegenError {
       }
     GFunc(None, _, _) =>
       self.cached(id, "rt_fail(\"" + name + " has no definition\")")
+    GData(di) if kan.val => {
+      let k = di.nparams + di.nindices
+      let xs = Array::makei(k, j => "a" + j.to_string()).join(", ")
+      if !di.builtin && !name.has_prefix("%") {
+        self.write(self.kan_data(name, id))
+      }
+      let ty = if name == "%PathP" {
+        "kan_path(a0, a1, a2)"
+      } else {
+        "KData(\{self.kan_desc(name)}, [\{xs}])"
+      }
+      self.cached(id, curried(k, ty))
+    }
+    GCon(ci) if kan.val && @tt.path_con_faces(name) is Some(fs) => {
+      let k = ci.nparams + ci.nargs
+      let xs = Array::makei(k, j => "a" + j.to_string())
+      self.cached(id, curried(k, self.kan_path_con(name, fs, xs)))
+    }
     GData(_) => self.cached(id, "VType")
     GCon(ci) if self.nat_con(name) is Some((nl, is_succ)) => {
       let total = ci.nparams + ci.nargs
@@ -1266,7 +1331,11 @@ fn Gen::global_def(self : Gen, name : String) -> Unit raise CodegenError {
             expl.push("a" + k.to_string())
           }
         }
-        self.prim_call(p, expl)
+        if is_kan_prim(p) {
+          kan_prim(p, all)
+        } else {
+          self.prim_call(p, expl)
+        }
       }
       self.cached(id, curried(arity, call))
     }
@@ -1381,6 +1450,14 @@ pub fn native_fns(
   imports : Array[(String, String)],
   names : Array[String],
 ) -> Array[String] {
+  in_mode(() => native_fns_of(imports, names))
+}
+
+///|
+fn native_fns_of(
+  imports : Array[(String, String)],
+  names : Array[String],
+) -> Array[String] {
   let g = Gen::new(imports)
   g.dry = true
   g.compute_typed()
@@ -1416,12 +1493,13 @@ pub fn runtime_code() -> String {
 pub fn generate_files(
   imports : Array[(String, String)],
 ) -> Array[(String, String)] raise CodegenError {
-  // (transport computes on types, which compiled code does not have)
-  if @tt.cubical() {
-    raise CodegenError(
-      "packages of cubical type theory cannot be compiled to MoonBit; run them with `moonpp run`",
-    )
-  }
+  in_mode(() => generate_program(imports))
+}
+
+///|
+fn generate_program(
+  imports : Array[(String, String)],
+) -> Array[(String, String)] raise CodegenError {
   if !@tt.globals.contains("main") {
     raise CodegenError("no main function")
   }
@@ -1451,6 +1529,9 @@ pub fn generate_files(
       _ => ()
     }
     g.need_impl(i)
+  }
+  if kan.val {
+    g.write_to(kan_file, g.kan_runtime())
   }
   while g.todo.length() > 0 {
     let n = g.todo.pop().unwrap()

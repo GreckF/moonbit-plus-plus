@@ -116,15 +116,23 @@ fn Erasure::walk(
         Global(n) =>
           match @tt.globals.get(n) {
             Some({ kind: GCon(ci), .. }) => {
+              // (the boundary of a path constructor uses the parameters)
+              let ps = kan.val && @tt.path_con_faces(n) is Some(_)
               for k = 0; k < args.length(); k = k + 1 {
                 let r = if k < ci.nparams {
-                  false
+                  rel && ps
                 } else if k < ci.nparams + ci.nargs {
                   rel && !self.con_erased(n, k - ci.nparams)
                 } else {
                   rel
                 }
                 self.walk(env, args[k], r)
+              }
+              return
+            }
+            Some({ kind: GPrim(p, _), .. }) if is_kan_prim(p) => {
+              for k = 0; k < args.length(); k = k + 1 {
+                self.walk(env, args[k], rel && kan_arg_used(p, k))
               }
               return
             }
@@ -156,7 +164,7 @@ fn Erasure::walk(
     Lam(_, _, _, b) => self.walk(owner_push(env, ONone), b, rel)
     Let(_, ty, v, b) | LetMut(_, ty, v, b) => {
       // a proof is not computed
-      self.walk(env, v, rel && !@tt.is_prop_head(ty))
+      self.walk(env, v, rel && (kan.val || !@tt.is_prop_head(ty)))
       self.walk(owner_push(env, ONone), b, rel)
     }
     Match(ss, cls) => {
@@ -218,6 +226,12 @@ fn Erasure::walk(
       for e in es {
         self.walk(env, e, rel)
       }
+    // types are values
+    Pi(_, _, _, a, b) if kan.val => {
+      self.walk(env, a, rel)
+      self.walk(owner_push(env, ONone), b, rel)
+    }
+    Raises(a, _) if kan.val => self.walk(env, a, rel)
     _ => ()
   }
 }
@@ -248,7 +262,15 @@ fn compute_erasure() -> Erasure {
           }
         }
         er.funs.set(name, flags)
-        er.always.set(name, always)
+        // (with transport, types and proofs are erased only when unused)
+        er.always.set(
+          name,
+          if kan.val {
+            always.map(_ => false)
+          } else {
+            always
+          },
+        )
       }
       GCon(ci) => {
         let proofs = @tt.proof_fields(name)
@@ -257,7 +279,7 @@ fn compute_erasure() -> Erasure {
         for j = 0; j < ci.nargs; j = j + 1 {
           let p = j < proofs.length() && proofs[j]
           always.push(p)
-          flags.push(j < ci.nimpl || p)
+          flags.push(!kan.val && (j < ci.nimpl || p))
         }
         er.cons.set(name, flags)
         er.cons_always.set(name, always)

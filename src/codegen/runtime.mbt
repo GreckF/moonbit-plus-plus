@@ -172,18 +172,29 @@ let runtime_src : String =
   #|  }
   #|}
   #|
+  #|/// Another form of a value, if it has one (see mbtpp_cubical.mbt).
+  #|let rt_view : Ref[(Value) -> Value? raise] = Ref::new(_ => None)
+  #|
+  #|/// `v` is not what is expected, in this form.
+  #|fn rt_again(what : String, v : Value) -> Value raise {
+  #|  match (rt_view.val)(v) {
+  #|    Some(w) => w
+  #|    None => rt_fail("expected " + what + ", got " + show_value(v))
+  #|  }
+  #|}
+  #|
   #|fn apply(f : Value, a : Value) -> Value raise {
   #|  match f {
   #|    VFun(g) => g(a)
   #|    VType => VType
-  #|    _ => rt_fail("cannot apply " + show_value(f))
+  #|    _ => apply(rt_again("a function", f), a)
   #|  }
   #|}
   #|
   #|fn truthy(v : Value) -> Bool raise {
   #|  match v {
   #|    VBool(b) => b
-  #|    _ => rt_fail("expected a boolean")
+  #|    _ => truthy(rt_again("a boolean", v))
   #|  }
   #|}
   #|
@@ -384,84 +395,84 @@ let runtime_src : String =
   #|fn as_int(v : Value) -> Int raise {
   #|  match v {
   #|    VInt(n) => n
-  #|    _ => rt_fail("expected an Int, got " + show_value(v))
+  #|    _ => as_int(rt_again("an Int", v))
   #|  }
   #|}
   #|
   #|fn as_double(v : Value) -> Double raise {
   #|  match v {
   #|    VDouble(d) => d
-  #|    _ => rt_fail("expected a Double, got " + show_value(v))
+  #|    _ => as_double(rt_again("a Double", v))
   #|  }
   #|}
   #|
   #|fn as_int64(v : Value) -> Int64 raise {
   #|  match v {
   #|    VInt64(x) => x
-  #|    _ => rt_fail("expected a Int64, got " + show_value(v))
+  #|    _ => as_int64(rt_again("a Int64", v))
   #|  }
   #|}
   #|
   #|fn as_uint(v : Value) -> UInt raise {
   #|  match v {
   #|    VUInt(x) => x
-  #|    _ => rt_fail("expected a UInt, got " + show_value(v))
+  #|    _ => as_uint(rt_again("a UInt", v))
   #|  }
   #|}
   #|
   #|fn as_uint64(v : Value) -> UInt64 raise {
   #|  match v {
   #|    VUInt64(x) => x
-  #|    _ => rt_fail("expected a UInt64, got " + show_value(v))
+  #|    _ => as_uint64(rt_again("a UInt64", v))
   #|  }
   #|}
   #|
   #|fn as_byte(v : Value) -> Byte raise {
   #|  match v {
   #|    VByte(x) => x
-  #|    _ => rt_fail("expected a Byte, got " + show_value(v))
+  #|    _ => as_byte(rt_again("a Byte", v))
   #|  }
   #|}
   #|
   #|fn as_float(v : Value) -> Float raise {
   #|  match v {
   #|    VFloat(x) => x
-  #|    _ => rt_fail("expected a Float, got " + show_value(v))
+  #|    _ => as_float(rt_again("a Float", v))
   #|  }
   #|}
   #|
   #|fn as_str(v : Value) -> String raise {
   #|  match v {
   #|    VStr(s) => s
-  #|    _ => rt_fail("expected a String, got " + show_value(v))
+  #|    _ => as_str(rt_again("a String", v))
   #|  }
   #|}
   #|
   #|fn as_char(v : Value) -> Char raise {
   #|  match v {
   #|    VChar(c) => c
-  #|    _ => rt_fail("expected a Char, got " + show_value(v))
+  #|    _ => as_char(rt_again("a Char", v))
   #|  }
   #|}
   #|
   #|fn as_bool(v : Value) -> Bool raise {
   #|  match v {
   #|    VBool(b) => b
-  #|    _ => rt_fail("expected a Bool, got " + show_value(v))
+  #|    _ => as_bool(rt_again("a Bool", v))
   #|  }
   #|}
   #|
   #|fn as_arr(v : Value) -> Array[Value] raise {
   #|  match v {
   #|    VArr(xs) => xs
-  #|    _ => rt_fail("expected an Array, got " + show_value(v))
+  #|    _ => as_arr(rt_again("an Array", v))
   #|  }
   #|}
   #|
   #|fn as_nat(v : Value) -> BigInt raise {
   #|  match v {
   #|    VNat(n) => n
-  #|    _ => rt_fail("expected a Nat, got " + show_value(v))
+  #|    _ => as_nat(rt_again("a Nat", v))
   #|  }
   #|}
   #|
@@ -541,7 +552,7 @@ let runtime_src : String =
   #|fn as_unit(v : Value) -> Unit raise {
   #|  match v {
   #|    VUnit => ()
-  #|    _ => rt_fail("expected (), got " + show_value(v))
+  #|    _ => as_unit(rt_again("()", v))
   #|  }
   #|}
   #|
