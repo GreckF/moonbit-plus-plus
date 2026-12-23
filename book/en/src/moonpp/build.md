@@ -16,11 +16,12 @@ mbtpp_out/main/
     mbtpp_prelude.mbt   Prelude definitions in use
     mbtpp_imports.mbt   glue code for calling imported MoonBit packages (when needed)
     mbtpp_runtime.mbt   runtime support (value representation, pattern matching, primitives)
+    mbtpp_cubical.mbt   transport and composition (when used, see Cubical Type Theory)
 ```
 
 Source files and generated files correspond one to one: the definitions in `x.mbtpp` (functions,
 data types, traits, instances) are compiled to `x.mbt`; a file with no runtime code (for example,
-one with only lemmas) still produces an `x.mbt` containing only a comment header. The three file
+one with only lemmas) still produces an `x.mbt` containing only a comment header. The four file
 names starting with `mbtpp_` are used by moonpp, so source files cannot have those names.
 
 ```bash

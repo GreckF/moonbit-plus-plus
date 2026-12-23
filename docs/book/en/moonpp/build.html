@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-9b8c39ae.js";
+            window.path_to_searchindex_js = "../searchindex-7444380e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-eff6c2fc.js"></script>
@@ -196,10 +196,11 @@
     mbtpp_prelude.mbt   Prelude definitions in use
     mbtpp_imports.mbt   glue code for calling imported MoonBit packages (when needed)
     mbtpp_runtime.mbt   runtime support (value representation, pattern matching, primitives)
+    mbtpp_cubical.mbt   transport and composition (when used, see Cubical Type Theory)
 </code></pre>
 <p>Source files and generated files correspond one to one: the definitions in <code>x.mbtpp</code> (functions,
 data types, traits, instances) are compiled to <code>x.mbt</code>; a file with no runtime code (for example,
-one with only lemmas) still produces an <code>x.mbt</code> containing only a comment header. The three file
+one with only lemmas) still produces an <code>x.mbt</code> containing only a comment header. The four file
 names starting with <code>mbtpp_</code> are used by moonpp, so source files cannot have those names.</p>
 <pre><code class="language-bash">cd mbtpp_out/main
 moon run main

@@ -35,8 +35,9 @@ options(
 - 以函数为参数的函数没有隐式的效应变量：如果 `f` 可以有效应，要写出
   `fn[e] each(f : (Int) -> Unit!e) -> Unit!e`（见[代数效应](effects.md)），因为传给 `f` 的 lambda
   可能是路径，而路径没有效应；
-- `moonpp check`、`run`、`test` 可用，`moonpp build` 不可用：传输要对类型计算，而编译后的程序中没有
-  类型。用到传输或复合的程序由类型检查器运行，比解释器慢。
+- 用到传输或复合的程序要对类型计算。`moonpp run`、`test` 用类型检查器运行它们，比较慢；`moonpp build`、
+  `run --compiled` 把类型作为值来编译（见[编译到 MoonBit](../interop/compile.md#立方类型论)），快得多。
+  其他程序照常运行和编译。
 
 `#extension(set-level-cubical)` 是等式证明重新唯一的变体，见[集合层面的立方类型论](set-level.md)。
 

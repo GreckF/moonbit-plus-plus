@@ -332,7 +332,7 @@ fn[A : Type, x : A, y : A] flip(p : Path(x, y)) -> Path(y, x) { (i) => p(!i) }
 - 没有 K：不能匹配 `x === x`；`Prop` 的证明不按定义相等。
 - 参数回调有效应时要显式写效应变量 `fn[e] f(g : (A) -> B!e) -> C!e`。
 - `#extension(set-level-cubical)`：端点相同的路径按定义相等，允许 K，没有 `Glue`。
-- 只能 `check`、`run`、`test`，不能 `build`。
+- 用到传输或复合的程序用 `run` 很慢（由类型检查器运行），用 `run --compiled` 或 `build`；`#mbt` 函数不能用它们。
 
 ## 分阶段元编程
 

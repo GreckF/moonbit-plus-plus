@@ -26,9 +26,10 @@
   comparisons and conversions.
 - When functions with mutable state are run during type checking, calls that use arrays, imported functions or lambdas capturing `let mut` variables are not run (see [Mutable State and Loops](lang/mutation.md)).
 - The limitations of staged metaprogramming are in [Staged Metaprogramming](lang/staging.md#limitations): imported MoonBit functions can only be called from generators in `moonpp` (which needs `moon`); a splice that uses the variables of the code it is in cannot have effects; in generated code, a recursive local function nested in another one is not specialized (its splices are left for run time).
-- Packages of [cubical type theory](lang/cubical.md) cannot be compiled to MoonBit; programs that use
-  transport or composition are run by the type checker, which is slower, and cannot call imported MoonBit
-  functions. `derive` does not support path constructors, and matches on higher inductive types must be
+- In [cubical type theory](lang/cubical.md), programs that use transport or composition are run by the type
+  checker, which is slow and cannot call imported MoonBit functions (`moonpp run --compiled` has neither
+  limitation). `#mbt` functions cannot use them. A match that has effects does not work on an element
+  transported along its indices. `derive` does not support path constructors, and matches on higher inductive types must be
   pure.
 - Time limits are measured in wall-clock time, so a file may time out on a slower machine (see [Time limits](lang/type-level.md#time-limits)).
 

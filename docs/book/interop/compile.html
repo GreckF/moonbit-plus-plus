@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-79e12b7a.js";
+            window.path_to_searchindex_js = "../searchindex-376de84b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-da61bf5f.js"></script>
@@ -338,6 +338,12 @@ enum。</li>
 <code>abort</code>）。因此 <code>#mbt fn</code> 可以有证明参数，例如 <code>fn get(xs : Array[Int], i : Int, p : i &lt; n)</code>，
 导出的 MoonBit 函数没有这个参数。</li>
 </ul>
+<h2 id="立方类型论"><a class="header" href="#立方类型论">立方类型论</a></h2>
+<p><a href="../lang/cubical.html">立方类型论的包</a>中，没有用到传输和复合的程序与其他程序一样编译：路径是函数，对索引类型的
+匹配是普通的匹配。</p>
+<p><code>transp</code>、<code>hcomp</code>、<code>Glue</code> 对类型计算，所以在用到它们的程序中类型是值：<code>Int</code> 是这个类型的描述，<code>(A) -&gt; B</code>
+是一对类型，数据类型是它的构造子和它们的参数类型的列表。类型、索引和证明只在没有用处时擦除；有索引或路径
+构造子的数据使用统一表示。传输与复合的规则在生成的 <code>mbtpp_cubical.mbt</code> 中。与这些无关的函数仍是原生的。</p>
 <h2 id="性能"><a class="header" href="#性能">性能</a></h2>
 <p>一个 <code>fib</code> 程序编译后约快 40 倍（解释器 7.85 秒，编译后 0.18 秒）。构造子成为 <code>Value</code> 的原生
 变体之前，统一表示中的数据是 <code>VCon(构造子名, 字段数组)</code>，匹配要比较字符串；改为原生变体后，

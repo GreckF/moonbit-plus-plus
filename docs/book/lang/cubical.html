@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-79e12b7a.js";
+            window.path_to_searchindex_js = "../searchindex-376de84b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-da61bf5f.js"></script>
@@ -210,8 +210,9 @@ fn[A : Type, x : A, y : A] reverse(p : Path(x, y)) -&gt; Path(y, x) {
 <li>以函数为参数的函数没有隐式的效应变量：如果 <code>f</code> 可以有效应，要写出
 <code>fn[e] each(f : (Int) -&gt; Unit!e) -&gt; Unit!e</code>（见<a href="effects.html">代数效应</a>），因为传给 <code>f</code> 的 lambda
 可能是路径，而路径没有效应；</li>
-<li><code>moonpp check</code>、<code>run</code>、<code>test</code> 可用，<code>moonpp build</code> 不可用：传输要对类型计算，而编译后的程序中没有
-类型。用到传输或复合的程序由类型检查器运行，比解释器慢。</li>
+<li>用到传输或复合的程序要对类型计算。<code>moonpp run</code>、<code>test</code> 用类型检查器运行它们，比较慢；<code>moonpp build</code>、
+<code>run --compiled</code> 把类型作为值来编译（见<a href="../interop/compile.html#立方类型论">编译到 MoonBit</a>），快得多。
+其他程序照常运行和编译。</li>
 </ul>
 <p><code>#extension(set-level-cubical)</code> 是等式证明重新唯一的变体，见<a href="set-level.html">集合层面的立方类型论</a>。</p>
 <h2 id="区间与路径"><a class="header" href="#区间与路径">区间与路径</a></h2>

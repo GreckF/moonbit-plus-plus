@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-9b8c39ae.js";
+            window.path_to_searchindex_js = "searchindex-7444380e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-eff6c2fc.js"></script>
@@ -2662,9 +2662,10 @@ whole package. Or list it in the <code>moon.pkg</code> of the package (for a <co
 <li>a function that takes functions has no implicit effect variable: write <code>fn[e] each(f : (Int) -&gt; Unit!e) -&gt; Unit!e</code>
 if <code>f</code> may have effects (see <a href="#algebraic-effects">Algebraic Effects</a>), because the lambda given for <code>f</code> may be
 a path, and paths have none;</li>
-<li><code>moonpp check</code>, <code>run</code> and <code>test</code> work, <code>moonpp build</code> does not: transport computes on types, which
-compiled programs do not have. Programs that use transport or composition are run by the type
-checker, which is slower than the interpreter.</li>
+<li>programs that use transport or composition compute on types. <code>moonpp run</code> and <code>test</code> run them with the
+type checker, which is slow; <code>moonpp build</code> and <code>run --compiled</code> compile them with types as values (see
+<a href="#cubical-type-theory-1">Compiling to MoonBit</a>), which is much faster. The others are
+run and compiled as usual.</li>
 </ul>
 <p><code>#extension(set-level-cubical)</code> is a variant where equality proofs are unique again, see
 <a href="#set-level-cubical-type-theory">Set-Level Cubical Type Theory</a>.</p>
@@ -3378,10 +3379,11 @@ source = "src"
     mbtpp_prelude.mbt   Prelude definitions in use
     mbtpp_imports.mbt   glue code for calling imported MoonBit packages (when needed)
     mbtpp_runtime.mbt   runtime support (value representation, pattern matching, primitives)
+    mbtpp_cubical.mbt   transport and composition (when used, see Cubical Type Theory)
 </code></pre>
 <p>Source files and generated files correspond one to one: the definitions in <code>x.mbtpp</code> (functions,
 data types, traits, instances) are compiled to <code>x.mbt</code>; a file with no runtime code (for example,
-one with only lemmas) still produces an <code>x.mbt</code> containing only a comment header. The three file
+one with only lemmas) still produces an <code>x.mbt</code> containing only a comment header. The four file
 names starting with <code>mbtpp_</code> are used by moonpp, so source files cannot have those names.</p>
 <pre><code class="language-bash">cd mbtpp_out/main
 moon run main
@@ -3764,6 +3766,15 @@ match on a proof runs its first arm (a match on a proof of an empty proposition 
 <code>fn get(xs : Array[Int], i : Int, p : i &lt; n)</code>, and the exported MoonBit function does not have
 them.</li>
 </ul>
+<h2 id="cubical-type-theory-1"><a class="header" href="#cubical-type-theory-1">Cubical type theory</a></h2>
+<p>A program of a <a href="#cubical-type-theory">cubical package</a> that does not use transport or composition is compiled
+like any other: paths are functions, and matches on indexed types are ordinary matches.</p>
+<p><code>transp</code>, <code>hcomp</code> and <code>Glue</code> compute on types, so in a program that uses them types are values: <code>Int</code>
+is a description of the type, <code>(A) -&gt; B</code> a pair of types, a datatype a list of its constructors with the
+types of their arguments. Types, indices and proofs are erased only where nothing uses them, and data
+with indices or path constructors is in the uniform representation. The rules of transport and
+composition are in the generated <code>mbtpp_cubical.mbt</code>. Functions that do not depend on any of this are
+still native.</p>
 <h2 id="performance"><a class="header" href="#performance">Performance</a></h2>
 <p>A <code>fib</code> program runs about 40 times faster when compiled (7.85 s interpreted, 0.18 s compiled). Before constructors became native
 variants of <code>Value</code>, data in the uniform representation was <code>VCon(constructor name, field array)</code> and matching compared strings; with native variants,
@@ -3995,9 +4006,10 @@ named like the Prelude’s <code>BigInt</code> methods (<code>to_string</code> w
 comparisons and conversions.</li>
 <li>When functions with mutable state are run during type checking, calls that use arrays, imported functions or lambdas capturing <code>let mut</code> variables are not run (see <a href="#mutable-state-and-loops">Mutable State and Loops</a>).</li>
 <li>The limitations of staged metaprogramming are in <a href="#limitations-1">Staged Metaprogramming</a>: imported MoonBit functions can only be called from generators in <code>moonpp</code> (which needs <code>moon</code>); a splice that uses the variables of the code it is in cannot have effects; in generated code, a recursive local function nested in another one is not specialized (its splices are left for run time).</li>
-<li>Packages of <a href="#cubical-type-theory">cubical type theory</a> cannot be compiled to MoonBit; programs that use
-transport or composition are run by the type checker, which is slower, and cannot call imported MoonBit
-functions. <code>derive</code> does not support path constructors, and matches on higher inductive types must be
+<li>In <a href="#cubical-type-theory">cubical type theory</a>, programs that use transport or composition are run by the type
+checker, which is slow and cannot call imported MoonBit functions (<code>moonpp run --compiled</code> has neither
+limitation). <code>#mbt</code> functions cannot use them. A match that has effects does not work on an element
+transported along its indices. <code>derive</code> does not support path constructors, and matches on higher inductive types must be
 pure.</li>
 <li>Time limits are measured in wall-clock time, so a file may time out on a slower machine (see <a href="#time-limits">Time limits</a>).</li>
 </ul>

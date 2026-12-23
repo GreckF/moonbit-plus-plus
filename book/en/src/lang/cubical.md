@@ -37,9 +37,10 @@ In such a package:
 - a function that takes functions has no implicit effect variable: write `fn[e] each(f : (Int) -> Unit!e) -> Unit!e`
   if `f` may have effects (see [Algebraic Effects](effects.md)), because the lambda given for `f` may be
   a path, and paths have none;
-- `moonpp check`, `run` and `test` work, `moonpp build` does not: transport computes on types, which
-  compiled programs do not have. Programs that use transport or composition are run by the type
-  checker, which is slower than the interpreter.
+- programs that use transport or composition compute on types. `moonpp run` and `test` run them with the
+  type checker, which is slow; `moonpp build` and `run --compiled` compile them with types as values (see
+  [Compiling to MoonBit](../interop/compile.md#cubical-type-theory)), which is much faster. The others are
+  run and compiled as usual.
 
 `#extension(set-level-cubical)` is a variant where equality proofs are unique again, see
 [Set-Level Cubical Type Theory](set-level.md).

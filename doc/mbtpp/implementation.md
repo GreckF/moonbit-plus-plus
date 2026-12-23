@@ -34,7 +34,8 @@
     composition (`cubical_kan.mbt`), eliminators of indexed and higher
     inductive types and the case trees that matches compile to
     (`cubical_match.mbt`, `cubical_tree.mbt`), running programs with the
-    evaluator (`cubical_run.mbt`), the surface syntax (`elab_cubical.mbt`).
+    evaluator (`cubical_run.mbt`), what the compiler needs to know
+    (`cubical_code.mbt`), the surface syntax (`elab_cubical.mbt`).
   - `prelude.mbt`: the prelude, written in MoonBit++; `prelude_cubical.mbt`:
     what the cubical extensions add to it, with the proof of univalence.
 - `src/interp`: a tree-walking interpreter over elaborated core terms.
@@ -61,6 +62,9 @@
   (saturated calls are direct, `<id>_v()` is its curried value); constants
   are cached; `match` becomes a native MoonBit `match` on the constructor
   variants; `if`, constructors and primitive operations are inlined.
+- `cubical.mbt`, `cubical_runtime.mbt`: programs that use transport or
+  composition: types as values, and the runtime that computes on them
+  (`mbtpp_cubical.mbt`; see [cubical.md](cubical.md), in Chinese).
 - `erase.mbt`: erasure analysis (greatest fixed point over the program):
   type parameters are always erased; other implicit parameters and implicit
   constructor fields are erased unless used at run time.

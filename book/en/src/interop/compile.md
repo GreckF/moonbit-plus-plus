@@ -219,6 +219,18 @@ Because `Value` can be extended from other files and other packages, this repres
   `fn get(xs : Array[Int], i : Int, p : i < n)`, and the exported MoonBit function does not have
   them.
 
+## Cubical type theory
+
+A program of a [cubical package](../lang/cubical.md) that does not use transport or composition is compiled
+like any other: paths are functions, and matches on indexed types are ordinary matches.
+
+`transp`, `hcomp` and `Glue` compute on types, so in a program that uses them types are values: `Int`
+is a description of the type, `(A) -> B` a pair of types, a datatype a list of its constructors with the
+types of their arguments. Types, indices and proofs are erased only where nothing uses them, and data
+with indices or path constructors is in the uniform representation. The rules of transport and
+composition are in the generated `mbtpp_cubical.mbt`. Functions that do not depend on any of this are
+still native.
+
 ## Performance
 
 A `fib` program runs about 40 times faster when compiled (7.85 s interpreted, 0.18 s compiled). Before constructors became native

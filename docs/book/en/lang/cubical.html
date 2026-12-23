@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-9b8c39ae.js";
+            window.path_to_searchindex_js = "../searchindex-7444380e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-eff6c2fc.js"></script>
@@ -212,9 +212,10 @@ whole package. Or list it in the <code>moon.pkg</code> of the package (for a <co
 <li>a function that takes functions has no implicit effect variable: write <code>fn[e] each(f : (Int) -&gt; Unit!e) -&gt; Unit!e</code>
 if <code>f</code> may have effects (see <a href="effects.html">Algebraic Effects</a>), because the lambda given for <code>f</code> may be
 a path, and paths have none;</li>
-<li><code>moonpp check</code>, <code>run</code> and <code>test</code> work, <code>moonpp build</code> does not: transport computes on types, which
-compiled programs do not have. Programs that use transport or composition are run by the type
-checker, which is slower than the interpreter.</li>
+<li>programs that use transport or composition compute on types. <code>moonpp run</code> and <code>test</code> run them with the
+type checker, which is slow; <code>moonpp build</code> and <code>run --compiled</code> compile them with types as values (see
+<a href="../interop/compile.html#cubical-type-theory">Compiling to MoonBit</a>), which is much faster. The others are
+run and compiled as usual.</li>
 </ul>
 <p><code>#extension(set-level-cubical)</code> is a variant where equality proofs are unique again, see
 <a href="set-level.html">Set-Level Cubical Type Theory</a>.</p>

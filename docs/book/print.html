@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-79e12b7a.js";
+            window.path_to_searchindex_js = "searchindex-376de84b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-da61bf5f.js"></script>
@@ -2541,8 +2541,9 @@ fn[A : Type, x : A, y : A] reverse(p : Path(x, y)) -&gt; Path(y, x) {
 <li>以函数为参数的函数没有隐式的效应变量：如果 <code>f</code> 可以有效应，要写出
 <code>fn[e] each(f : (Int) -&gt; Unit!e) -&gt; Unit!e</code>（见<a href="#代数效应">代数效应</a>），因为传给 <code>f</code> 的 lambda
 可能是路径，而路径没有效应；</li>
-<li><code>moonpp check</code>、<code>run</code>、<code>test</code> 可用，<code>moonpp build</code> 不可用：传输要对类型计算，而编译后的程序中没有
-类型。用到传输或复合的程序由类型检查器运行，比解释器慢。</li>
+<li>用到传输或复合的程序要对类型计算。<code>moonpp run</code>、<code>test</code> 用类型检查器运行它们，比较慢；<code>moonpp build</code>、
+<code>run --compiled</code> 把类型作为值来编译（见<a href="#立方类型论-1">编译到 MoonBit</a>），快得多。
+其他程序照常运行和编译。</li>
 </ul>
 <p><code>#extension(set-level-cubical)</code> 是等式证明重新唯一的变体，见<a href="#集合层面的立方类型论">集合层面的立方类型论</a>。</p>
 <h2 id="区间与路径"><a class="header" href="#区间与路径">区间与路径</a></h2>
@@ -3222,9 +3223,10 @@ source = "src"
     mbtpp_prelude.mbt   用到的 Prelude 定义
     mbtpp_imports.mbt   调用导入的 MoonBit 包的胶水代码（需要时）
     mbtpp_runtime.mbt   运行时支持（值表示、模式匹配、原语）
+    mbtpp_cubical.mbt   传输与复合（用到时，见立方类型论）
 </code></pre>
 <p>源文件与生成文件一一对应：<code>x.mbtpp</code> 中的定义（函数、数据类型、trait、实例）编译到 <code>x.mbt</code>；
-没有运行时代码的文件（例如只有 lemma）也会生成一个只有注释头的 <code>x.mbt</code>。三个 <code>mbtpp_</code> 开头的
+没有运行时代码的文件（例如只有 lemma）也会生成一个只有注释头的 <code>x.mbt</code>。四个 <code>mbtpp_</code> 开头的
 文件名由 moonpp 使用，源文件不能叫这些名字。</p>
 <pre><code class="language-bash">cd mbtpp_out/main
 moon run main
@@ -3574,6 +3576,12 @@ enum。</li>
 <code>abort</code>）。因此 <code>#mbt fn</code> 可以有证明参数，例如 <code>fn get(xs : Array[Int], i : Int, p : i &lt; n)</code>，
 导出的 MoonBit 函数没有这个参数。</li>
 </ul>
+<h2 id="立方类型论-1"><a class="header" href="#立方类型论-1">立方类型论</a></h2>
+<p><a href="#立方类型论">立方类型论的包</a>中，没有用到传输和复合的程序与其他程序一样编译：路径是函数，对索引类型的
+匹配是普通的匹配。</p>
+<p><code>transp</code>、<code>hcomp</code>、<code>Glue</code> 对类型计算，所以在用到它们的程序中类型是值：<code>Int</code> 是这个类型的描述，<code>(A) -&gt; B</code>
+是一对类型，数据类型是它的构造子和它们的参数类型的列表。类型、索引和证明只在没有用处时擦除；有索引或路径
+构造子的数据使用统一表示。传输与复合的规则在生成的 <code>mbtpp_cubical.mbt</code> 中。与这些无关的函数仍是原生的。</p>
 <h2 id="性能"><a class="header" href="#性能">性能</a></h2>
 <p>一个 <code>fib</code> 程序编译后约快 40 倍（解释器 7.85 秒，编译后 0.18 秒）。构造子成为 <code>Value</code> 的原生
 变体之前，统一表示中的数据是 <code>VCon(构造子名, 字段数组)</code>，匹配要比较字符串；改为原生变体后，
@@ -3796,8 +3804,9 @@ MoonBit 的 <code>Map</code>、<code>HashMap</code>：参数或返回值是 Moon
 <li>分阶段元编程的限制见<a href="#限制-1">分阶段元编程</a>：导入的 MoonBit 函数只能在 <code>moonpp</code> 里
 （需要 <code>moon</code>）在生成器中调用；用到所在代码变量的拼接不能有效应；生成代码里嵌套在另一个局部递归函数中的
 局部递归函数不会被特化（它的拼接留到运行时）。</li>
-<li><a href="#立方类型论">立方类型论</a>的包不能编译到 MoonBit；用到传输或复合的程序由类型检查器运行，较慢，并且
-不能调用导入的 MoonBit 函数。<code>derive</code> 不支持路径构造子；对高阶归纳类型的匹配必须是纯的。</li>
+<li><a href="#立方类型论">立方类型论</a>中用到传输或复合的程序由类型检查器运行，比较慢，并且不能调用导入的 MoonBit
+函数（<code>moonpp run --compiled</code> 没有这两个限制）。<code>#mbt</code> 函数不能使用传输和复合。有效应的匹配不能用于沿索引
+传输得到的元素。<code>derive</code> 不支持路径构造子；对高阶归纳类型的匹配必须是纯的。</li>
 <li>检查时限按实际时间计算，同一个文件在较慢的机器上可能超时（见<a href="#检查时限">检查时限</a>）。</li>
 </ul>
 <h2 id="导入"><a class="header" href="#导入">导入</a></h2>

@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-9b8c39ae.js";
+            window.path_to_searchindex_js = "../searchindex-7444380e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-eff6c2fc.js"></script>
@@ -358,6 +358,15 @@ match on a proof runs its first arm (a match on a proof of an empty proposition 
 <code>fn get(xs : Array[Int], i : Int, p : i &lt; n)</code>, and the exported MoonBit function does not have
 them.</li>
 </ul>
+<h2 id="cubical-type-theory"><a class="header" href="#cubical-type-theory">Cubical type theory</a></h2>
+<p>A program of a <a href="../lang/cubical.html">cubical package</a> that does not use transport or composition is compiled
+like any other: paths are functions, and matches on indexed types are ordinary matches.</p>
+<p><code>transp</code>, <code>hcomp</code> and <code>Glue</code> compute on types, so in a program that uses them types are values: <code>Int</code>
+is a description of the type, <code>(A) -&gt; B</code> a pair of types, a datatype a list of its constructors with the
+types of their arguments. Types, indices and proofs are erased only where nothing uses them, and data
+with indices or path constructors is in the uniform representation. The rules of transport and
+composition are in the generated <code>mbtpp_cubical.mbt</code>. Functions that do not depend on any of this are
+still native.</p>
 <h2 id="performance"><a class="header" href="#performance">Performance</a></h2>
 <p>A <code>fib</code> program runs about 40 times faster when compiled (7.85 s interpreted, 0.18 s compiled). Before constructors became native
 variants of <code>Value</code>, data in the uniform representation was <code>VCon(constructor name, field array)</code> and matching compared strings; with native variants,

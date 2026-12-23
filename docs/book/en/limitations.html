@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-9b8c39ae.js";
+            window.path_to_searchindex_js = "searchindex-7444380e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-eff6c2fc.js"></script>
@@ -208,9 +208,10 @@ named like the Prelude’s <code>BigInt</code> methods (<code>to_string</code> w
 comparisons and conversions.</li>
 <li>When functions with mutable state are run during type checking, calls that use arrays, imported functions or lambdas capturing <code>let mut</code> variables are not run (see <a href="lang/mutation.html">Mutable State and Loops</a>).</li>
 <li>The limitations of staged metaprogramming are in <a href="lang/staging.html#limitations">Staged Metaprogramming</a>: imported MoonBit functions can only be called from generators in <code>moonpp</code> (which needs <code>moon</code>); a splice that uses the variables of the code it is in cannot have effects; in generated code, a recursive local function nested in another one is not specialized (its splices are left for run time).</li>
-<li>Packages of <a href="lang/cubical.html">cubical type theory</a> cannot be compiled to MoonBit; programs that use
-transport or composition are run by the type checker, which is slower, and cannot call imported MoonBit
-functions. <code>derive</code> does not support path constructors, and matches on higher inductive types must be
+<li>In <a href="lang/cubical.html">cubical type theory</a>, programs that use transport or composition are run by the type
+checker, which is slow and cannot call imported MoonBit functions (<code>moonpp run --compiled</code> has neither
+limitation). <code>#mbt</code> functions cannot use them. A match that has effects does not work on an element
+transported along its indices. <code>derive</code> does not support path constructors, and matches on higher inductive types must be
 pure.</li>
 <li>Time limits are measured in wall-clock time, so a file may time out on a slower machine (see <a href="lang/type-level.html#time-limits">Time limits</a>).</li>
 </ul>

@@ -16,10 +16,11 @@ mbtpp_out/main/
     mbtpp_prelude.mbt   用到的 Prelude 定义
     mbtpp_imports.mbt   调用导入的 MoonBit 包的胶水代码（需要时）
     mbtpp_runtime.mbt   运行时支持（值表示、模式匹配、原语）
+    mbtpp_cubical.mbt   传输与复合（用到时，见立方类型论）
 ```
 
 源文件与生成文件一一对应：`x.mbtpp` 中的定义（函数、数据类型、trait、实例）编译到 `x.mbt`；
-没有运行时代码的文件（例如只有 lemma）也会生成一个只有注释头的 `x.mbt`。三个 `mbtpp_` 开头的
+没有运行时代码的文件（例如只有 lemma）也会生成一个只有注释头的 `x.mbt`。四个 `mbtpp_` 开头的
 文件名由 moonpp 使用，源文件不能叫这些名字。
 
 ```bash
