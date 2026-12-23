@@ -249,10 +249,16 @@ pub fn check_package(
       decls.push(d)
     }
   }
-  if prelude {
-    prune_prelude(decls)
-  }
-  check_decls(decls) catch {
+  try {
+    if prelude {
+      prune_prelude(decls)
+    }
+    check_names(decls)
+    if prelude {
+      keep_prelude_fns(decls)
+    }
+    check_decls(decls)
+  } catch {
     ElabError(p, msg) => {
       let hints = order_hint(files, p) + opaque_hint()
       last_error.push((p, msg + hints))

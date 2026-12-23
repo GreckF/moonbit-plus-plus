@@ -90,7 +90,7 @@ fn Level::known(self : Level) -> Level {
     .resolve()
     .subst(x => if x is LMeta(_) { Some(level_zero) } else { None }) {
     LMax(n, atoms) => level_norm(n, atoms)
-    LAny => LAny
+    l => l
   }
 }
 
@@ -292,6 +292,9 @@ fn unify_levels(l1 : Level, l2 : Level) -> Unit raise UnifyError {
   }
   let a = l1.resolve()
   let b = l2.resolve()
+  if a != b && (a is LPre || b is LPre) {
+    raise UnifyError("a type without transport")
+  }
   if a == b || solve_level(a, b) || solve_level(b, a) {
     return
   }
@@ -315,7 +318,7 @@ fn solve_level(a : Level, l : Level) -> Bool {
   // (`max(1, u + 1) - 1` is `u`)
   let sol = match sol {
     LMax(n, atoms) => level_norm(n, atoms)
-    LAny => LAny
+    l => l
   }
   solve_meta(m, VU(sol))
   true
@@ -443,7 +446,7 @@ fn solve_level_goals(
     }
     match l {
       LMax(n, xs) => level_norm(n, xs)
-      LAny => l
+      _ => l
     }
   }
   // is `?m` bounded above?

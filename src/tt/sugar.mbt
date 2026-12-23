@@ -501,7 +501,7 @@ fn special_match(
           rhs: Some(
             EApp(
               p,
-              EVar(p, "abort"),
+              EVar(p, prelude_fn("abort")),
               None,
               Some([ELit(p, LStr("no case of the match applies"))]),
             ),

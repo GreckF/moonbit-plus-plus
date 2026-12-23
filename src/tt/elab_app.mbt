@@ -414,6 +414,8 @@ fn infer_head(
       record_name(p, x, None, () => x + " : " + local_type(cxt, l))
       (Var(cxt.lvl - 1 - l), cxt.types[l], 0)
     }
+    EVar(_, x) if cubical_name(cxt, x) is Some("%PreType") =>
+      (U(LPre), VU(LAny), 0)
     EVar(p, x) if cubical_name(cxt, x) is Some(n) =>
       if has_plain_type(n) {
         (Global(n), global_entry(cxt, n).vty, 0)
@@ -675,6 +677,7 @@ fn infer_bin(
 ) -> (Tm, Val) raise ElabError {
   match op {
     "===" => {
+      needs_prelude_type(cxt, "Id", "`===`")
       let (ta, ty) = infer_ins(cxt, a)
       let tb = check(cxt, b, ty)
       let t = apps(Global("Id"), [(cxt.quote(ty), Impl), (ta, Expl), (tb, Expl)])

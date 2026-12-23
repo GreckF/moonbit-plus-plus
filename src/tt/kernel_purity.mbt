@@ -304,7 +304,6 @@ fn is_proof_of(n : String, nargs : Int32) -> Bool {
     t = b
   }
   match flatten_app(t).0 {
-    Global("Id") => true
     Global(d) => data_info(d) is Some({ is_prop: true, .. })
     _ => false
   }

@@ -9,7 +9,7 @@ let cubical_prelude_src : String =
   #|}
   #|
   #|// an element of `A` defined where `phi` is true
-  #|fn Partial(phi : I, A : Type) -> Type {
+  #|fn Partial(phi : I, A : Type) -> PreType {
   #|  (IsOne(phi)) -> A
   #|}
   #|

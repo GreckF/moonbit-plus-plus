@@ -279,3 +279,244 @@ test "the raise analysis is not remembered between checks" {
   let c = check(raising.replace_all(old="fN", new="fb"))
   inspect(c.contains("type mismatch"), content="true")
 }
+
+///|
+/// Every error that a function may raise is one that it declares.
+test "the types of errors are checked" {
+  inspect(
+    run(
+      (
+        #|suberror E1 { E1; E1b(Int) }
+        #|suberror E2 { E2 }
+        #|fn f1() -> Int raise E1 { raise E1 }
+        #|fn f2() -> Int raise E2 { raise E2 }
+        #|fn fe() -> Int raise { f1() + f2() }
+        #|fn main { println(try f1() catch { E1 => 1
+        #| E1b(n) => n }) }
+      ),
+    ),
+    content=(
+      #|1
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|suberror E1 { E1; E1b(Int) }
+        #|suberror E2 { E2 }
+        #|fn f1() -> Int raise E1 { raise E1 }
+        #|fn f2() -> Int raise E2 { raise E2 }
+        #|fn fe() -> Int raise { f1() + f2() }
+        #|fn g() -> Int raise E2 { try { f1() + f2() } catch { E1 => 1
+        #| E1b(n) => n } }
+        #|fn main { println(try g() catch { E2 => 7 }) }
+      ),
+    ),
+    content=(
+      #|1
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|suberror E1 { E1; E1b(Int) }
+        #|suberror E2 { E2 }
+        #|fn f1() -> Int raise E1 { raise E1 }
+        #|fn f2() -> Int raise E2 { raise E2 }
+        #|fn fe() -> Int raise { f1() + f2() }
+        #|fn call(k : () -> Int raise) -> Int { try k() catch { _ => 9 } }
+        #|fn main { println(call(f1)); println(call(() => f2())); println(call(() => 3))
+        #| let h : H = { run: div }
+        #| println(try? (h.run)(1, 0))
+        #| let k : H = { run: pick(true) }
+        #| println(try? (k.run)(4, 2)) }
+        #|struct H { run : (Int, Int) -> Int raise }
+        #|fn div(a : Int, b : Int) -> Int raise E2 { if b == 0 { raise E2 } else { a / b } }
+        #|fn pick(b : Bool) -> (Int, Int) -> Int raise E2 { if b { div } else { (x, y) => x } }
+      ),
+    ),
+    content=(
+      #|9
+      #|9
+      #|3
+      #|Err(E2)
+      #|Ok(2)
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|suberror E1 { E1; E1b(Int) }
+        #|suberror E2 { E2 }
+        #|fn f1() -> Int raise E1 { raise E1 }
+        #|fn f2() -> Int raise E2 { raise E2 }
+        #|fn fe() -> Int raise { f1() + f2() }
+        #|fn main { let h = () => { try f1() catch { E1 => 1 } }
+        #| println(try h() catch { _ => 4 }) }
+      ),
+    ),
+    content=(
+      #|1
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|suberror E1 { E1; E1b(Int) }
+        #|suberror E2 { E2 }
+        #|fn f1() -> Int raise E1 { raise E1 }
+        #|fn f2() -> Int raise E2 { raise E2 }
+        #|fn fe() -> Int raise { f1() + f2() }
+        #|fn main { println(try? f1())
+        #| println(try (try f2() catch { E1 => 1 }) catch { E2 => 5 })
+        #| println(try f1() catch { E1 => 1
+        #|  e => 2 } noraise { x => x }) }
+      ),
+    ),
+    content=(
+      #|Err(E1)
+      #|5
+      #|1
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|suberror E1 { E1; E1b(Int) }
+        #|suberror E2 { E2 }
+        #|fn f1() -> Int raise E1 { raise E1 }
+        #|fn f2() -> Int raise E2 { raise E2 }
+        #|fn fe() -> Int raise { f1() + f2() }
+        #|fn[E] run(k : () -> Int raise E) -> Int raise E { k() }
+        #|fn main { println(try run(f2) catch { E2 => 6 }) }
+      ),
+    ),
+    content=(
+      #|6
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|suberror E1 { E1; E1b(Int) }
+        #|suberror E2 { E2 }
+        #|fn f1() -> Int raise E1 { raise E1 }
+        #|fn f2() -> Int raise E2 { raise E2 }
+        #|fn fe() -> Int raise { f1() + f2() }
+        #|fn[A] each(xs : List[Int], k : (Int) -> A) -> Unit { match xs { Nil => ()
+        #| Cons(x, r) => { ignore(k(x)); each(r, k) } } }
+        #|fn main { println(try { each(Cons(1, Nil), x => if x > 0 { raise E2 } else { x }); 0 } catch { E2 => 8 }) }
+      ),
+    ),
+    content=(
+      #|8
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|suberror E1 { E1; E1b(Int) }
+        #|suberror E2 { E2 }
+        #|fn f1() -> Int raise E1 { raise E1 }
+        #|fn f2() -> Int raise E2 { raise E2 }
+        #|fn fe() -> Int raise { f1() + f2() }
+        #|fn re() -> Int raise { try f1() catch { e => raise e } }
+        #|fn re1() -> Int raise E1 { try f1() catch { E1 => raise E1b(3)
+        #|  E1b(n) => n } }
+        #|fn main { println(try? re()); println(try? re1()) }
+      ),
+    ),
+    content=(
+      #|Err(E1)
+      #|Err(E1b(3))
+      #|
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|suberror E1 { E1; E1b(Int) }
+        #|suberror E2 { E2 }
+        #|fn f1() -> Int raise E1 { raise E1 }
+        #|fn f2() -> Int raise E2 { raise E2 }
+        #|fn fe() -> Int raise { f1() + f2() }
+        #|fn main { println(try f1() catch { E1 => 1 }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:19: error: this `try` does not catch every error of type E1, and the function is not declared with `raise`
+      #|hint: `_ => ..` catches the other errors
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|suberror E1 { E1; E1b(Int) }
+        #|suberror E2 { E2 }
+        #|fn f1() -> Int raise E1 { raise E1 }
+        #|fn f2() -> Int raise E2 { raise E2 }
+        #|fn fe() -> Int raise { f1() + f2() }
+        #|fn main { println(try fe() catch { E1 => 1
+        #| E1b(n) => n
+        #| E2 => 3 }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:19: error: this `try` does not catch every error of type Error, and the function is not declared with `raise`
+      #|hint: `_ => ..` catches the other errors
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|suberror E1 { E1; E1b(Int) }
+        #|suberror E2 { E2 }
+        #|fn f1() -> Int raise E1 { raise E1 }
+        #|fn f2() -> Int raise E2 { raise E2 }
+        #|fn fe() -> Int raise { f1() + f2() }
+        #|fn g() -> Int raise E1 { try { f1() + f2() } catch { E1 => 1
+        #| E1b(n) => n } }
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:26: error: this may raise an error of type E2, but the function is declared with `raise E1`
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|suberror E1 { E1; E1b(Int) }
+        #|suberror E2 { E2 }
+        #|fn f1() -> Int raise E1 { raise E1 }
+        #|fn f2() -> Int raise E2 { raise E2 }
+        #|fn fe() -> Int raise { f1() + f2() }
+        #|fn main { println(try f1() catch { E1b(n) if n > 0 => 1
+        #| E1 => 2 }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:19: error: this `try` does not catch every error of type E1, and the function is not declared with `raise`
+      #|hint: `_ => ..` catches the other errors
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|suberror E1 { E1 }
+        #|suberror E2 { E2 }
+        #|fn f() -> Int raise E1 { raise E2 }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:26: error: this may raise an error of type E2, but the function is declared with `raise E1`
+    ),
+  )
+}

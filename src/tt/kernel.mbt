@@ -398,7 +398,7 @@ fn builtin_level(c : Cxt, ty : Tm) -> Unit raise ElabError {
     }
     t = b
   }
-  if t is U(r) {
+  if t is U(r) && !(r is LPre) {
     k_unify(c, VU(r), VU(l))
   }
 }
@@ -406,8 +406,8 @@ fn builtin_level(c : Cxt, ty : Tm) -> Unit raise ElabError {
 ///|
 /// With univalence, a proposition is not less than its proofs: the equations
 /// in a universe are the equivalences of its types. So the types of the
-/// indices of a proposition have to be in `Type`, as `Prop` is (Coq's
-/// `-indices-matter`), or it would have copies of larger types.
+/// indices of a proposition have to be in `Type` (Coq's `-indices-matter`),
+/// or it would have copies of larger types.
 fn small_indices(c : Cxt, di : DataInfo, ty : Tm) -> Unit raise ElabError {
   let mut c = c
   let mut t = ty
@@ -418,6 +418,15 @@ fn small_indices(c : Cxt, di : DataInfo, ty : Tm) -> Unit raise ElabError {
     }
     c = c.bind(x, c.eval(a))
     t = b
+  }
+}
+
+///|
+/// Are the arguments of a function of the type `t` all in the interval?
+fn only_dimensions(t : Tm) -> Bool {
+  match t {
+    Pi(_, _, _, a, b) => a is Global("%I") && only_dimensions(b)
+    _ => true
   }
 }
 
@@ -450,8 +459,11 @@ fn k_constructor(
   while t is Pi(x, i, g, a, b) {
     let (a, s) = k_sort(c, a)
     match (s, res) {
-      // a dimension of a path constructor
-      _ if a is Global("%I") => ()
+      // the dimensions of a path constructor
+      _ if a is Global("%I") &&
+        path_cons.contains(k_base(con)) &&
+        only_dimensions(b) => ()
+      (KPre, _) => k_no_pre(c, s, "an argument of " + short_name(con))
       (KType(l), U(l2)) =>
         require_below(l, l2, () => {
           "the constructor " +

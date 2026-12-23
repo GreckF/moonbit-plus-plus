@@ -149,7 +149,7 @@ fn rewritten_goal(
     let h = new_goal(c, new_ty)
     solve_goal(
       g,
-      apps(Global("Id::subst"), [
+      apps(Global(prelude_fn("Id::subst")), [
         (c.quote(ety), Impl),
         (c.quote(to), Impl),
         (c.quote(from), Impl),
@@ -370,7 +370,7 @@ fn run_tactics_in(
         let eq_tm = if rev {
           th
         } else {
-          apps(Global("Id::sym"), [
+          apps(Global(prelude_fn("Id::sym")), [
             (c.quote(ety), Impl),
             (c.quote(a), Impl),
             (c.quote(b), Impl),

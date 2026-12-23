@@ -28,9 +28,209 @@ fn prune_prelude(decls : Array[@parser.Decl]) -> Unit {
     }
   }
   remove_globals(removed)
+  for g in removed.keys() {
+    replaced_types.set(g, true)
+  }
   // the Prelude's `Nat` functions run natively only if they are its own
   if removed.contains("Nat") {
     prelude_nat.val = false
+  }
+}
+
+///|
+/// The functions of the Prelude that the package replaces and that the rest
+/// of the Prelude still uses: under another name. (Its proofs are about
+/// its own functions: with a `==` of the package on `Int`, `Int::eq_sound`
+/// would prove `0 === 1`.)
+let kept_fns : Map[String, String] = @percheck.map()
+
+///|
+/// The Prelude's function `n`, for terms made by the checker.
+pub fn prelude_fn(n : String) -> String {
+  kept_fns.get(n).unwrap_or(n)
+}
+
+///|
+/// The native operation of the Prelude's function `n` on `Nat`.
+pub fn nat_native(n : String) -> (String, Int32)? {
+  if !prelude_nat.val || kept_fns.contains(n) {
+    return None
+  }
+  nat_natives.get(
+    match n.strip_suffix(kept_suffix) {
+      Some(m) => m.to_owned()
+      None => n
+    },
+  )
+}
+
+///|
+/// Constant (never changed).
+let kept_suffix : String = "$prelude"
+
+///|
+fn[V] move_key(from : String, to : String, m : Map[String, V]) -> Unit {
+  if m.get(from) is Some(v) {
+    m.set(to, v)
+    m.remove(from)
+  }
+}
+
+///|
+/// Keep the Prelude's functions that the package replaces (`kept_fns`).
+fn keep_prelude_fns(decls : Array[@parser.Decl]) -> Unit {
+  let names : Map[String, Bool] = Map([])
+  for d in decls {
+    match d.inner() {
+      DFn(_) | DDef(_, _, _, _, _) | DImpl(_) =>
+        for n in decl_global_names(d) {
+          if globals.get(n) is Some({ kind: GFunc(_, _, _) | GPrim(_, _), .. }) {
+            names.set(n, true)
+          }
+        }
+      _ => ()
+    }
+  }
+  if names.is_empty() {
+    return
+  }
+  let users : Array[String] = []
+  for g, e in globals {
+    if tm_mentions_any(e.ty, names) ||
+      (e.kind is GFunc(Some(b), _, _) && tm_mentions_any(b, names)) {
+      users.push(g)
+    }
+  }
+  // the names mentioned, with the local functions of the replaced ones
+  // (`f$go$1`), which the new definition may have too
+  for n in names.keys() {
+    for g in globals.keys().collect() {
+      if g == n || g.has_prefix(n + "$") {
+        kept_fns.set(g, g + kept_suffix)
+      }
+    }
+  }
+  fn go(t : Tm) -> Tm {
+    match t {
+      Global(g) if kept_fns.get(g) is Some(k) => Global(k)
+      _ => tm_map(t, go)
+    }
+  }
+  let entry = (name : String, e : GEntry) => {
+    let ty = go(e.ty)
+    let kind = match e.kind {
+      GFunc(Some(b), i, n) => GFunc(Some(go(b)), i, n)
+      k => k
+    }
+    globals.set(name, { name, ty, vty: eval([], ty), kind, })
+  }
+  for g in users {
+    if !kept_fns.contains(g) {
+      entry(g, globals[g])
+    }
+  }
+  for g, k in kept_fns {
+    let e = globals[g]
+    globals.remove(g)
+    entry(k, e)
+    global_files.set(k, "<prelude>")
+    move_key(g, k, raw_bodies)
+    move_key(g, k, marked_bodies)
+    move_key(g, k, unfold_modes)
+    move_key(g, k, unfold_deps)
+    move_key(g, k, call_sites)
+    move_key(g, k, not_structural)
+    move_key(g, k, total_fns)
+    move_key(g, k, partial_fns)
+    move_key(g, k, level_params)
+    move_key(g, k, level_params_written)
+    move_key(g, k, effect_globals)
+    move_key(g, k, raises_cache)
+    st.labels.remove(g)
+  }
+  for g in raw_bodies.keys().collect() {
+    raw_bodies.set(g, go(raw_bodies[g]))
+  }
+  for g in marked_bodies.keys().collect() {
+    marked_bodies.set(g, go(marked_bodies[g]))
+  }
+  constants.clear()
+}
+
+///|
+/// A name has one definition: a method cannot have the name of a field (the
+/// projection) or of a constructor of its type, and the types built into the
+/// language cannot be replaced.
+fn check_names(decls : Array[@parser.Decl]) -> Unit raise ElabError {
+  let made : Map[String, String] = Map([])
+  for d in decls {
+    let what = match d.inner() {
+      DEnum(ed) => ("a constructor", ed.pos)
+      DStruct(sd) => ("a field", sd.pos)
+      DTrait(td) => ("a method of the trait", td.pos)
+      DOpaque(p, _, _) => ("a type", p)
+      _ => continue
+    }
+    for k, n in decl_global_names(d) {
+      if k == 0 {
+        if data_info(n) is Some({ builtin: true, .. }) &&
+          !(d.inner() is DOpaque(_, _, _)) {
+          raise ElabError(
+            what.1,
+            n + " is built into the language, and cannot be declared again",
+          )
+        }
+      } else {
+        made.set(n, what.0)
+      }
+    }
+  }
+  for d in decls {
+    let (n, p) = match d.inner() {
+      DFn(fd) => (fd.name, fd.pos)
+      DDef(p, n, _, _, _) => (n, p)
+      _ => continue
+    }
+    let what = match made.get(n) {
+      Some(w) => w
+      None => {
+        // a field or a constructor of the Prelude
+        guard n.rev_find("::") is Some(i) else { continue }
+        let d = n.unsafe_substring(start=0, end=i)
+        let x = n.unsafe_substring(start=i + 2, end=n.length())
+        match globals.get(n) {
+          Some({ kind: GCon(_), .. }) => "a constructor"
+          Some(_) if data_info(d) is Some({ fields: Some(fs), .. }) &&
+            fs.contains(x) => "a field"
+          _ => continue
+        }
+      }
+    }
+    raise ElabError(
+      p,
+      n +
+      " is already the name of " +
+      what +
+      ": the function needs another name",
+    )
+  }
+}
+
+///|
+/// The Prelude's definitions removed by `prune_prelude`.
+let replaced_types : Map[String, Bool] = @percheck.map()
+
+///|
+/// `what` is about the Prelude's type `n`: not if the package has another.
+fn needs_prelude_type(
+  cxt : Cxt,
+  n : String,
+  what : String,
+) -> Unit raise ElabError {
+  if replaced_types.contains(n) {
+    cxt.fail(
+      what + " needs the type " + n + " of the Prelude, which is replaced here",
+    )
   }
 }
 

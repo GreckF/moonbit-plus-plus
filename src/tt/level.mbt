@@ -26,6 +26,10 @@ pub(all) enum Level {
   /// Not written (`Type(_)`, an inferred type): the kernel finds it.
   LAny
   LMax(Int32, Array[(LVar, Int32)])
+  /// `PreType`: the types of cubical type theory without transport and
+  /// composition (the interval, `IsOne(phi)`, `Extension(..)`, and the
+  /// functions of these). A variable cannot stand for one of them.
+  LPre
 } derive(Eq, Debug)
 
 ///|
@@ -74,7 +78,7 @@ fn level_var(x : LVar) -> Level {
 ///|
 fn Level::succ(self : Level, k : Int32) -> Level {
   match self {
-    LAny => LAny
+    LAny | LPre => self
     LMax(n, atoms) =>
       level_norm(
         // (`max(0, x + 1)`: the 0 stands for nothing)
@@ -91,6 +95,7 @@ fn Level::succ(self : Level, k : Int32) -> Level {
 ///|
 fn Level::max(self : Level, other : Level) -> Level {
   match (self, other) {
+    (LPre, _) | (_, LPre) => LPre
     (LAny, _) | (_, LAny) => LAny
     (LMax(n, a), LMax(m, b)) => level_norm(if n > m { n } else { m }, a + b)
   }
@@ -100,7 +105,7 @@ fn Level::max(self : Level, other : Level) -> Level {
 /// Replace the variables of a level.
 fn Level::subst(self : Level, f : (LVar) -> Level?) -> Level {
   match self {
-    LAny => LAny
+    LAny | LPre => self
     LMax(n, atoms) => {
       let mut out = LMax(n, [])
       for a in atoms {
@@ -119,7 +124,7 @@ fn Level::subst(self : Level, f : (LVar) -> Level?) -> Level {
 ///|
 fn Level::has_var(self : Level, p : (LVar) -> Bool) -> Bool {
   match self {
-    LAny => false
+    LAny | LPre => false
     LMax(_, atoms) => atoms.iter().any(a => p(a.0))
   }
 }
@@ -128,6 +133,7 @@ fn Level::has_var(self : Level, p : (LVar) -> Bool) -> Bool {
 pub fn Level::show(self : Level) -> String {
   match self {
     LAny => "_"
+    LPre => "pre"
     LMax(n, atoms) => {
       let parts = atoms.map(a => {
         let x = match a.0 {
@@ -158,6 +164,7 @@ pub fn show_universe(l : Level) -> String {
   let l = if kernel_on.val { l.known() } else { l }
   match l {
     LAny | LMax(0, []) => "Type"
+    LPre => "PreType"
     _ => "Type(" + l.show() + ")"
   }
 }

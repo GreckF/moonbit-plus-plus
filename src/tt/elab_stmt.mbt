@@ -173,7 +173,12 @@ fn check_block(
     // `guard c else { e }; rest` is `if c { rest } else { e }`
     SGuard(p, cond, el) => {
       let el = el.unwrap_or(
-        EApp(p, EVar(p, "abort"), None, Some([ELit(p, LStr("guard failed"))])),
+        EApp(
+          p,
+          EVar(p, prelude_fn("abort")),
+          None,
+          Some([ELit(p, LStr("guard failed"))]),
+        ),
       )
       check_block(
         cxt,

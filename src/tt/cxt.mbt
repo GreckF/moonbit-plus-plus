@@ -16,6 +16,10 @@ pub(all) struct Cxt {
   lvl : Int32
   pos : Pos
   can_raise : Bool
+  /// Which errors the code may raise, if it may: the type that the function
+  /// declares, or, in a `try`, any error, which is noted (see `note_error`).
+  err_ty : Val?
+  raised : Array[Val]?
   /// In an async function: async functions can be called.
   can_async : Bool
   ret_ty : Val?
@@ -58,6 +62,8 @@ pub fn empty_cxt(pos : Pos) -> Cxt {
     lvl: 0,
     pos,
     can_raise: false,
+    err_ty: None,
+    raised: None,
     can_async: false,
     ret_ty: None,
     in_loop: false,
@@ -239,6 +245,35 @@ fn occurs(lvl : Int32, x : Int32, v : Val) -> Bool {
 }
 
 ///|
+fn con_data(c : String) -> String {
+  con_info(c).map(ci => k_base(ci.data)).unwrap_or("")
+}
+
+///|
+/// Are the values of the constructor `c` different from those of the other
+/// constructors, and made of different things if they are different? Not for
+/// proofs (they are equal, or, in cubical type theory, may be of any
+/// proposition: an injective `C(P : Prop)` would be a copy of `Prop` in a
+/// proposition), nor for higher inductive types, which have paths between
+/// them.
+fn free_con(c : String) -> Bool {
+  let d = con_data(c)
+  !(data_info(d) is Some({ is_prop: true, .. })) && !hits.contains(d)
+}
+
+///|
+/// Is the variable `x` part of the value `v`, which is then not `x`: below
+/// constructors only? (`x === S(pred(x))` has solutions.)
+fn rigid_below(x : Int32, v : Val) -> Bool {
+  match force(v) {
+    VRigid(y, []) => x == y
+    VCon(c, sp) if free_con(c) =>
+      sp[nparams_of(c):].iter().any(a => rigid_below(x, a.0))
+    _ => false
+  }
+}
+
+///|
 pub(all) enum Refined {
   ROk(Cxt)
   RConflict
@@ -261,13 +296,44 @@ pub fn Cxt::refine(self : Cxt, eqs0 : Array[(Val, Val)]) -> Refined {
         cur = if x > y { cur.define_var(x, b) } else { cur.define_var(y, a) }
       (VRigid(x, []), other) | (other, VRigid(x, [])) if cur.bound[x] =>
         if occurs(cur.lvl, x, other) {
-          if other is VCon(_, _) {
+          if other is VCon(_, _) && rigid_below(x, other) {
             return RConflict
+          }
+          // (proofs are equal, whatever they are)
+          if !cubical() && is_proof(cur.ltypes(), other) {
+            continue
           }
           return RStuck("cyclic equation")
         } else {
           cur = cur.define_var(x, other)
         }
+      (VCon(c1, sp1), VCon(c2, sp2)) if !(free_con(c1) && free_con(c2)) => {
+        // constructors that are neither different nor injective
+        if !cubical() {
+          // proofs, which are equal
+          continue
+        }
+        if cur.try_unify(a, b) {
+          continue
+        }
+        // what proofs are made of can be compared if it is proofs too
+        let ts = cur.ltypes()
+        if hits.contains(con_data(c1)) ||
+          !same_con(c1, c2) ||
+          sp1.length() != sp2.length() ||
+          !sp1
+          .iter()
+          .zip(sp2.iter())
+          .all(p => {
+            let (x, y) = p
+            cur.try_unify(x.0, y.0) || (is_proof(ts, x.0) && is_proof(ts, y.0))
+          }) {
+          return RStuck(cur.show(a) + " = " + cur.show(b))
+        }
+        for k = 0; k < sp1.length(); k = k + 1 {
+          eqs.push((sp1[k].0, sp2[k].0))
+        }
+      }
       (VCon(c1, sp1), VCon(c2, sp2)) => {
         if !same_con(c1, c2) {
           return RConflict

@@ -569,8 +569,8 @@ fn raising_cod(
 /// is unfolded one `S` at a time, only as far as needed (`b > 1000000` does
 /// not build a million constructors; at run time it is a `BigInt`).
 fn nat_tm(n : Int32) -> Tm {
-  if n > 64 && prelude_nat.val && globals.contains("int_to_nat") {
-    return App(Global("int_to_nat"), Lit(LInt(n)), Expl)
+  if n > 64 && prelude_nat.val && globals.contains(prelude_fn("int_to_nat")) {
+    return App(Global(prelude_fn("int_to_nat")), Lit(LInt(n)), Expl)
   }
   let mut t = Global("Nat::Z")
   for _ in 0..<n {
@@ -621,10 +621,7 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
         _ => infer(cxt, e)
       }
       match force(aty) {
-        VPi(_, j, _, _, _) if j != Expl => {
-          cxt.unify(ty, aty)
-          t
-        }
+        VPi(_, j, _, _, _) if j != Expl => fit(cxt, t, aty, ty)
         _ => {
           let mut c = cxt
           let mut cur = ty
@@ -686,8 +683,7 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
       a is ELit(_, LInt(_)) => {
       let ta = check(cxt, a, ty)
       let (t, aty) = elab_method(cxt, ta, ty, op_method(op), None, [AE(b)])
-      cxt.unify(ty, aty)
-      t
+      fit(cxt, t, aty, ty)
     }
     (EArray(_, es), VData("Array", [(a, _)])) =>
       ArrayLit(es.map(x => check(cxt, x, a)))
@@ -710,10 +706,7 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
       let (t, aty) = insert_until(cxt, t, aty, ty)
       match pack_dyn(cxt, t, aty, ty) {
         Some(packed) => packed
-        None => {
-          cxt.unify(ty, aty)
-          t
-        }
+        None => fit(cxt, t, aty, ty)
       }
     }
     (EVar(_, _), _) => {
@@ -721,10 +714,7 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
       let (t, aty) = insert_until(cxt, t, aty, ty)
       match pack_dyn(cxt, t, aty, ty) {
         Some(packed) => packed
-        None => {
-          cxt.unify(ty, aty)
-          t
-        }
+        None => fit(cxt, t, aty, ty)
       }
     }
     (ERaise(_, x), _) => elab_raise(cxt, x)
@@ -757,12 +747,60 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
       let (t, aty) = insert_until(cxt, t, aty, ty)
       match pack_dyn(cxt, t, aty, ty) {
         Some(packed) => packed
-        None => {
-          cxt.unify(ty, aty)
-          t
-        }
+        None => fit(cxt, t, aty, ty)
       }
     }
+  }
+}
+
+///|
+/// `t`, of the type `aty`, as an element of `ty`. The types have to be the
+/// same, but a function that raises errors of one type can be used where any
+/// error may be raised: `(x) => t(x)`.
+fn fit(cxt : Cxt, t : Tm, aty : Val, ty : Val) -> Tm raise ElabError {
+  let binders : Array[(String, Icit, Bool)] = []
+  let mut a = force(aty)
+  let mut b = force(ty)
+  let mut lvl = cxt.lvl
+  while a is VPi(_, Expl, _, _, c1) && b is VPi(x, Expl, g, _, c2) {
+    binders.push((x, Expl, g))
+    a = force(inst(c1, v_var(lvl)))
+    b = force(inst(c2, v_var(lvl)))
+    lvl = lvl + 1
+  }
+  guard !binders.is_empty() &&
+    a is VRaises(_, e1) &&
+    b is VRaises(_, e2) &&
+    effect_of(e2).1 is Some(any) &&
+    force(any) is VData("Error", _) &&
+    force(e1) is VData(d, _) &&
+    d != "Error" &&
+    data_info(d) is Some({ is_error: true, .. }) else {
+    cxt.unify(ty, aty)
+    return t
+  }
+  fn widen(v : Val, n : Int32) -> Val {
+    match force(v) {
+      VPi(x, i, g, dom, cl) if n > 0 =>
+        VPi(x, i, g, dom, native(u => widen(inst(cl, u), n - 1)))
+      VRaises(r, _) => VRaises(r, VData("Error", []))
+      v => v
+    }
+  }
+
+  let n = binders.length()
+  cxt.unify(ty, widen(aty, n))
+  // (`t` is evaluated once)
+  let atom = t is (Var(_) | Global(_))
+  let mut body = if atom { tm_shift(t, n, 0) } else { Var(n) }
+  for k in 0..<n {
+    body = App(body, Var(n - 1 - k), Expl)
+  }
+  let f = wrap_lams(binders, body)
+  if atom {
+    f
+  } else {
+    Let("f", cxt.quote(aty), t, f)
   }
 }
 
@@ -856,12 +894,15 @@ fn check_lam(
     Some(r) => cxt.unify(cxt.eval(check_type(cxt, r)), ty)
     None => ()
   }
-  let (body_ty, can_raise, can_async) = body_effects(ty)
+  let (body_ty, err_ty, can_async) = body_effects(ty)
+  let can_raise = err_ty is Some(_)
   // a handler arm performs its effects where the handler is (effects.mbt)
   let bc = if cxt.arm_lams {
     {
       ..cxt,
       can_raise,
+      err_ty,
+      raised: None,
       can_async,
       ret_ty: Some(body_ty),
       in_loop: false,
@@ -873,6 +914,8 @@ fn check_lam(
     {
       ..cxt,
       can_raise,
+      err_ty,
+      raised: None,
       can_async,
       ret_ty: Some(body_ty),
       in_loop: false,
@@ -1099,7 +1142,7 @@ fn infer_expr(cxt0 : Cxt, e : @parser.Expr) -> (Tm, Val) raise ElabError {
     EStruct(_, fields) => elab_struct(cxt, fields, None)
     ETry(_, body, arms, _) => elab_try(cxt, body, arms, None)
     ETryQ(_, x) => {
-      let (t, ty) = infer_ins({ ..cxt, can_raise: true, }, x)
+      let (t, ty) = infer_ins({ ..cxt, can_raise: true, raised: Some([]), }, x)
       let err = VData("Error", [])
       let res_ty = VData("Result", [(ty, Impl), (err, Impl)])
       ensure(cxt, "Result::Ok")
@@ -1149,7 +1192,11 @@ fn elab_raise(cxt : Cxt, x : @parser.Expr) -> Tm raise ElabError {
     _ => cxt.fail("only errors can be raised, not " + cxt.show(ty))
   }
   // a lambda whose type is inferred gets the errors in its row
-  if !cxt.can_raise {
+  if cxt.can_raise {
+    if !cxt.in_type {
+      note_error(cxt, ty)
+    }
+  } else {
     let (_, tail) = row_flat(cxt.eff_row)
     if tail is VFlex(_, _) {
       require_effect(cxt, exn_item(ty))

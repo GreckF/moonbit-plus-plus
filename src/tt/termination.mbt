@@ -67,25 +67,75 @@ priv struct CallWalk {
 }
 
 ///|
+/// Could the values of the type `v` (under `lvl` variables) hold types?
+/// `seen`: the datatypes looked at.
+fn may_hold_prop(v : Val, lvl : Int32, seen : Array[String]) -> Bool {
+  match force(v) {
+    VU(_) | VProp => true
+    VPi(_, _, _, a, cl) =>
+      may_hold_prop(a, lvl, seen) ||
+      may_hold_prop(inst(cl, v_var(lvl)), lvl + 1, seen)
+    VRaises(a, _) => may_hold_prop(a, lvl, seen)
+    // a parameter: it is fixed before the proposition
+    VRigid(_, _) => false
+    VData(d, sp) => {
+      if sp.iter().any(a => may_hold_prop(a.0, lvl, seen)) {
+        return true
+      }
+      if seen.contains(d) {
+        return false
+      }
+      seen.push(d)
+      guard data_info(d) is Some(di) else { return true }
+      di.cons
+      .iter()
+      .any(c => {
+        guard globals.get(c) is Some(g) else { return true }
+        // (the parameters are looked at above)
+        let mut ty = g.vty
+        for i in 0..<di.nparams {
+          guard force(ty) is VPi(_, _, _, _, cl) else { return true }
+          ty = inst(cl, v_var(i))
+        }
+        may_hold_prop(ty, di.nparams, seen)
+      })
+    }
+    VCon(_, sp) => sp.iter().any(a => may_hold_prop(a.0, lvl, seen))
+    VLit(_) => false
+    _ => true
+  }
+}
+
+///|
 /// Is the field `k` of the constructor `c` a function whose results are parts
 /// of the value, `(x : A) -> T` where `T` is a datatype or a parameter? Not
 /// when `T` depends on `x` other than in its indices: with an impredicative
 /// `Prop`, `(A : Prop) -> (A) -> A` in a proposition gives back the
-/// proposition itself.
+/// proposition itself. Nor, in a proposition, when `A` depends on a
+/// proposition that the constructor takes: in `Mk(A : Prop, f : (A) -> Q)`,
+/// `A` may be `Q`, and `f` the identity.
 fn fun_field(c : String, k : Int32) -> Bool {
   guard (globals.get(c), con_info(c)) is (Some(g), Some(ci)) else {
     return false
   }
   let mut ty = g.vty
+  let large : Array[Int32] = []
+  let in_prop = data_info(ci.data) is Some({ is_prop: true, .. })
   for i in 0..<(ci.nparams + k) {
-    guard force(ty) is VPi(_, _, _, _, cl) else { return false }
+    guard force(ty) is VPi(_, _, _, a, cl) else { return false }
+    if in_prop && i >= ci.nparams && may_hold_prop(a, i, []) {
+      large.push(i)
+    }
     ty = inst(cl, v_var(i))
   }
   guard force(ty) is VPi(_, _, _, a, _) else { return false }
   let base = ci.nparams + k
   let mut lvl = base
   let mut t = force(a)
-  while t is VPi(_, _, _, _, cl) {
+  while t is VPi(_, _, _, a, cl) {
+    if large.iter().any(l => occurs(lvl, l, a)) {
+      return false
+    }
     t = force(inst(cl, v_var(lvl)))
     lvl = lvl + 1
   }

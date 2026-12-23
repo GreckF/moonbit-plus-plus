@@ -889,3 +889,41 @@ test "async functions are called in async functions" {
     ),
   )
 }
+
+///|
+/// `x.next()` would be the function for the type checker and the field for
+/// the program.
+test "a function with the name of a field" {
+  inspect(
+    check(
+      (
+        #|struct L { next : Nat }
+        #|fn L::next(self : L) -> Nat { 1 }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: L::next is already the name of a field: the function needs another name
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|enum E { A }
+        #|fn E::A() -> E { abort("") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: E::A is already the name of a constructor: the function needs another name
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|enum Int { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:1:1: error: Int is built into the language, and cannot be declared again
+    ),
+  )
+}

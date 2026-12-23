@@ -65,15 +65,15 @@ pub fn tm_effect(e : Tm) -> (Bool, Tm?) {
 }
 
 ///|
-/// The body of a function with result type `ty`: its type, whether it may
-/// raise and whether it is async.
-fn body_effects(ty : Val) -> (Val, Bool, Bool) {
+/// The body of a function with result type `ty`: its type, the errors that it
+/// may raise and whether it is async.
+fn body_effects(ty : Val) -> (Val, Val?, Bool) {
   match force(ty) {
     VRaises(a, e) => {
       let (is_async, err) = effect_of(e)
-      (a, err is Some(_), is_async)
+      (a, err, is_async)
     }
-    other => (other, false, false)
+    other => (other, None, false)
   }
 }
 

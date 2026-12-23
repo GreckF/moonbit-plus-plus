@@ -47,7 +47,7 @@ fn k_partial_use(
     return
   }
   // `for x in xs` reads the elements of `xs`, which are there
-  if n == "Array::op_get" &&
+  if n == prelude_fn("Array::op_get") &&
     args is [_, (Var(ix), _), ..] &&
     c.names[c.lvl - 1 - ix].has_prefix("__a$") {
     return
@@ -62,7 +62,7 @@ fn k_partial_use(
       " may not return a value, and the type " +
       c.show(ty) +
       " is not known to be inhabited" +
-      (if n == "Array::op_get" {
+      (if n == prelude_fn("Array::op_get") {
         "\nhint: `xs.get(i)` gives an Option"
       } else {
         ""

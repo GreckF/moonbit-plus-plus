@@ -108,8 +108,7 @@ fn Machine::global(self : Machine, n : String) -> RVal raise Ctl {
     _ if n == "Nat::Z" && @tt.prelude_nat.val => RNat(0N)
     _ if n == "Nat::S" && @tt.prelude_nat.val =>
       RPartial(PPrim("%nat_succ", 1), [])
-    _ if @tt.prelude_nat.val && @tt.nat_natives.get(n) is Some((p, arity)) =>
-      RPartial(PPrim(p, arity), [])
+    _ if @tt.nat_native(n) is Some((p, arity)) => RPartial(PPrim(p, arity), [])
     Some(g) =>
       match g.kind {
         GFunc(Some(body), _, _) => self.eval(ENil, body)

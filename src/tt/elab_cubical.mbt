@@ -10,6 +10,7 @@ let cubical_names : Map[String, String] = {
   "i0": "%i0",
   "i1": "%i1",
   "IsOne": "%IsOne",
+  "PreType": "%PreType",
   "PathP": "%PathP",
   "Extension": "%Sub",
   "transp": "%transp",
@@ -52,10 +53,11 @@ fn cubical_type(n : String) -> Tm {
   let arg = (x : String, a : Tm, b : Tm) => Pi(x, Expl, false, a, b)
   let app = (f : Tm, a : Tm) => App(f, a, Expl)
   match n {
+    "%I" => U(LPre)
     "%i0" | "%i1" => i
     "%imin" | "%imax" => fun("i", i, arg("j", i, i))
     "%ineg" => fun("i", i, i)
-    "%IsOne" => fun("phi", i, U(LAny))
+    "%IsOne" => fun("phi", i, U(LPre))
     "%one" => app(Global("%IsOne"), Global("%i1"))
     "%PathP" =>
       fun(
@@ -74,7 +76,7 @@ fn cubical_type(n : String) -> Tm {
         arg(
           "phi",
           i,
-          arg("u", fun("o", app(Global("%IsOne"), Var(0)), Var(2)), U(LAny)),
+          arg("u", fun("o", app(Global("%IsOne"), Var(0)), Var(2)), U(LPre)),
         ),
       )
     _ => U(LAny)
@@ -669,6 +671,7 @@ fn elab_cubical_op(
     "%Glue" => {
       arity([2, 3], "Glue(A, [face => (T, e), ..])")
       no_glue_in_sets(cxt)
+      needs_prelude_type(cxt, "Equiv", "Glue")
       ensure(cxt, "Equiv")
       let ta = check(cxt, args[0], VU(LAny))
       let a = cxt.eval(ta)

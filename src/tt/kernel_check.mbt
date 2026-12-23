@@ -7,6 +7,8 @@
 priv enum KSort {
   KType(Level)
   KProp
+  /// `PreType`: no transport nor composition.
+  KPre
 }
 
 ///|
@@ -102,7 +104,11 @@ fn k_sort(c : Cxt, t : Tm) -> (Tm, KSort) raise ElabError {
     )
   }
   match force(a) {
-    VU(l) => (t, KType(l.resolve()))
+    VU(l) =>
+      match l.resolve() {
+        LPre => (t, KPre)
+        l => (t, KType(l))
+      }
     VProp => (t, KProp)
     VData("%Any", _) => (t, KType(level_zero))
     other => c.fail("not a type: " + c.show(c.eval(t)) + " : " + c.show(other))
@@ -114,6 +120,28 @@ fn sort_val(s : KSort) -> Val {
   match s {
     KType(l) => VU(l)
     KProp => VProp
+    KPre => VU(LPre)
+  }
+}
+
+///|
+/// Elements of types without transport can only be passed to functions.
+fn k_no_pre(c : Cxt, s : KSort, what : String) -> Unit raise ElabError {
+  if s is KPre && checks.val.universes {
+    c.fail(
+      what +
+      " has a type in `PreType` (the interval, `Partial`, `Extension`), which has no transport",
+    )
+  }
+}
+
+///|
+/// Is `v` a type of functions into `PreType`?
+fn into_pre(lvl : Int32, v : Val) -> Bool {
+  match force(v) {
+    VU(LPre) => true
+    VPi(_, _, _, _, cl) => into_pre(lvl + 1, inst(cl, v_var(lvl)))
+    _ => false
   }
 }
 
@@ -244,8 +272,16 @@ fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
     App(_, _, _) => k_infer_app(c, t)
     Pi(x, i, g, a, b) => {
       let (a, s1) = k_sort(c, a)
-      let (b, s2) = k_sort(c.bind(x, c.eval(a)), b)
+      let av = c.eval(a)
+      if into_pre(c.lvl, av) {
+        c.fail(
+          "`PreType` can only be the result of a function, not the type of a parameter",
+        )
+      }
+      let (b, s2) = k_sort(c.bind(x, av), b)
       let s = match (s1, s2) {
+        (KPre, _) if is_interval(av) => sort_val(s2)
+        (KPre, _) | (_, KPre) => VU(LPre)
         (_, KProp) => VProp
         (KProp, KType(l)) => VU(l)
         (KType(l1), KType(l2)) => VU(l1.resolve().max(l2))
@@ -256,13 +292,17 @@ fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       let l = if l is LAny || !checks.val.universes { fresh_level() } else { l }
       (U(l), VU(l.succ(1)))
     }
-    PropU => (t, VU(level_zero))
+    // In cubical type theory `Prop` is not a small set of truth values: with
+    // `Prop : Type`, the loops of a higher inductive type in `Type` could be
+    // as many as the propositions, and they are in `Prop` (doc/mbtpp/safe.md).
+    PropU =>
+      (t, VU(if cubical_level.val == 1 { LMax(1, []) } else { level_zero }))
     Lit(l) => (t, lit_type(l))
     Raises(a, e) => {
       let (a, s1) = k_sort(c, a)
       let (e, s2) = k_sort(c, e)
       let s = match (s1, s2) {
-        (KType(l1), KType(l2)) => VU(l1.resolve().max(l2))
+        (KType(l1), KType(l2)) => VU(l1.max(l2))
         _ => sort_val(s1)
       }
       (Raises(a, e), s)
@@ -339,7 +379,8 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
       (Let(x, a, v, b), r)
     }
     LetMut(x, a, v, b) => {
-      let (a, _) = k_sort(c, a)
+      let (a, s) = k_sort(c, a)
+      k_no_pre(c, s, "the variable " + x)
       let ty = c.eval(a)
       let v = k_check(c, v, ty)
       let c2 = c.bind_mut(x, ty)
@@ -374,6 +415,7 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
           ignore(k_use(c, d, []))
         }
         let out = k_pat(c, cl.pats[0], ety, true, None, false)
+        check_prop_pats(out.cxt, [out.pat], r)
         {
           pats: [out.pat],
           cond: cl.cond.map(g => k_check(out.cxt, g, VData("Bool", []))),
@@ -748,6 +790,7 @@ fn k_match(
   for cl in out {
     check_prop_pats(c, cl.pats, goal)
   }
+  k_no_pre_match(c, out, () => k_sort(c, c.quote(goal)).1)
   let t = Match(sts.map(s => s.0), out)
   if !cubical() {
     return (t, goal)
@@ -768,6 +811,25 @@ fn k_match(
     }
   }
   (match_term(cc, c.lvl, problem, scrs, out, goal, t), goal)
+}
+
+///|
+/// The elements of a higher inductive type are also compositions, so a
+/// function of them has to have compositions in its result.
+fn k_no_pre_match(
+  c : Cxt,
+  cls : Array[Clause],
+  sort : () -> KSort raise ElabError,
+) -> Unit raise ElabError {
+  letrec path = (p : CPat) => {
+    match p {
+      CPCon(con, ps) => path_cons.contains(k_base(con)) || ps.iter().any(path)
+      _ => false
+    }
+  }
+  if cls.iter().any(cl => cl.pats.iter().any(path)) {
+    k_no_pre(c, sort(), "a match on a higher inductive type")
+  }
 }
 
 ///|
@@ -803,7 +865,8 @@ fn k_motive(c : Cxt, m : Tm, t : Tm) -> (Tm, Val) raise ElabError {
   }
   guard r is Lam(x, _, _, b) else { c.fail("internal error: a bad motive") }
   let cc = cm.bind(x, VData(d, tsp))
-  let (r, _) = k_sort(cc, b)
+  let (r, rs) = k_sort(cc, b)
+  k_no_pre_match(c, cls, () => rs)
   let idx = sp[np:].to_owned().map(x => x.0)
   let res = eval([..c.env, ..idx, sval], r)
   let out : Array[Clause] = []

@@ -226,7 +226,7 @@ fn ensure_ctl_runtime() -> Unit {
               ]),
             ),
             NIf(
-              napp("Int::op_equal", [NV("m"), NV("marker")]),
+              napp(prelude_fn("Int::op_equal"), [NV("m"), NV("marker")]),
               NApp(NV("dispatch"), [NV("i"), NV("p"), NV("resume")]),
               NCon("Op", [NV("m"), NV("i"), NV("p"), NV("resume")]),
             ),
@@ -246,7 +246,9 @@ fn ensure_ctl_runtime() -> Unit {
       Some(
         (
           "other",
-          napp("abort", [NLit(LStr("an effect operation was not handled"))]),
+          napp(prelude_fn("abort"), [
+            NLit(LStr("an effect operation was not handled")),
+          ]),
         ),
       ),
     ),

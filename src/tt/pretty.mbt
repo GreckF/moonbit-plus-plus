@@ -55,8 +55,8 @@ pub fn nat_lit(t : Tm) -> Int32? {
     match cur {
       Global("Nat::Z") => return Some(n)
       // a large literal (see `nat_tm`)
-      App(Global("int_to_nat"), Lit(LInt(k)), Expl) if k >= 0 =>
-        return Some(n + k)
+      App(Global(f), Lit(LInt(k)), Expl) if k >= 0 &&
+        f == prelude_fn("int_to_nat") => return Some(n + k)
       App(Global("Nat::S"), a, Expl) => {
         n = n + 1
         cur = a

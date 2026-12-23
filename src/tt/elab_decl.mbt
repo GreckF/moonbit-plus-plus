@@ -324,10 +324,11 @@ fn elab_fn_body(fd : @parser.FnDecl) -> Unit raise ElabError {
   }
   let cxt0 = empty_cxt(fd.pos)
   let (cxt, bs, rty) = telescope_cxt(cxt0, g.ty, n)
-  let (body_ty, can_raise, can_async) = body_effects(rty)
+  let (body_ty, err_ty, can_async) = body_effects(rty)
   let bc = {
     ..cxt,
-    can_raise,
+    can_raise: err_ty is Some(_),
+    err_ty,
     can_async,
     ret_ty: Some(body_ty),
     eff_row: codomain_row(rty),

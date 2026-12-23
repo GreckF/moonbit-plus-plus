@@ -12,8 +12,10 @@ fn k_line(c : Cxt, t : Tm) -> (Tm, Val, Level) raise ElabError {
     Lam(x, i, g, b) => {
       let c2 = c.bind(x, interval())
       let (b, s) = k_sort(c2, b)
-      if s is KType(l2) {
-        k_unify(c2, VU(l), VU(l2))
+      match s {
+        KType(l2) => k_unify(c2, VU(l), VU(l2))
+        KProp => ()
+        KPre => k_no_pre(c2, s, "a path, a transport or a composition")
       }
       Lam(x, i, g, b)
     }
@@ -108,7 +110,8 @@ fn k_cubical(
       (prim(n, [line, phi, x]), ap(lv, i1()))
     }
     "%hcomp" => {
-      let (ty, _) = k_sort(c, a(0))
+      let (ty, s) = k_sort(c, a(0))
+      k_no_pre(c, s, "`" + short_name(n) + "`")
       let tv = c.eval(ty)
       let phi = k_check(c, a(1), interval())
       let pv = c.eval(phi)
@@ -144,7 +147,8 @@ fn k_cubical(
       (prim(n, [..flatten_app(g).1.map(y => y.0), x]), tb)
     }
     "%inS" => {
-      let (ty, _) = k_sort(c, a(0))
+      let (ty, s) = k_sort(c, a(0))
+      k_no_pre(c, s, "`" + short_name(n) + "`")
       let tv = c.eval(ty)
       let phi = k_check(c, a(1), interval())
       let x = k_check(c, a(2), tv)
@@ -156,7 +160,8 @@ fn k_cubical(
       )
     }
     "%outS" => {
-      let (ty, _) = k_sort(c, a(0))
+      let (ty, s) = k_sort(c, a(0))
+      k_no_pre(c, s, "`" + short_name(n) + "`")
       let tv = c.eval(ty)
       let phi = k_check(c, a(1), interval())
       let pv = c.eval(phi)
@@ -193,6 +198,7 @@ fn k_glue(
   let bv = c.eval(base)
   let phi = k_check(c, args[1].0, interval())
   let pv = c.eval(phi)
+  k_no_pre(c, sort, "`Glue`")
   let l = match sort {
     KType(l) => l
     _ => level_zero

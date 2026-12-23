@@ -315,12 +315,10 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
       if !lit_same(a, b) {
         raise UnifyError("literal mismatch")
       }
-    // errors are not compared, effects are (see effects.mbt)
-    (VRaises(a1, e1), VRaises(a2, e2)) => {
+    // the rows have the errors too (see effects.mbt)
+    (VRaises(a1, _), VRaises(a2, _)) => {
       unify(ts, a1, a2)
       unify_rows(ts, codomain_row(t), codomain_row(u))
-      ignore(e1)
-      ignore(e2)
     }
     (VRigid(x, sp1), VRigid(y, sp2)) if x == y => unify_sp(ts, sp1, sp2)
     (VFlex(m, sp1), VFlex(n, sp2)) if m == n =>

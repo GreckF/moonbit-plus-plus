@@ -666,7 +666,12 @@ fn require_effect(cxt : Cxt, item : Val) -> Unit raise ElabError {
   let name = item_effect(item)
   match name {
     Some(n) if cxt.handled.contains(n) => return
-    Some("%Exn") if cxt.can_raise => return
+    Some("%Exn") if cxt.can_raise => {
+      if item is VData(_, [(err, _)]) {
+        note_error(cxt, err)
+      }
+      return
+    }
     Some("%AsyncE") if cxt.can_async => return
     _ => ()
   }
@@ -763,14 +768,7 @@ fn unify_rows(ts : LTypes, r1 : Val, r2 : Val) -> Unit raise UnifyError {
     let mut found = false
     for k = 0; k < items2.length(); k = k + 1 {
       if !used[k] && item_effect(a) == item_effect(items2[k]) {
-        // the types of errors are not compared (as for `raise`)
-        if item_effect(a) == Some("%Exn") {
-          unify(ts, a, items2[k]) catch {
-            _ => ()
-          }
-        } else {
-          unify(ts, a, items2[k])
-        }
+        unify(ts, a, items2[k])
         used[k] = true
         found = true
         break
@@ -1172,7 +1170,7 @@ fn dispatch_tm(eff : String, ops : Array[String], arms : Array[Tm]) -> Tm {
     pats: [CPWild],
     cond: None,
     body: App(
-      App(Global("abort"), any_ty(), Impl),
+      App(Global(prelude_fn("abort")), any_ty(), Impl),
       Lit(LStr("unknown operation")),
       Expl,
     ),

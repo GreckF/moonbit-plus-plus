@@ -317,7 +317,14 @@ fn rewrite_loop_expr(
     rw,
     [SLetMut(p, s, None, tuple_of(p, args))],
     SWhile(p, ELit(p, LBool(true)), body),
-    Some(EApp(p, EVar(p, "abort"), None, Some([ELit(p, LStr("unreachable"))]))),
+    Some(
+      EApp(
+        p,
+        EVar(p, prelude_fn("abort")),
+        None,
+        Some([ELit(p, LStr("unreachable"))]),
+      ),
+    ),
   )
 }
 

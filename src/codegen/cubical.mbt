@@ -434,7 +434,7 @@ fn kan_scrutinee(code : String, k : Int32, cls : Array[@tt.Clause]) -> String {
 fn Gen::kan_runtime(self : Gen) -> String {
   let fiber = self.kan_desc("Fiber")
   let mk = self.con_code("Fiber::mk", ["p", "q"])
-  let line = self.gid("Equiv::from_line")
+  let line = self.gid(@tt.prelude_fn("Equiv::from_line"))
   (
     $|\{kan_src}
     $|

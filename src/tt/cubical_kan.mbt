@@ -675,7 +675,9 @@ fn hcomp_rule(ty0 : Val, phi : Val, u : Val, u0 : Val) -> Val? {
           phi,
           line_partial(() => at(i1())),
           line_partial(() => {
-            v_global("Equiv::from_line", [(line(i => at(ineg(i))), Expl)])
+            v_global(prelude_fn("Equiv::from_line"), [
+              (line(i => at(ineg(i))), Expl),
+            ])
           }),
         ]),
       )

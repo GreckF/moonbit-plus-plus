@@ -999,6 +999,77 @@ fn coverage(
 // try / catch
 
 ///|
+/// The code being checked may raise an error of the type `err`: it is one of
+/// those that the function declares (`Error` is all of them), or it is noted
+/// for the enclosing `try`.
+fn note_error(cxt : Cxt, err : Val) -> Unit raise ElabError {
+  match (cxt.raised, cxt.err_ty) {
+    (Some(out), _) => out.push(err)
+    (None, Some(e)) =>
+      if !(force(e) is VData("Error", _)) && !cxt.try_unify(e, err) {
+        cxt.fail(
+          "this may raise an error of type " +
+          cxt.show(err) +
+          ", but the function is declared with `raise " +
+          cxt.show(e) +
+          "`",
+        )
+      }
+    (None, None) => ()
+  }
+}
+
+///|
+/// The errors noted in a `try` that its arms do not catch go on to the
+/// enclosing function.
+fn uncaught_errors(
+  cxt : Cxt,
+  raised : Array[Val],
+  clauses : Array[Clause],
+) -> Unit raise ElabError {
+  if cxt.in_type ||
+    clauses
+    .iter()
+    .any(cl => cl.cond is None && cl.pats[0] is (CPVar(_) | CPWild)) {
+    return
+  }
+  let seen : Array[Val] = []
+  for err in raised {
+    if seen.iter().any(e => cxt.try_unify(e, err)) {
+      continue
+    }
+    seen.push(err)
+    let ty = force(err)
+    if ty is VData(d, _) &&
+      d != "Error" &&
+      data_info(d) is Some({ is_error: true, .. }) {
+      let own = clauses.filter(cl => {
+        match cl.pats[0] {
+          CPCon(c, _) => con_info(c) is Some(ci) && ci.data == d
+          _ => true
+        }
+      })
+      let missing : Array[String] = []
+      cover(cxt.bind("e", ty), [v_var(cxt.lvl)], own, missing, 0)
+      if missing.is_empty() {
+        continue
+      }
+    }
+    if cxt.can_raise {
+      note_error(cxt, err)
+    } else if row_flat(cxt.eff_row).1 is VFlex(_, _) {
+      require_effect(cxt, exn_item(err))
+    } else {
+      cxt.fail(
+        "this `try` does not catch every error of type " +
+        cxt.show(err) +
+        ", and the function is not declared with `raise`\nhint: `_ => ..` catches the other errors",
+      )
+    }
+  }
+}
+
+///|
 fn elab_try(
   cxt : Cxt,
   body : @parser.Expr,
@@ -1009,7 +1080,8 @@ fn elab_try(
   if arms.iter().any(a => arm_op(a) is Some(_)) {
     return elab_handle(cxt, cxt.pos, body, arms, goal)
   }
-  let bc = { ..cxt, can_raise: true, }
+  let raised : Array[Val] = []
+  let bc = { ..cxt, can_raise: true, raised: Some(raised), }
   let (tb, ty) = match goal {
     Some(g) => (check(bc, body, g), g)
     None => infer_ins(bc, body)
@@ -1032,6 +1104,7 @@ fn elab_try(
       _ => VData("Error", [])
     }
     let out = check_pat(c, arm.pat, ety, true, None, false)
+    check_prop_pats(out.cxt, [out.pat], ty)
     let rhs = match arm.rhs {
       Some(x) => x
       None => c.fail("missing handler body")
@@ -1039,6 +1112,7 @@ fn elab_try(
     let cond = arm.cond.map(e => check(out.cxt, e, bool_ty()))
     clauses.push({ pats: [out.pat], cond, body: check(out.cxt, rhs, ty), })
   }
+  uncaught_errors(cxt, raised, clauses)
   (Try(tb, clauses), ty)
 }
 

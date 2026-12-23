@@ -864,7 +864,7 @@ test "cubical: higher inductive constructors are not injective" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:68: error: cannot match on a value of type In(a) === In(b) without the K rule: the index In(b) is not a variable. Its indices must be distinct variables or constructors applied to such; generalize them with `match e as x in T return R`
+      #|t.mbtpp:3:78: error: cannot decide whether Refl matches In(a) === In(b) (In(b) = In(a)); use `match e as x in T return R`
     ),
   )
 }
@@ -879,7 +879,8 @@ test "cubical: higher inductive constructors are not disjoint" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:50: error: cannot match on a value of type Pos(0) === Neg(0) without the K rule: the index Neg(0) is not a variable. Its indices must be distinct variables or constructors applied to such; generalize them with `match e as x in T return R`
+      #|t.mbtpp:3:50: error: match is not exhaustive; missing case(s):
+      #|  p
     ),
   )
 }

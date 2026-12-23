@@ -156,6 +156,8 @@ pub let name_infos : Array[NameInfo]
 
 pub fn nat_lit(Tm) -> Int32?
 
+pub fn nat_native(String) -> (String, Int32)?
+
 pub let nat_natives : Map[String, (String, Int32)]
 
 pub fn needs_evaluator(String) -> Bool
@@ -177,6 +179,8 @@ pub fn pat_slots(CPat) -> Int32
 pub fn path_con_faces(String) -> Array[(Tm, Tm)]?
 
 pub fn pats_slots(Array[CPat]) -> Int32
+
+pub fn prelude_fn(String) -> String
 
 pub let prelude_nat : @ref.Ref[Bool]
 
@@ -335,6 +339,8 @@ pub(all) struct Cxt {
   lvl : Int32
   pos : @parser.Pos
   can_raise : Bool
+  err_ty : Val?
+  raised : Array[Val]?
   can_async : Bool
   ret_ty : Val?
   in_loop : Bool
@@ -429,6 +435,7 @@ pub fn LVar::to_repr(Self) -> @debug.Repr
 pub(all) enum Level {
   LAny
   LMax(Int32, Array[(LVar, Int32)])
+  LPre
 } derive(Eq, @debug.Debug)
 pub fn Level::equal(Self, Self) -> Bool
 pub fn Level::not_equal(Self, Self) -> Bool

@@ -1100,7 +1100,7 @@ fn nat_val(v : Val) -> Int32? {
   let mut cur = v
   while true {
     match force_meta(cur) {
-      VGlobal("int_to_nat", [(a, _)], ..) =>
+      VGlobal(f, [(a, _)], ..) if f == prelude_fn("int_to_nat") =>
         match force(a) {
           VLit(LInt(k)) if k >= 0 => return Some(n + k)
           _ => return None
