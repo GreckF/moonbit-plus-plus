@@ -136,6 +136,12 @@ fn global_entry(cxt : Cxt, name : String) -> GEntry raise ElabError {
 ///|
 /// The error for a name not found: `@pkg.f` of a package not imported says so.
 fn[T] unknown_name(cxt : Cxt, x : String) -> T raise ElabError {
+  if not_cubical.contains(x) {
+    cxt.fail(
+      x +
+      " is not available in cubical type theory: its definition needs the K rule or proof irrelevance",
+    )
+  }
   if x.has_prefix("@") {
     match x.find(".") {
       Some(k) => {
@@ -569,6 +575,19 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
     (ELam(_, impls, ps, ret, body), _) =>
       check_lam(cxt, impls, ps, ret, body, ty)
     (EHole(_), _) => cxt.fresh_meta()
+    // cubical type theory (elab_cubical.mbt)
+    (EBin(_, "&&" | "||" as op, a, b), VData("%I", _)) =>
+      interval_bin(cxt, op, check(cxt, a, interval()), b).0
+    (EUn(_, "!", a), VData("%I", _)) =>
+      prim("%ineg", [check(cxt, a, interval())])
+    (ESys(_, _) | EArray(_, []), VPi(_, Expl, _, dom, cl)) if force(dom)
+      is VData("%IsOne", [(phi, _)]) =>
+      check_partial(cxt, e, phi, o => inst(cl, o))
+    (ESys(_, _), _) =>
+      cxt.fail(
+        "a system `[i = i0 => u, ..]` is a partial element, not an element of " +
+        cxt.show(ty),
+      )
     (
       EVar(_, _)
       | EApp(_, _, _, _)
@@ -772,6 +791,20 @@ fn check_lam(
   }
   if k < impls.length() {
     cxt.fail("too many implicit parameters for " + cxt.show(ty0))
+  }
+  match ty {
+    VData("%PathP", [(a, _), (x, _), (y, _)]) =>
+      return lams(wrap, check_path_lam(cxt, ps, ret, body, a, x, y))
+    // a partial element is checked where its face is true
+    VPi(_, Expl, _, dom, cl) if ps.length() == 1 &&
+      force(dom) is VData("%IsOne", [(phi, _)]) =>
+      return lams(
+        wrap,
+        check_partial(cxt, ELam(cxt.pos, [], ps, ret, body), phi, o => {
+          inst(cl, o)
+        }),
+      )
+    _ => ()
   }
   let n = group_size(ty, cxt.lvl)
   let ps = if ps.length() == 0 {
@@ -1010,6 +1043,17 @@ pub fn infer(cxt0 : Cxt, e : @parser.Expr) -> (Tm, Val) raise ElabError {
       let (t, ty) = infer_ins(cxt, x)
       elab_method(cxt, t, ty, "op_neg", None, [])
     }
+    EUn(_, "!", x) if cubical() => {
+      let (t, ty) = infer_ins(cxt, x)
+      if is_interval(ty) {
+        (prim("%ineg", [t]), ty)
+      } else {
+        cxt.unify(bool_ty(), ty)
+        (if_tm(t, Lit(LBool(false)), Lit(LBool(true))), ty)
+      }
+    }
+    ESys(_, _) =>
+      cxt.fail("a system `[i = i0 => u, ..]` needs a type annotation")
     EUn(_, _, x) => {
       let t = check(cxt, x, bool_ty())
       (if_tm(t, Lit(LBool(false)), Lit(LBool(true))), bool_ty())

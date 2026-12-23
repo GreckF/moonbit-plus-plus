@@ -73,6 +73,10 @@ fn sp_may_raise(sp : Spine) -> Bool {
 /// applications never are: a constructor applied to such an argument is a
 /// `%app`.
 pub fn may_raise(v : Val) -> Bool {
+  // (the primitives of cubical type theory do not raise)
+  if v is VPrim(n, _) && is_cubical_prim(n) {
+    return false
+  }
   match force_meta(v) {
     VPrim("%raise", _) => true
     VGlobal(n, sp) =>

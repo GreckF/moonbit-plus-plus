@@ -116,6 +116,18 @@ fn app_core(
   match expl_args {
     None => (t, ty)
     Some(args) => {
+      // a path is a function of the interval
+      if force(ty) is VData("%PathP", [(a, _), (x, _), (y, _)]) {
+        guard args is [r, .. more] else {
+          cxt.fail("a path is applied to an element of the interval")
+        }
+        let (t, ty) = path_app(cxt, t, a, x, y, check_arg(cxt, r, interval()))
+        return if more.is_empty() {
+          (t, ty)
+        } else {
+          app_core(cxt, t, ty, 0, None, Some(more.to_owned()), expected~)
+        }
+      }
       if force(ty) is VFlex(_, _) {
         let ms : Array[(String, Icit, Tm)] = []
         for j = 0; j < args.length(); j = j + 1 {
@@ -138,6 +150,22 @@ fn app_core(
       let args = match labels {
         Some(infos) if infos.length() == n => place_tagged(cxt, infos, args)
         _ => args
+      }
+      // `p(x, i)` for `p : (x : A) -> Path(..)`, and `s.h(x)` for a field `h`
+      if cubical() && labels is None && args.length() > n {
+        let (t, ty) = app_core(cxt, t, ty, 0, None, Some(args[:n].to_owned()))
+        if force(ty) is VData("%PathP", _) ||
+          (force(ty) is VPi(_, _, _, _, _) && is_field(head)) {
+          return app_core(
+            cxt,
+            t,
+            ty,
+            0,
+            None,
+            Some(args[n:].to_owned()),
+            expected~,
+          )
+        }
       }
       let args = if args.length() == 0 && n == 1 && labels is None {
         [AV(Lit(LUnit), VData("Unit", []))]
@@ -189,7 +217,11 @@ fn app_core(
                   Global(helper),
                   concat(concat(impl_terms, expl_terms), [(Lit(LUnit), Expl)]),
                 )
-              AE(ELam(_, _, ps, _, _) as e) if ps.iter().any(p => p.ty is None) =>
+              AE(ELam(_, _, ps, _, _) as e) if ps.iter().any(p => p.ty is None) &&
+                // (nothing to learn about a function of the interval)
+                !(force(dom) is VPi(_, Expl, _, i, _) && is_interval(i)) &&
+                // (the other arguments are checked against a motive)
+                !(cubical() && is_motive(cxt, dom)) =>
                 if tm_occurs(cl.body, 0) {
                   let m = cxt.fresh_meta()
                   deferred.push((expl_terms.length(), Some(m), e, dom))
@@ -234,6 +266,33 @@ fn app_core(
         _ => (t, ty)
       }
     }
+  }
+}
+
+///|
+/// Is `ty` the type of a family of types over known types?
+fn is_motive(cxt : Cxt, ty : Val) -> Bool {
+  let mut ty = force(ty)
+  let mut l = cxt.lvl
+  while ty is VPi(_, Expl, _, a, cl) {
+    guard !(force(a) is VFlex(_, _)) else { return false }
+    ty = force(inst(cl, v_var(l)))
+    l = l + 1
+  }
+  ty is VU && l > cxt.lvl
+}
+
+///|
+/// Is `t` the projection of a field of a struct?
+fn is_field(t : Tm) -> Bool {
+  match t {
+    Global(n) if n.rev_find("::") is Some(k) => {
+      let f = n.unsafe_substring(start=k + 2, end=n.length())
+      data_info(n.unsafe_substring(start=0, end=k))
+      is Some({ fields: Some(fs), .. }) &&
+      fs.contains(f)
+    }
+    _ => false
   }
 }
 
@@ -324,6 +383,12 @@ fn infer_head(
       record_name(p, x, None, () => x + " : " + local_type(cxt, l))
       (Var(cxt.lvl - 1 - l), cxt.types[l], 0)
     }
+    EVar(p, x) if cubical_name(cxt, x) is Some(n) =>
+      if has_plain_type(n) {
+        (Global(n), global_entry(cxt, n).vty, 0)
+      } else {
+        cxt.at(p).fail(x + " must be applied to its arguments")
+      }
     EVar(p, x) => {
       let c = cxt.at(p)
       let prefer_type = match expected {
@@ -338,6 +403,11 @@ fn infer_head(
       record_global(p, x, n)
       check_constructible(c, n)
       let g = global_entry(c, n)
+      // a path constructor, as a path
+      if path_cons.contains(n) {
+        let w = path_wrapper(n)
+        return (Global(w), global_entry(c, w).vty, nparams_of(n))
+      }
       (Global(n), g.vty, nparams_of(n))
     }
     _ => {
@@ -360,6 +430,15 @@ fn elab_app(
     (EVar(_, "%quote"), None, Some([lam])) =>
       return elab_quote(cxt, lam, expected)
     (EVar(p, "%splice"), None, Some([x])) => return elab_splice(cxt, p, x)
+    (EVar(p, x), _, Some(args)) if cubical_name(cxt, x) is Some(n) &&
+      !has_plain_type(n) =>
+      return elab_cubical_op(
+        cxt.at(p),
+        n,
+        impl_args.unwrap_or([]),
+        args,
+        expected,
+      )
     _ => ()
   }
   // `P(a, b)` builds the tuple struct `P`
@@ -436,7 +515,11 @@ fn resolve_method(
   recv_ty : Val,
   m : String,
 ) -> String? raise ElabError {
-  let h = head_name(recv_ty)
+  let h = match head_name(recv_ty) {
+    // the methods of paths: `p.sym()` is `Path::sym(p)`
+    Some("%PathP") => Some("Path")
+    h => h
+  }
   match h {
     Some(h) => {
       let name = h + "::" + m
@@ -562,7 +645,16 @@ fn infer_bin(
       (t, VProp)
     }
     "&&" | "||" => {
-      let ta = check(cxt, a, bool_ty())
+      let ta = if cubical() {
+        let (ta, ty) = infer_ins(cxt, a)
+        if is_interval(ty) {
+          return interval_bin(cxt, op, ta, b)
+        }
+        cxt.unify(bool_ty(), ty)
+        ta
+      } else {
+        check(cxt, a, bool_ty())
+      }
       let tb = check_under_slot(
         cxt,
         b,

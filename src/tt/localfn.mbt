@@ -122,6 +122,11 @@ fn mention_walk(e : @parser.Expr, x : String, found : Ref[Bool]) -> Unit {
       walk(b)
     }
     ETuple(_, es) | EArray(_, es) => es.each(walk)
+    ESys(_, cs) =>
+      for c in cs {
+        walk(c.0)
+        walk(c.1)
+      }
     EStruct(_, fs) => fs.each(f => walk(f.1))
     EReturn(_, v) | EBreak(_, _, v) => v.map(walk) |> ignore
     EContinue(_, _, args) => args.each(walk)

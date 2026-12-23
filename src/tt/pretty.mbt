@@ -1,6 +1,13 @@
 ///|
 /// Pretty printing of core terms in MoonBit++ syntax.
 fn short_name(n : String) -> String {
+  if n.has_prefix("%path:") {
+    return short_name(n.unsafe_substring(start=6, end=n.length()))
+  }
+  match cubical_names.iter().find_first(x => x.1 == n) {
+    Some((x, _)) => return x
+    None => ()
+  }
   match con_info(n) {
     Some(_) =>
       match n.rev_find("::") {
@@ -168,6 +175,8 @@ fn show_prec(names : Array[String], t : Tm, prec : Int32) -> String {
       match (h, args) {
         (Global("%raise"), [(e, _)]) =>
           return paren(prec > 1, "raise " + show_prec(names, e, 2))
+        (Global(n), _) if n.has_prefix("%") &&
+          show_cubical(names, n, args, prec) is Some(s) => return s
         // a delayed application (see raise.mbt)
         (Global("%app"), [(f, _), (a, i), .. rest]) =>
           return show_prec(
@@ -368,6 +377,7 @@ fn show_prec(names : Array[String], t : Tm, prec : Int32) -> String {
     }
     Break => "break"
     Continue => "continue"
+    Native(_) => "<native>"
     Return(v) => paren(prec > 1, "return " + show_prec(names, v, 0))
     Raise(v) => paren(prec > 1, "raise " + show_prec(names, v, 2))
     Try(b, cls) => {

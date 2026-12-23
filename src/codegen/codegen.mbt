@@ -938,7 +938,8 @@ fn Gen::tm(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
     | Pi(_, _, _, _, _)
     | Raises(_, _)
     | Meta(_)
-    | InsertedMeta(_, _) => "VType"
+    | InsertedMeta(_, _)
+    | Native(_) => "VType"
     Lit(l) => lit_code(l)
     Match(ss, cls) =>
       match if_parts(ss, cls) {

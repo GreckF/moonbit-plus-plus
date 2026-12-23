@@ -225,7 +225,8 @@ fn Machine::eval(self : Machine, env : REnv, t : @tt.Tm) -> RVal raise Ctl {
     | Pi(_, _, _, _, _)
     | U
     | PropU
-    | Raises(_, _) => RType
+    | Raises(_, _)
+    | Native(_) => RType
     Lam(_, _, _, _) => RClo(env, t)
     App(f, a, i) => {
       let fv = self.eval(env, f)

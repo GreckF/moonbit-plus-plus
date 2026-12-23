@@ -103,6 +103,10 @@ pub(all) enum Expr {
   EUn(Pos, String, Expr)
   ETuple(Pos, Array[Expr])
   EArray(Pos, Array[Expr])
+  /// `[i = i0 => u, j = i1 && k = i0 => v]`: a system of partial elements
+  /// (see doc/mbtpp/cubical.md). A face is an element of the interval: `i =
+  /// i1` is `i`, `i = i0` is `!i`.
+  ESys(Pos, Array[(Expr, Expr)])
   EStruct(Pos, Array[(String, Expr)])
   /// `try e catch { arms } noraise { arms }` (also `e catch { arms }`).
   ETry(Pos, Expr, Array[Arm], Array[Arm]?)
@@ -444,6 +448,7 @@ pub fn Expr::pos(self : Expr) -> Pos {
     | EUn(p, _, _)
     | ETuple(p, _)
     | EArray(p, _)
+    | ESys(p, _)
     | EStruct(p, _)
     | ETry(p, _, _, _)
     | ETryQ(p, _)

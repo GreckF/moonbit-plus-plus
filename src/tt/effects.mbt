@@ -829,6 +829,10 @@ fn auto_effects(fd : @parser.FnDecl) -> @parser.FnDecl {
   if fd.is_lemma {
     return fd
   }
+  // nor are functions that compute types in cubical type theory
+  if cubical() && fd.ret is Some(EType(_) | EProp(_)) {
+    return fd
+  }
   let body = match fd.body {
     BodyExpr(b) => b
     BodyExtern(_) => return fd
@@ -849,6 +853,8 @@ fn auto_effects(fd : @parser.FnDecl) -> @parser.FnDecl {
   }
   let transparent = params.map(p => {
     match p.ty {
+      // (a family of types has no effects)
+      Some(EPi(_, _, _, EType(_) | EProp(_), _)) if cubical() => false
       Some(EPi(_, _, _, _, raises)) =>
         !(raises is Some(EApp(_, EVar(_, "%Effs" | "%Async"), _, _))) &&
         !escapes(body, p.name)
@@ -928,6 +934,10 @@ fn escapes(e : @parser.Expr, x : String) -> Bool {
     EApp(_, EVar(_, "%splice"), None, Some([a])) => escapes(a, x)
     EApp(_, EVar(_, y), _, args) if y == x =>
       args.unwrap_or([]).iter().any(arg_escapes)
+    // the lambdas of `transp`, `hcomp`, .. are not called: they are paths
+    // (elab_cubical.mbt)
+    EApp(_, EVar(_, f), _, _) if cubical() && cubical_names.contains(f) =>
+      mentions(e, x)
     EApp(_, f, impls, args) =>
       escapes(f, x) ||
       impls.unwrap_or([]).iter().any(a => escapes(a, x)) ||

@@ -138,6 +138,11 @@ fn Parser::decl(self : Parser) -> Decl raise ParseError {
       }
       return DUnfoldAttr(pos, a, d)
     }
+    if attr == "extension" {
+      raise ParseError(
+        pos, "#extension(..) must come before the declarations of the file",
+      )
+    }
     // `#mbt` or `#mbt("name")`
     if attr != "mbt" {
       self.fail(
@@ -481,12 +486,53 @@ fn Parser::decl_body(self : Parser) -> Decl raise ParseError {
 }
 
 ///|
+/// The language extensions that `#extension(name)` at the start of a file
+/// switches on.
+fn Parser::extensions(self : Parser) -> Array[(Pos, String)] raise ParseError {
+  let out : Array[(Pos, String)] = []
+  while true {
+    if self.accept(";") {
+      continue
+    }
+    if !(self.at("#") && self.peek_at(1).tok is TIdent("extension")) {
+      break
+    }
+    ignore(self.advance())
+    ignore(self.advance())
+    self.expect("(")
+    while !self.at(")") {
+      let pos = self.pos()
+      let mut name = self.ident()
+      while self.accept("-") {
+        name = name + "-" + self.ident()
+      }
+      out.push((pos, name))
+      if !self.accept(",") {
+        break
+      }
+    }
+    self.expect(")")
+  }
+  out
+}
+
+///|
+/// The extensions switched on by the file `src`.
+pub fn parse_extensions(
+  src : String,
+  line0~ : Int32 = 1,
+) -> Array[(Pos, String)] raise ParseError {
+  { toks: tokenize(src, line0~), i: 0, }.extensions()
+}
+
+///|
 pub fn parse_program(
   src : String,
   line0~ : Int32 = 1,
 ) -> Array[Decl] raise ParseError {
   let p = { toks: tokenize(src, line0~), i: 0, }
   let ds : Array[Decl] = []
+  ignore(p.extensions())
   while p.peek().tok != TEOF {
     if p.accept(";") {
       continue

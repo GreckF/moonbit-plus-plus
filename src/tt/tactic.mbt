@@ -131,6 +131,46 @@ fn new_goal(cxt : Cxt, ty : Val) -> Goal {
 }
 
 ///|
+/// The goal `motive(to)` left by a rewrite of `g : motive(from)` with a
+/// proof of `to === from`.
+fn rewritten_goal(
+  g : Goal,
+  new_ty : Val,
+  motive : Tm,
+  eq_tm : Tm,
+  ety : Val,
+  from : Val,
+  to : Val,
+) -> Goal raise ElabError {
+  let c = g.cxt
+  // (without the K rule, a clause cannot match on an equation of terms)
+  if cubical() {
+    let h = new_goal(c, new_ty)
+    solve_goal(
+      g,
+      apps(Global("Id::subst"), [
+        (c.quote(ety), Impl),
+        (c.quote(to), Impl),
+        (c.quote(from), Impl),
+        (eq_tm, Expl),
+        (Lam("x", Expl, true, motive), Expl),
+        (h.meta, Expl),
+      ]),
+    )
+    return h
+  }
+  let c2 = c.bind("_", VData("Id", [(ety, Impl), (to, Expl), (from, Expl)]))
+  let h = new_goal(c2, new_ty)
+  solve_goal(
+    g,
+    Match([eq_tm], [
+      { pats: [CPCon("Id::Refl", [])], cond: None, body: h.meta, },
+    ]),
+  )
+  h
+}
+
+///|
 fn run_tactics(
   cxt : Cxt,
   tacs : Array[@parser.Tactic],
@@ -190,6 +230,17 @@ fn run_tactics_in(
               let c2 = cur.cxt.bind(name, a)
               let next = new_goal(c2, inst(cl, v))
               solve_goal(cur, Lam(name, i, gr, next.meta))
+              cur = next
+              k = k + 1
+            }
+            // a path is a function of the interval, whose ends are checked
+            // when the proof is complete
+            VData("%PathP", [(a, _), (x, _), (y, _)]) if cubical() => {
+              let name = if k < names.length() { names[k] } else { "i" }
+              let c = cur.cxt
+              let next = new_goal(c.bind(name, interval()), ap(a, v_var(c.lvl)))
+              solve_goal(cur, plam_tm(c, name, a, x, y, next.meta))
+              later_checks.push(() => check_ends(c, name, next.meta, x, y))
               cur = next
               k = k + 1
             }
@@ -280,7 +331,18 @@ fn run_tactics_in(
           new_goals.push(h)
           clauses.push({ pats: [out.pat], cond: None, body: h.meta, })
         }
-        solve_goal(g, Match([Var(g.cxt.lvl - 1 - l)], clauses))
+        solve_goal(
+          g,
+          match_term(
+            g.cxt,
+            g.cxt.lvl,
+            [sval],
+            [],
+            clauses,
+            g.ty,
+            Match([Var(g.cxt.lvl - 1 - l)], clauses),
+          ),
+        )
       }
       TRewrite(_, h, rev) => {
         let (th, hty) = infer_ins(g.cxt, h)
@@ -320,18 +382,7 @@ fn run_tactics_in(
           ])
         }
         let new_ty = eval(push1(c.env, to), motive)
-        let c2 = c.bind(
-          "_",
-          VData("Id", [(ety, Impl), (to, Expl), (from, Expl)]),
-        )
-        let h2 = new_goal(c2, new_ty)
-        new_goals.push(h2)
-        solve_goal(
-          g,
-          Match([eq_tm], [
-            { pats: [CPCon("Id::Refl", [])], cond: None, body: h2.meta, },
-          ]),
-        )
+        new_goals.push(rewritten_goal(g, new_ty, motive, eq_tm, ety, from, to))
       }
       TUnfold(_, names) => {
         let owner = match unfold_frames.last() {

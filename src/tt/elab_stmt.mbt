@@ -373,6 +373,7 @@ fn lift_binds(
     EUn(p, op, a) => EUn(p, op, go(a))
     ETuple(p, es) => ETuple(p, es.map(go))
     EArray(p, es) => EArray(p, es.map(go))
+    ESys(p, cs) => ESys(p, cs.map(c => (go(c.0), go(c.1))))
     EStruct(p, fs) => EStruct(p, fs.map(f => (f.0, go(f.1))))
     EAnn(p, x, t) => EAnn(p, go(x), t)
     EField(p, x, f) => EField(p, go(x), f)

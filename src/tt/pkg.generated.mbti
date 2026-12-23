@@ -18,7 +18,7 @@ pub fn check(Cxt, @parser.Expr, Val) -> Tm raise ElabError
 
 pub fn check_decls(Array[@parser.Decl], lenient? : Bool, skipped? : Array[String]) -> Unit raise ElabError
 
-pub fn check_package(Array[(String, String)], prelude? : Bool, imports? : Array[Import]) -> Unit raise CheckError
+pub fn check_package(Array[(String, String)], prelude? : Bool, imports? : Array[Import], extensions? : Array[String]) -> Unit raise CheckError
 
 pub fn check_program(String, String, prelude? : Bool, imports? : Array[Import]) -> Unit raise CheckError
 
@@ -31,6 +31,8 @@ pub fn clause_guard_val(Array[Val], Int32, Clause) -> Val?
 pub fn con_info(String) -> ConInfo?
 
 pub fn[T] concat(Array[T], Array[T]) -> Array[T]
+
+pub fn cubical() -> Bool
 
 pub fn data_info(String) -> DataInfo?
 
@@ -81,6 +83,8 @@ pub fn inst(Closure, Val) -> Val
 pub fn instances_of(String) -> Array[String]
 
 pub fn is_async_global(String) -> Bool
+
+pub fn is_cubical_prim(String) -> Bool
 
 pub fn is_effect(String) -> Bool
 
@@ -219,6 +223,8 @@ pub let unfolded_too_early : Array[String]
 pub fn unify(Array[Val?], Val, Val) -> Unit raise UnifyError
 
 pub fn v_var(Int32) -> Val
+
+pub fn xtt() -> Bool
 
 // Errors
 pub suberror CheckError {
@@ -379,6 +385,12 @@ pub(all) struct NameInfo {
   show : () -> String
 }
 
+pub(all) struct NativeFn {
+  run : (Val) -> Val
+}
+pub fn NativeFn::to_repr(Self) -> @debug.Repr
+pub impl @debug.Debug for NativeFn
+
 pub(all) struct ProofInfo {
   pos : @parser.Pos
   start : Array[GoalInfo]
@@ -416,6 +428,7 @@ pub(all) enum Tm {
   ArrayLit(Array[Tm])
   Seq(Tm, Tm)
   Defer(Tm, Tm)
+  Native(NativeFn)
 } derive(@debug.Debug)
 pub fn Tm::to_repr(Self) -> @debug.Repr
 

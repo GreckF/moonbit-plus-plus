@@ -87,14 +87,18 @@ fn record_file(decls : Array[@parser.Decl], file : String) -> Unit {
 }
 
 ///|
-fn check_src(file : String, src : String) -> Unit raise CheckError {
+fn check_src(
+  file : String,
+  src : String,
+  lenient~ : Bool = false,
+) -> Unit raise CheckError {
   let decls = @parser.parse_program(src) catch {
     @parser.ParseError(p, msg) =>
       raise CheckError(format_pos(file, p) + ": parse error: " + msg)
   }
   // MoonBit's `Json` is an opaque type of the Prelude; `%Async[E]` and
   // `%NoRaise` are the effects of async functions (see async.mbt)
-  let decls = if file == "<prelude>" {
+  let decls = if file == "<prelude>" && !globals.contains("Json") {
     [
       @parser.DOpaque({ line: 0, col: 0, }, "Json", 0),
       @parser.DOpaque({ line: 0, col: 0, }, "%Async", 1),
@@ -116,7 +120,7 @@ fn check_src(file : String, src : String) -> Unit raise CheckError {
     decls
   }
   record_file(decls, file)
-  check_decls(decls) catch {
+  check_decls(decls, lenient~) catch {
     ElabError(p, msg) =>
       raise CheckError(format_pos(file, p) + ": error: " + msg)
   }
@@ -169,18 +173,78 @@ fn package_pos(files : Array[(String, String)], p : Pos) -> String {
 }
 
 ///|
+/// The level of cubical type theory (see `cubical_level`) that the
+/// extensions `names` switch on.
+fn extension_level(names : Array[(Pos, String)]) -> Int32 raise ElabError {
+  let mut level = 0
+  for x in names {
+    let l = match x.1 {
+      "cubical" => 1
+      "set-level-cubical" => 2
+      n =>
+        raise ElabError(
+          x.0,
+          "unknown extension " +
+          n +
+          " (the extensions are cubical and set-level-cubical)",
+        )
+    }
+    if level != 0 && level != l {
+      raise ElabError(
+        x.0,
+        "the extensions cubical and set-level-cubical cannot be used together",
+      )
+    }
+    level = l
+  }
+  level
+}
+
+///|
 /// Type check a package: several files (name, source) sharing one scope, as
-/// in MoonBit.
+/// in MoonBit. The language `extensions`, and those that a file switches on
+/// (`#extension(cubical)`), are for the whole package.
 pub fn check_package(
   files : Array[(String, String)],
   prelude~ : Bool = true,
   imports~ : Array[Import] = [],
+  extensions~ : Array[String] = [],
 ) -> Unit raise CheckError {
   setup()
   last_error.clear()
   prelude_nat.val = true
+  let exts : Array[(Pos, String)] = extensions.map(x => {
+    ({ line: 0, col: 0, }, x)
+  })
+  for k = 0; k < files.length(); k = k + 1 {
+    // (a parse error is reported below)
+    let found = @parser.parse_extensions(
+      files[k].1,
+      line0=(k + 1) * file_stride + 1,
+    ) catch {
+      _ => []
+    }
+    for x in found {
+      exts.push(x)
+    }
+  }
+  cubical_level.val = extension_level(exts) catch {
+    ElabError(p, msg) => {
+      last_error.push((p, msg))
+      raise CheckError(package_pos(files, p) + ": error: " + msg)
+    }
+  }
+  if cubical() {
+    register_cubical()
+  }
   if prelude {
-    check_src("<prelude>", prelude_src)
+    // some lemmas of the Prelude need the K rule or proof irrelevance
+    check_src("<prelude>", prelude_src, lenient=cubical())
+    if cubical() {
+      drop_unproved()
+      check_src("<prelude>", cubical_prelude_src)
+      check_src("<prelude>", if xtt() { sets_src } else { univalence_src })
+    }
   }
   import_skipped.clear()
   import_type_aliases.clear()

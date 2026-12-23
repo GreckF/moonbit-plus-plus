@@ -541,7 +541,8 @@ fn var_exists(t : Tm, d : Int32, p : (Int32) -> Bool) -> Bool {
     | PropU
     | Lit(_)
     | Break
-    | Continue => false
+    | Continue
+    | Native(_) => false
   }
 }
 
@@ -575,7 +576,8 @@ fn tm_map(t : Tm, f : (Tm) -> Tm) -> Tm {
     | PropU
     | Lit(_)
     | Break
-    | Continue => t
+    | Continue
+    | Native(_) => t
   }
 }
 
@@ -846,7 +848,7 @@ fn expand(
   match t {
     Var(ix) => reify(names, env[env.length() - 1 - ix])
     Meta(_) | InsertedMeta(_, _) => quote(lvl, eval(env, t))
-    Global(_) | Lit(_) | U | PropU | Break | Continue => t
+    Global(_) | Lit(_) | U | PropU | Break | Continue | Native(_) => t
     Lam(x, i, g, b) => Lam(x, i, g, under([x], b))
     Pi(_, _, _, _, _) | Raises(_, _) if depth != no_expand => erased(t)
     Pi(x, i, g, a, b) => Pi(x, i, g, go(a), under([x], b))

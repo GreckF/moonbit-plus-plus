@@ -109,6 +109,7 @@ fn LoopRw::expr(self : LoopRw, e : @parser.Expr, d : Int32) -> @parser.Expr {
     EUn(p, op, a) => EUn(p, op, go(a))
     ETuple(p, es) => ETuple(p, es.map(go))
     EArray(p, es) => EArray(p, es.map(go))
+    ESys(p, cs) => ESys(p, cs.map(c => (go(c.0), go(c.1))))
     EStruct(p, fs) => EStruct(p, fs.map(f => (f.0, go(f.1))))
     ETry(p, b, xs, ok) => ETry(p, go(b), arms(xs, d), ok.map(o => arms(o, d)))
     ETryQ(p, x) => ETryQ(p, go(x))

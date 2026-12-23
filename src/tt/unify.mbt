@@ -47,8 +47,10 @@ fn invert(
   for k = 0; k < sp.length(); k = k + 1 {
     match force(sp[k].0) {
       VRigid(x, []) => if ren.contains(x) { dup.push(x) } else { ren.set(x, k) }
-      _ =>
-        if !prune {
+      w =>
+        // (pruning a dimension would forget that the solution is only given
+        // on a face)
+        if !prune || is_interval_op(w) {
           raise UnifyError("meta spine is not a list of distinct variables")
         }
     }
@@ -160,7 +162,7 @@ fn solve_fo(
   sp : Spine,
   rhs : Val,
 ) -> Unit raise UnifyError {
-  let lvl = ts.length()
+  let lvl = types_lvl(ts)
   solve(lvl, m, sp, rhs) catch {
     e => {
       let (mk, sp2) : ((Spine) -> Val, Spine) = match rhs {
@@ -197,6 +199,17 @@ fn solve_fo(
 pub type LTypes = Array[Val?]
 
 ///|
+/// The level of the next variable after those of `ts`: conversion inside
+/// the evaluator (see `conv` in cubical.mbt) starts from a level that no
+/// variable has.
+fn types_lvl(ts : LTypes) -> Int32 {
+  lvl_base.val + ts.length()
+}
+
+///|
+let lvl_base : Ref[Int32] = @percheck.cell(0)
+
+///|
 fn types_push(ts : LTypes, t : Val?) -> LTypes {
   let r = ts.copy()
   r.push(t)
@@ -219,9 +232,12 @@ pub fn unify(ts : LTypes, t : Val, u : Val) -> Unit raise UnifyError {
   unify_struct(ts, t, u) catch {
     e => {
       restore_metas(snap)
-      if is_proof(ts, t) && is_proof(ts, u) {
-        ()
-      } else {
+      if cubical() {
+        // no proof irrelevance; boundary separation if set-level
+        if !(xtt() && separated(ts, t, u)) {
+          raise e
+        }
+      } else if !(is_proof(ts, t) && is_proof(ts, u)) {
         raise e
       }
     }
@@ -230,7 +246,7 @@ pub fn unify(ts : LTypes, t : Val, u : Val) -> Unit raise UnifyError {
 
 ///|
 fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
-  let lvl = ts.length()
+  let lvl = types_lvl(ts)
   // the same function applied to the same arguments: equal without
   // unfolding (a large `Nat` literal `int_to_nat(n)` against itself, say);
   // only when no meta is solved by it (no first-order approximation)
@@ -250,8 +266,27 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
     }
     _ => ()
   }
+  // a solution with folded calls stays small: those of cubical type theory
+  // unfold to large terms (`Equiv::ua`, ..)
+  if cubical() {
+    match (force_meta(t0), force_meta(u0)) {
+      (VFlex(m, sp), VGlobal(_, _) as g) | (VGlobal(_, _) as g, VFlex(m, sp)) => {
+        let snap = snapshot_metas()
+        try {
+          solve(lvl, m, sp, g)
+          return
+        } catch {
+          _ => restore_metas(snap)
+        }
+      }
+      _ => ()
+    }
+  }
   let t = force(t0)
   let u = force(u0)
+  if cubical() && unify_cubical(ts, t, u) {
+    return
+  }
   match (t, u) {
     (VLam(_, _, _, c1), VLam(_, _, _, c2)) =>
       unify(types_push(ts, None), inst(c1, v_var(lvl)), inst(c2, v_var(lvl)))
@@ -400,14 +435,15 @@ fn instantiate(ty : Val, sp : Spine) -> Val? {
 pub fn type_of(ts : LTypes, v : Val) -> Val? {
   match force(v) {
     VRigid(l, sp) =>
-      if l < ts.length() {
-        match ts[l] {
+      if l >= lvl_base.val && l < types_lvl(ts) {
+        match ts[l - lvl_base.val] {
           Some(ty) => instantiate(ty, sp)
           None => None
         }
       } else {
         None
       }
+    VPrim(n, sp) if is_cubical_prim(n) => cub_type_of(n, sp)
     VGlobal(n, sp) | VData(n, sp) | VCon(n, sp) | VPrim(n, sp) =>
       match globals.get(n) {
         Some(g) => instantiate(g.vty, sp)
@@ -444,7 +480,7 @@ pub fn is_prop_type(ts : LTypes, ty : Val) -> Bool {
         None => false
       }
     VPi(_, _, _, a, cl) =>
-      is_prop_type(types_push(ts, Some(a)), inst(cl, v_var(ts.length())))
+      is_prop_type(types_push(ts, Some(a)), inst(cl, v_var(types_lvl(ts))))
     VU | VProp | VLit(_) | VLam(_, _, _, _) | VRaises(_, _) => false
     other =>
       match type_of(ts, other) {

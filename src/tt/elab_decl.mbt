@@ -322,6 +322,7 @@ fn elab_fn_body(fd : @parser.FnDecl) -> Unit raise ElabError {
     kind: g.kind,
   })
   set_body(fd.name, res[0], n)
+  run_later_checks()
   match ctl_error.val {
     Some(msg) => {
       ctl_error.val = None
@@ -373,6 +374,7 @@ fn elab_def_body(
   let t = check({ ..cxt, ret_ty: Some(rty), }, body, rty)
   let res = finish(cxt, name, [wrap_lams(bs, t)])
   set_body(name, res[0], n)
+  run_later_checks()
 }
 
 // ---------------------------------------------------------------------------
@@ -509,7 +511,11 @@ fn elab_con(
   let ret = match cd.ret {
     Some(r) => {
       let rt = check_type(c2, r)
-      match force(c2.eval(rt)) {
+      let ty = force(c2.eval(rt))
+      if ty is VData("%PathP", _) {
+        return elab_path_con(d, cd, c2, concat(pbs, ibs), ebs, rt)
+      }
+      match ty {
         VData(d2, sp) if d2 == d => {
           for k = 0; k < di.nparams; k = k + 1 {
             if !c2.try_unify(sp[k].0, v_var(k)) {
@@ -849,6 +855,7 @@ fn elab_impl_body(
   let body = wrap_lams(bs, apps(Global(tr + "::mk"), args))
   let res = finish(cxt, name, [body])
   set_body(name, res[0], n)
+  run_later_checks()
 }
 
 // ---------------------------------------------------------------------------
@@ -1116,11 +1123,13 @@ pub fn check_decls(
             ignore(st.pending.pop())
           }
           st.type_defaults.clear()
+          later_checks.clear()
           skipped.push(msg)
         }
       }
     } else {
       steps[k]()
+      run_later_checks()
     }
   }
   check_mbt_impls(mbt_impls, lenient)

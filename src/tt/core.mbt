@@ -83,10 +83,28 @@ pub(all) enum Tm {
   /// `defer e; body`: `e` runs when `body` is left (normally, by `return`,
   /// `break`, `continue` or an error).
   Defer(Tm, Tm)
+  /// The body of a closure made by the evaluator itself (see cubical.mbt): a
+  /// function of the argument of the closure. Only in values, never in the
+  /// terms that are quoted or stored.
+  Native(NativeFn)
 } derive(Debug)
 
 ///|
 pub extend Tm with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// A function of the evaluator, as the body of a closure.
+pub(all) struct NativeFn {
+  run : (Val) -> Val
+}
+
+///|
+pub impl @moonbitlang/core/debug.Debug for NativeFn with fn to_repr(_) {
+  @moonbitlang/core/debug.Repr("<native>")
+}
+
+///|
+pub extend NativeFn with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub type Env = Array[Val]

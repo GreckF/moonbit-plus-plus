@@ -5,8 +5,8 @@ test "the per-check state registers its own reset" {
   check_program("registry.mbtpp", "fn main() -> Unit { }") catch {
     _ => ()
   }
-  // 50 globals are declared with the `@percheck` constructors
-  assert_eq(@percheck.count(), 50)
+  // 59 globals are declared with the `@percheck` constructors
+  assert_eq(@percheck.count(), 59)
 }
 
 ///|

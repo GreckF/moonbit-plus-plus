@@ -65,6 +65,7 @@ pub fn eval(env : Env, t : Tm) -> Val {
         None => VStuck(env, t, [])
       }
     ArrayLit(es) => VArrLit(es.map(e => eval(env, e)))
+    Native(f) => (f.run)(env[env.length() - 1])
   }
 }
 
@@ -108,15 +109,18 @@ pub fn app_val(f : Val, a : Val, i : Icit) -> Val {
     VPrim("%raise", sp) if sp.length() > 0 => f
     VRigid(l, sp) => VRigid(l, sp_push(sp, a, i))
     VFlex(m, sp) => VFlex(m, sp_push(sp, a, i))
+    // the marks of calls (ctl.mbt) say nothing about the value; the checks of
+    // boundaries evaluate terms that still have them
+    VGlobal("%mcall" | "%mbody", [_]) if cubical() && i == Expl => a
     VGlobal(n, sp) => VGlobal(n, sp_push(sp, a, i))
     VData(n, sp) => VData(n, sp_push(sp, a, i))
     VCon(n, sp) if i != Impl =>
       match strict(a) {
         Some(r) if is_raise(r) => r
-        Some(_) => VCon(n, sp_push(sp, a, i))
+        Some(_) => con_val(n, sp_push(sp, a, i))
         None => delayed_app(f, a, i)
       }
-    VCon(n, sp) => VCon(n, sp_push(sp, a, i))
+    VCon(n, sp) => con_val(n, sp_push(sp, a, i))
     VPrim(n, sp) => reduce_prim(n, sp_push(sp, a, i), lazily=true)
     VMatch(env, vs, cls, sp) => VMatch(env, vs, cls, sp_push(sp, a, i))
     VStuck(env, t, sp) => VStuck(env, t, sp_push(sp, a, i))
@@ -159,6 +163,10 @@ pub fn app_spine(f : Val, sp : Spine) -> Val {
 /// `int_to_nat(1000000).to_string()`, is not computed when it is merely
 /// checked).
 fn reduce_prim(n : String, sp : Spine, lazily~ : Bool = false) -> Val {
+  // the primitives of cubical type theory (cubical.mbt)
+  if is_cubical_prim(n) {
+    return cub_step(n, sp, lazily).unwrap_or(VPrim(n, sp))
+  }
   match globals.get(n) {
     // `${ c }`, `c.run()`: the code `c` is run (see staging.mbt)
     // arrays and `print`, when a splice runs (staging.mbt)
@@ -232,6 +240,18 @@ pub fn force(v : Val) -> Val {
         Some(w) => force(w)
         None => v
       }
+    // (the result may be another primitive: `glue`, a path, ...)
+    VPrim(n, sp) if is_cubical_prim(n) =>
+      match cub_step(n, sp, false) {
+        Some(w) => force(w)
+        None => v
+      }
+    // a path constructor whose dimensions are known now
+    VCon(n, sp) if path_cons.contains(n) =>
+      match con_val(n, sp) {
+        VCon(m, _) if m == n => v
+        w => force(w)
+      }
     VPrim(n, sp) =>
       match reduce_prim(n, sp) {
         VPrim(_, _) => v
@@ -260,6 +280,16 @@ pub fn force_meta(v : Val) -> Val {
         Some(w) => force_meta(w)
         None => v
       }
+    VPrim(n, sp) if is_cubical_prim(n) =>
+      match cub_step(n, sp, true) {
+        Some(w) => force_meta(w)
+        None => v
+      }
+    VCon(n, sp) if path_cons.contains(n) =>
+      match con_val(n, sp) {
+        VCon(m, _) if m == n => v
+        w => force_meta(w)
+      }
     // (arguments that are folded applications are not computed either)
     VPrim(n, sp) =>
       match reduce_prim(n, sp, lazily=true) {
@@ -276,6 +306,8 @@ fn is_blocked(v : Val) -> Bool {
   match v {
     // an error, and quoted code, are values
     VPrim("%raise" | "%quote", _) => false
+    // types, paths, ... of cubical type theory are values too
+    VPrim(n, sp) if is_cubical_prim(n) => !is_cubical_value(n, sp)
     VMatch(_, _, _, _) | VPrim(_, _) | VStuck(_, _, _) => true
     _ => false
   }

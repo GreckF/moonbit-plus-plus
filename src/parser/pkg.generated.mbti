@@ -14,6 +14,8 @@ pub fn external_impls(Array[MbtiImpl], Map[String, TraitDecl], (String, String) 
 
 pub fn parse_expr(String) -> Expr raise ParseError
 
+pub fn parse_extensions(String, line0? : Int32) -> Array[(Pos, String)] raise ParseError
+
 pub fn parse_mbti(String, String, String, Map[String, String]) -> MbtiResult
 
 pub fn parse_program(String, line0? : Int32) -> Array[Decl] raise ParseError
@@ -119,6 +121,7 @@ pub(all) enum Expr {
   EUn(Pos, String, Expr)
   ETuple(Pos, Array[Expr])
   EArray(Pos, Array[Expr])
+  ESys(Pos, Array[(Expr, Expr)])
   EStruct(Pos, Array[(String, Expr)])
   ETry(Pos, Expr, Array[Arm], Array[Arm]?)
   ETryQ(Pos, Expr)

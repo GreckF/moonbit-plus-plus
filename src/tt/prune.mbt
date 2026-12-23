@@ -22,12 +22,23 @@ fn prune_prelude(decls : Array[@parser.Decl]) -> Unit {
     return
   }
   let types = removed.keys().collect()
-  let names : Array[String] = globals.keys().collect()
-  for g in names {
+  for g in globals.keys().collect() {
     if types.iter().any(t => g.has_prefix(t + "::")) {
       removed.set(g, true)
     }
   }
+  remove_globals(removed)
+  // the Prelude's `Nat` functions run natively only if they are its own
+  if removed.contains("Nat") {
+    prelude_nat.val = false
+  }
+}
+
+///|
+/// Remove the globals `removed` and those that mention them, which are added
+/// to it.
+fn remove_globals(removed : Map[String, Bool]) -> Unit {
+  let names : Array[String] = globals.keys().collect()
   // what mentions a removed global, until nothing changes
   let mut changed = true
   while changed {
@@ -69,10 +80,6 @@ fn prune_prelude(decls : Array[@parser.Decl]) -> Unit {
   for k, v in st.instance_heads {
     st.instance_heads.set(k, keep(v))
   }
-  // the Prelude's `Nat` functions run natively only if they are its own
-  if removed.contains("Nat") {
-    prelude_nat.val = false
-  }
 }
 
 ///|
@@ -107,7 +114,8 @@ pub fn tm_mentions_any(t : Tm, names : Map[String, Bool]) -> Bool {
     | PropU
     | Lit(_)
     | Break
-    | Continue => false
+    | Continue
+    | Native(_) => false
   }
 }
 

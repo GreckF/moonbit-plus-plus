@@ -563,7 +563,24 @@ fn elab_match(
         }
       }
       coverage(cc, problem, clauses)
-      (Match(sts.map(x => x.0), clauses), goal)
+      let scr_tms : Array[Tm] = []
+      for i = 0; i < scrs.length(); i = i + 1 {
+        if problem[i] is VRigid(l, []) && l >= cxt.lvl {
+          scr_tms.push(sts[i].0)
+        }
+      }
+      (
+        match_term(
+          cc,
+          cxt.lvl,
+          problem,
+          scr_tms,
+          clauses,
+          goal,
+          Match(sts.map(x => x.0), clauses),
+        ),
+        goal,
+      )
     }
   }
 }
@@ -708,7 +725,18 @@ fn elab_match_ret(
   let x = v_var(cc.lvl)
   cc = cc.bind("_", VData(d, gsp))
   coverage(cc, [x], clauses)
-  (Match([ts], clauses), res_ty)
+  (
+    match_term(
+      cc,
+      cxt.lvl,
+      [x],
+      concat(idx_scrut.map(v => cxt.quote(v)), [ts]),
+      clauses,
+      eval(cc.env, r),
+      Match([ts], clauses),
+    ),
+    res_ty,
+  )
 }
 
 // ---------------------------------------------------------------------------

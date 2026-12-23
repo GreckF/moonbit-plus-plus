@@ -803,6 +803,93 @@ fn Parser::lambda_body(self : Parser) -> Expr raise ParseError {
 }
 
 ///|
+/// At `[`: is it a system `[i = i0 => u, ..]`? (A `=` before the first `=>`:
+/// `[x => x]` is an array of functions.)
+fn Parser::is_system(self : Parser) -> Bool {
+  let mut depth = 0
+  let mut found = false
+  for k = 1; ; k = k + 1 {
+    match self.peek_at(k).tok {
+      TSym("(") => depth = depth + 1
+      TSym(")") => {
+        if depth == 0 {
+          return false
+        }
+        depth = depth - 1
+      }
+      TSym("=") => found = true
+      TSym("=>") if depth == 0 => return found
+      TSym("," | "]" | "[" | "{" | "}" | ";") if depth == 0 => return false
+      TEOF => return false
+      _ => ()
+    }
+  }
+}
+
+///|
+/// `[face => e, ..]`
+fn Parser::system(self : Parser) -> Expr raise ParseError {
+  let pos = self.pos()
+  self.expect("[")
+  let clauses : Array[(Expr, Expr)] = []
+  while !self.at("]") {
+    let f = self.face()
+    self.expect("=>")
+    clauses.push((f, self.expr()))
+    if !self.accept(",") {
+      break
+    }
+  }
+  self.expect("]")
+  ESys(pos, clauses)
+}
+
+///|
+/// `i = i0 && (j = i1 || k = i0)`, as an element of the interval.
+fn Parser::face(self : Parser) -> Expr raise ParseError {
+  let mut f = self.face_conj()
+  while self.at("||") {
+    let p = self.pos()
+    ignore(self.advance())
+    f = EBin(p, "||", f, self.face_conj())
+  }
+  f
+}
+
+///|
+fn Parser::face_conj(self : Parser) -> Expr raise ParseError {
+  let mut f = self.face_atom()
+  while self.at("&&") {
+    let p = self.pos()
+    ignore(self.advance())
+    f = EBin(p, "&&", f, self.face_atom())
+  }
+  f
+}
+
+///|
+fn Parser::face_atom(self : Parser) -> Expr raise ParseError {
+  let e = if self.at("(") {
+    ignore(self.advance())
+    let f = self.face()
+    self.expect(")")
+    f
+  } else {
+    self.unary()
+  }
+  let p = self.pos()
+  if self.accept("=") {
+    match self.ident() {
+      "i0" => EUn(p, "!", e)
+      "i1" => e
+      _ => raise ParseError(p, "a face is `i = i0` or `i = i1`")
+    }
+  } else {
+    e
+  }
+}
+
+///|
 fn Parser::primary(self : Parser) -> Expr raise ParseError {
   let t = self.peek()
   let pos = t.pos
@@ -985,6 +1072,7 @@ fn Parser::primary(self : Parser) -> Expr raise ParseError {
         ETuple(pos, es)
       }
     }
+    TSym("[") if self.is_system() => self.system()
     TSym("[") => {
       ignore(self.advance())
       let es : Array[Expr] = []
