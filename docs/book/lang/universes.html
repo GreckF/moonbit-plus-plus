@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c270e6d0.js";
+            window.path_to_searchindex_js = "../searchindex-a83a4dbb.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-2f7a5de3.js"></script>
@@ -290,7 +290,9 @@ fn main {
   println("ok")
 }
 </code></pre>
-<p>唯一的例外是命题：检查时，它可以用在任何需要 <code>Type(u)</code> 参数的地方。</p>
+<p>唯一的例外是命题：由实参推断出的类型参数可以是命题，例如 <code>h</code> 是证明时的 <code>id(h)</code>。明确写出时，命题不能当作
+<code>Type(u)</code> 使用：<code>List[P]</code> 是错误。</p>
+<p><code>Prop</code> 本身在 <code>Type(0)</code> 中；在<a href="cubical.html">立方类型论</a>中它在 <code>Type(1)</code> 中。</p>
 <p>层级只用于检查。它们不影响运行，也不出现在编译出的代码中。</p>
 
                     </main>

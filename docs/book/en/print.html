@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-7680ea1e.js";
+            window.path_to_searchindex_js = "searchindex-f8e4f050.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-57fce5d9.js"></script>
@@ -696,7 +696,9 @@ fn main {
   println("ok")
 }
 </code></pre>
-<p>The only exception are propositions: the check lets them be used for any parameter in <code>Type(u)</code>.</p>
+<p>The only exception are propositions: a type parameter that is found from the arguments can be a proposition, as
+in <code>id(h)</code> for a proof <code>h</code>. Written out, a proposition is not a <code>Type(u)</code>: <code>List[P]</code> is an error.</p>
+<p><code>Prop</code> itself is in <code>Type(0)</code>; in <a href="#cubical-type-theory">cubical type theory</a> it is in <code>Type(1)</code>.</p>
 <p>Levels are only used for checking. They do not affect how programs run, and are not in the compiled code.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="enum-and-indexed-types"><a class="header" href="#enum-and-indexed-types">enum and Indexed Types</a></h1>
@@ -1658,7 +1660,10 @@ effects.</p>
 <h2 id="termination"><a class="header" href="#termination">Termination</a></h2>
 <p>Recursive calls must be on parts of the arguments. Several functions can call each other, and the arguments
 can take turns getting smaller: the checker uses the size-change principle, so the Ackermann function and
-merging two lists are accepted. Local recursive functions, methods and <code>impl</code>s are checked too.</p>
+merging two lists are accepted. Local recursive functions, methods and <code>impl</code>s are checked too.
+When a method of an <code>impl</code> passes that <code>impl</code> to a generic function (<code>b</code> calls <code>twice(self)</code>, and <code>twice</code> only
+uses the method <code>a</code>), the checker assumes that all its methods are called, and may reject it; write the calls
+in <code>b</code> itself then.</p>
 <p>Recursion on numbers (<code>f(n - 1)</code> with <code>n : Int</code>) is not accepted, as an <code>Int</code> has no “parts”. Use <code>Nat</code> or a
 loop, or write <code>#partial</code>:</p>
 <pre><code class="language-moonbit">#extension(safe)
@@ -1726,6 +1731,10 @@ fn main {
 <li>If a function has a lambda that uses an outer <code>let mut</code> variable, the type checker does not compute that
 function: the type of the lambda does not say that it changes variables. The arms of effect handlers are not
 restricted.</li>
+<li>For the same reason, there is no error when such a lambda is given to a function that takes its parameter to
+be pure: at run time, a proof of <code>f(()) === f(())</code> may then be about two different values. The type checker
+does not compute such calls, so this proves no false proposition; but in the running program, an equation
+obtained in this way need not hold.</li>
 <li>The length of a mutable array changes too, so a field saying “the length of <code>data</code> is <code>len</code>” cannot simply be
 proved by <code>Refl</code>.</li>
 </ul>
@@ -1746,14 +1755,14 @@ package that is not safe.</p>
 </thead>
 <tbody>
 <tr><td><a href="#propositions-and-proofs">Propositions</a></td><td><code>Prop</code> stays impredicative. Proofs cannot be eliminated into data, including proofs inside of data</td></tr>
-<tr><td><a href="#error-handling">Errors</a></td><td>Allowed. A function that returns a proof cannot raise errors</td></tr>
+<tr><td><a href="#error-handling">Errors</a></td><td>Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught</td></tr>
 <tr><td><a href="#algebraic-effects">Algebraic effects</a></td><td>Allowed, and handlers are computed in types as usual; the results of operations are unknowns</td></tr>
 <tr><td><a href="#async-functions">async</a></td><td>Allowed; the type checker never runs async functions</td></tr>
 <tr><td><a href="#staged-metaprogramming">Staging</a></td><td>Allowed; generators have to pass the checks too</td></tr>
 <tr><td><a href="#controlled-unfolding">Controlled unfolding</a></td><td>Does not affect consistency. The checks see the definitions of opaque functions</td></tr>
 <tr><td><a href="#traits">Traits</a></td><td>Allowed; recursion between <code>impl</code>s has to end too. Trait objects are in <code>Type(1)</code></td></tr>
 <tr><td><code>derive</code></td><td>Allowed; a derived method that is not structurally recursive counts as <code>#partial</code></td></tr>
-<tr><td><a href="#cubical-type-theory">Cubical type theory</a></td><td>Univalence and higher inductive types are available; the types of the indices of a proposition must be in <code>Type</code></td></tr>
+<tr><td><a href="#cubical-type-theory">Cubical type theory</a></td><td>Univalence and higher inductive types are available; the types of the indices of a proposition must be in <code>Type</code>, <code>Prop</code> is in <code>Type(1)</code>, and the types in <a href="#cubical-type-theory"><code>PreType</code></a> have no transport</td></tr>
 <tr><td><a href="#set-level-cubical-type-theory">Set-level</a></td><td>Allowed; the K rule is consistent with having no <code>Glue</code></td></tr>
 </tbody>
 </table>
@@ -2184,7 +2193,10 @@ fn main {
 <li><strong>Declaration</strong>: function type <code>-&gt; T raise E</code>; <code>raise</code> without a type means <code>Error</code> (any error).</li>
 <li><strong>Raising</strong>: <code>raise e</code>.</li>
 <li><strong>Catching</strong>: <code>try e catch { pattern =&gt; … }</code>. Arms match on the error’s constructor; errors that
-match no arm keep propagating outward.</li>
+match no arm keep propagating outward, and the enclosing function must declare them (<code>_ =&gt; …</code> catches
+the rest).</li>
+<li><strong>Checking</strong>: a function declared with <code>raise E</code> can only raise errors of type <code>E</code>; one declared with
+<code>raise</code> can raise any. A function <code>(A) -&gt; B raise E</code> can be used where <code>(A) -&gt; B raise</code> is expected.</li>
 <li><strong><code>try? e</code></strong>: produces a <code>Result[T, Error]</code> instead of raising.</li>
 <li><code>fail(msg)</code> in the Prelude raises <code>Failure(msg)</code>.</li>
 </ul>
@@ -3039,6 +3051,10 @@ fn[A : Type, x : A, y : A] trans_refl(p : Path(x, y)) -&gt; Path(p, trans(p, Pat
 </tbody>
 </table>
 </div>
+<p>The interval <code>I</code>, <code>IsOne(phi)</code>, <code>Partial(phi, A)</code>, <code>Extension(..)</code> and the function types made of them have no
+transport or composition: they are in <code>PreType</code>, not in <code>Type</code>. A function that returns such a type is written
+<code>fn P(i : I) -&gt; PreType { .. }</code>. In <a href="#safe-mode">safe mode</a> they cannot be used where transport is needed: in
+paths, <code>transp</code>, <code>hcomp</code>, the fields of datatypes, and the result of a match on a higher inductive type.</p>
 <p>Without a type annotation, the type of the composition is that of <code>base</code>; <code>hcomp[A](..)</code> gives it.</p>
 <h2 id="glue-and-univalence"><a class="header" href="#glue-and-univalence">Glue and univalence</a></h2>
 <p>A function is an equivalence if all its fibres are contractible. <code>Equiv(A, B)</code> has the fields <code>f</code> and
@@ -3445,7 +3461,8 @@ of these operations, and has neither higher inductive types nor the K rule as a 
 <p>The Prelude is loaded automatically into every program (<code>moonpp --no-prelude</code> turns it off). A
 declaration of the program with the name of a Prelude type or trait replaces it: the Prelude’s
 methods and instances of that type, and its definitions using it, are gone (your own <code>HashMap</code>,
-say).</p>
+say). A function of the same name replaces the Prelude’s only in the program: the rest of the Prelude
+keeps using the original. The built-in types (the first row below) cannot be declared again.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -4290,7 +4307,8 @@ test file <code>export_wbtest.mbt</code> to the <code>main/</code> directory of 
 <h2 id="language"><a class="header" href="#language">Language</a></h2>
 <ul>
 <li>By default there is no termination checking or strict positivity checking (by design): you can “prove” false propositions. For proofs to rely on, use <a href="#safe-mode">safe mode</a>.</li>
-<li>The checks of <a href="#safe-mode">safe mode</a> are not machine-verified; safe packages cannot import MoonBit packages; the termination check does not accept recursion on <code>Int</code>.</li>
+<li>The checks of <a href="#safe-mode">safe mode</a> are not machine-verified; safe packages cannot import MoonBit packages; the termination check does not accept recursion on <code>Int</code>;
+when a lambda capturing a <code>let mut</code> is given to code that takes it to be pure, equations need not hold at run time (see <a href="#purity">Purity</a>).</li>
 <li>No automation tactics such as <code>simp</code>, <code>omega</code>, or <code>auto</code>. For the limits of algebraic effects, see <a href="#limitations">Algebraic Effects</a>.</li>
 <li>Recursive local functions cannot use the <code>let mut</code> variables around them.</li>
 <li><code>Show</code> does not quote strings and characters inside containers: <code>println(Some("x"))</code> prints

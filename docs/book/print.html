@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c270e6d0.js";
+            window.path_to_searchindex_js = "searchindex-a83a4dbb.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-2f7a5de3.js"></script>
@@ -684,7 +684,9 @@ fn main {
   println("ok")
 }
 </code></pre>
-<p>唯一的例外是命题：检查时，它可以用在任何需要 <code>Type(u)</code> 参数的地方。</p>
+<p>唯一的例外是命题：由实参推断出的类型参数可以是命题，例如 <code>h</code> 是证明时的 <code>id(h)</code>。明确写出时，命题不能当作
+<code>Type(u)</code> 使用：<code>List[P]</code> 是错误。</p>
+<p><code>Prop</code> 本身在 <code>Type(0)</code> 中；在<a href="#立方类型论">立方类型论</a>中它在 <code>Type(1)</code> 中。</p>
 <p>层级只用于检查。它们不影响运行，也不出现在编译出的代码中。</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="enum-与索引类型"><a class="header" href="#enum-与索引类型">enum 与索引类型</a></h1>
@@ -1600,7 +1602,9 @@ fn main {
 </code></pre>
 <h2 id="终止性"><a class="header" href="#终止性">终止性</a></h2>
 <p>递归调用必须在参数的一部分上进行。多个函数可以互相调用，几个参数可以轮流变小：检查器使用
-size-change 原理，所以 Ackermann 函数和归并都能通过。局部递归函数、方法和 <code>impl</code> 也在检查范围内。</p>
+size-change 原理，所以 Ackermann 函数和归并都能通过。局部递归函数、方法和 <code>impl</code> 也在检查范围内。
+<code>impl</code> 的方法把 <code>impl</code> 自己传给泛型函数（在 <code>b</code> 中调用 <code>twice(self)</code>，而 <code>twice</code> 只用到方法 <code>a</code>）时，检查器
+认为所有方法都会被调用，可能因此拒绝；这时把用到的方法直接写在 <code>b</code> 里。</p>
 <p>在数上递归（<code>f(n - 1)</code>，<code>n : Int</code>）不会被接受，因为 <code>Int</code> 没有“部分”。可以改用 <code>Nat</code> 或循环，或者写
 <code>#partial</code>：</p>
 <pre><code class="language-moonbit">#extension(safe)
@@ -1667,6 +1671,9 @@ fn main {
 <li>带循环和 <code>let mut</code> 的函数仍然可以在类型里计算，例如 <code>sum_to(5) === 10</code> 可以用 <code>Refl</code> 证明。</li>
 <li>函数里如果有 lambda 使用了外层的 <code>let mut</code> 变量，类型检查器就不计算这个函数：从 lambda 的类型看不出
 它会改变变量。效应处理器的分支不受此限制。</li>
+<li>同样的原因，把这样的 lambda 传给一个假定参数是纯函数的函数时，不会报错：<code>f(()) === f(())</code> 的证明在运行时
+可能对应两个不同的值。类型检查器不计算这样的调用，所以这不能证明假命题；但在运行的程序中，由此得到的等式
+不一定成立。</li>
 <li>可变数组的长度也会变，所以“<code>data</code> 的长度是 <code>len</code>”这样的字段不能直接用 <code>Refl</code> 证明。</li>
 </ul>
 <h2 id="导入"><a class="header" href="#导入">导入</a></h2>
@@ -1684,14 +1691,14 @@ moonbitlang/core/math is a MoonBit package, which has no such checks
 </thead>
 <tbody>
 <tr><td><a href="#命题与证明">命题</a></td><td><code>Prop</code> 仍是非直谓的。证明不能消去到数据，包括作为数据一部分的证明</td></tr>
-<tr><td><a href="#错误处理">错误</a></td><td>允许。返回证明的函数不能抛出错误</td></tr>
+<tr><td><a href="#错误处理">错误</a></td><td>允许。返回证明的函数不能抛出错误，也不能有未捕获的错误</td></tr>
 <tr><td><a href="#代数效应">代数效应</a></td><td>允许，处理器在类型里照常计算；操作的结果是未知数</td></tr>
 <tr><td><a href="#async-函数">async</a></td><td>允许；类型检查器从不运行 async 函数</td></tr>
 <tr><td><a href="#分阶段元编程">分阶段元编程</a></td><td>允许；生成器也要通过这些检查</td></tr>
 <tr><td><a href="#受控展开">受控展开</a></td><td>不影响可靠性。这些检查会看不透明函数的定义</td></tr>
 <tr><td><a href="#trait">trait</a></td><td>允许；<code>impl</code> 之间的递归也要终止。trait 对象在 <code>Type(1)</code> 中</td></tr>
 <tr><td><code>derive</code></td><td>允许；生成的方法若不是结构递归，就当作 <code>#partial</code></td></tr>
-<tr><td><a href="#立方类型论">立方类型论</a></td><td>泛等公理、高阶归纳类型都可用；命题的索引类型必须在 <code>Type</code> 中</td></tr>
+<tr><td><a href="#立方类型论">立方类型论</a></td><td>泛等公理、高阶归纳类型都可用；命题的索引类型必须在 <code>Type</code> 中，<code>Prop</code> 在 <code>Type(1)</code> 中，<a href="#立方类型论"><code>PreType</code></a> 中的类型不能传输</td></tr>
 <tr><td><a href="#集合层面的立方类型论">集合层面</a></td><td>允许；K 规则与没有 <code>Glue</code> 是一致的</td></tr>
 </tbody>
 </table>
@@ -2092,7 +2099,10 @@ fn main {
 <li><strong>错误类型</strong>：<code>suberror Name { C(…) }</code>，或单个构造子的简写 <code>suberror Name(String)</code>。</li>
 <li><strong>声明</strong>：函数类型 <code>-&gt; T raise E</code>；<code>raise</code> 不写类型时为 <code>Error</code>（任何错误）。</li>
 <li><strong>抛出</strong>：<code>raise e</code>。</li>
-<li><strong>捕获</strong>：<code>try e catch { 模式 =&gt; … }</code>，分支按错误的构造子匹配，没有匹配的错误继续向外抛出。</li>
+<li><strong>捕获</strong>：<code>try e catch { 模式 =&gt; … }</code>，分支按错误的构造子匹配，没有匹配的错误继续向外抛出：
+外层的函数必须声明了它们，否则是错误（用 <code>_ =&gt; …</code> 捕获其余的错误）。</li>
+<li><strong>检查</strong>：声明了 <code>raise E</code> 的函数只能抛出类型为 <code>E</code> 的错误；声明了 <code>raise</code> 的函数可以抛出任何错误。需要
+<code>(A) -&gt; B raise</code> 的地方可以用 <code>(A) -&gt; B raise E</code> 的函数。</li>
 <li><strong><code>try? e</code></strong>：得到 <code>Result[T, Error]</code>，不抛出。</li>
 <li>Prelude 中的 <code>fail(msg)</code> 抛出 <code>Failure(msg)</code>。</li>
 </ul>
@@ -2899,6 +2909,10 @@ fn[A : Type, x : A, y : A] trans_refl(p : Path(x, y)) -&gt; Path(p, trans(p, Pat
 </tbody>
 </table>
 </div>
+<p>区间 <code>I</code>、<code>IsOne(phi)</code>、<code>Partial(phi, A)</code>、<code>Extension(..)</code> 和由它们构成的函数类型没有传输和复合，它们在
+<code>PreType</code> 中，而不是 <code>Type</code> 中。返回这种类型的函数写作 <code>fn P(i : I) -&gt; PreType { .. }</code>。在
+<a href="#安全模式">安全模式</a>中，它们不能用在需要传输的地方：路径、<code>transp</code>、<code>hcomp</code>、数据类型的字段，以及对高阶归纳类型
+的匹配的结果。</p>
 <p>没有类型标注时，复合的类型就是 <code>base</code> 的类型；也可以写 <code>hcomp[A](..)</code> 给出。</p>
 <h2 id="glue-与泛等公理"><a class="header" href="#glue-与泛等公理">Glue 与泛等公理</a></h2>
 <p>如果一个函数的所有纤维都可缩，它就是等价。<code>Equiv(A, B)</code> 有字段 <code>f</code> 和 <code>is_equiv</code>；通常用
@@ -3287,7 +3301,8 @@ fn[A : Type, R : (A, A) -&gt; Type] effective_set(x : Quotient(A, R), y : Quotie
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="prelude"><a class="header" href="#prelude">Prelude</a></h1>
 <p>每个程序都自动加载 Prelude（<code>moonpp --no-prelude</code> 可以关闭）。程序中与 Prelude 的类型或 trait 同名的
-声明取代它：Prelude 中这个类型的方法、实例和用到它的定义都不再存在（例如自己定义的 <code>HashMap</code>）。</p>
+声明取代它：Prelude 中这个类型的方法、实例和用到它的定义都不再存在（例如自己定义的 <code>HashMap</code>）。
+同名的函数只在程序中取代它，Prelude 的其余部分仍使用原来的函数。内置类型（下表第一行）不能重新声明。</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -4078,7 +4093,8 @@ or a bound that is not #mbt)
 <h2 id="语言"><a class="header" href="#语言">语言</a></h2>
 <ul>
 <li>默认没有终止检查和严格正性检查（按设计）：可以“证明”假命题。需要可靠的证明时，用<a href="#安全模式">安全模式</a>。</li>
-<li><a href="#安全模式">安全模式</a>的检查没有经过机器验证；安全的包不能导入 MoonBit 包；终止检查不接受在 <code>Int</code> 上的递归。</li>
+<li><a href="#安全模式">安全模式</a>的检查没有经过机器验证；安全的包不能导入 MoonBit 包；终止检查不接受在 <code>Int</code> 上的递归；
+捕获 <code>let mut</code> 的 lambda 传给把它当作纯函数的代码时，运行时的等式不一定成立（见<a href="#纯粹性">纯粹性</a>）。</li>
 <li>没有 <code>simp</code>、<code>omega</code>、<code>auto</code> 等自动化策略。代数效应的限制见<a href="#限制">代数效应</a>。</li>
 <li>递归的局部函数不能使用外层的 <code>let mut</code> 变量。</li>
 <li><code>Show</code> 不给容器中的字符串和字符加引号：<code>println(Some("x"))</code> 输出 <code>Some(x)</code>，MoonBit 输出

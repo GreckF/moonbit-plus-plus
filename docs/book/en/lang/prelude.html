@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7680ea1e.js";
+            window.path_to_searchindex_js = "../searchindex-f8e4f050.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -185,7 +185,8 @@
 <p>The Prelude is loaded automatically into every program (<code>moonpp --no-prelude</code> turns it off). A
 declaration of the program with the name of a Prelude type or trait replaces it: the Prelude’s
 methods and instances of that type, and its definitions using it, are gone (your own <code>HashMap</code>,
-say).</p>
+say). A function of the same name replaces the Prelude’s only in the program: the rest of the Prelude
+keeps using the original. The built-in types (the first row below) cannot be declared again.</p>
 <div class="table-wrapper">
 <table>
 <thead>

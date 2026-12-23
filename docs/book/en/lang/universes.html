@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7680ea1e.js";
+            window.path_to_searchindex_js = "../searchindex-f8e4f050.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -294,7 +294,9 @@ fn main {
   println("ok")
 }
 </code></pre>
-<p>The only exception are propositions: the check lets them be used for any parameter in <code>Type(u)</code>.</p>
+<p>The only exception are propositions: a type parameter that is found from the arguments can be a proposition, as
+in <code>id(h)</code> for a proof <code>h</code>. Written out, a proposition is not a <code>Type(u)</code>: <code>List[P]</code> is an error.</p>
+<p><code>Prop</code> itself is in <code>Type(0)</code>; in <a href="cubical.html">cubical type theory</a> it is in <code>Type(1)</code>.</p>
 <p>Levels are only used for checking. They do not affect how programs run, and are not in the compiled code.</p>
 
                     </main>

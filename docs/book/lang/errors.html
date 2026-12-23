@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c270e6d0.js";
+            window.path_to_searchindex_js = "../searchindex-a83a4dbb.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-2f7a5de3.js"></script>
@@ -208,7 +208,10 @@ fn main {
 <li><strong>错误类型</strong>：<code>suberror Name { C(…) }</code>，或单个构造子的简写 <code>suberror Name(String)</code>。</li>
 <li><strong>声明</strong>：函数类型 <code>-&gt; T raise E</code>；<code>raise</code> 不写类型时为 <code>Error</code>（任何错误）。</li>
 <li><strong>抛出</strong>：<code>raise e</code>。</li>
-<li><strong>捕获</strong>：<code>try e catch { 模式 =&gt; … }</code>，分支按错误的构造子匹配，没有匹配的错误继续向外抛出。</li>
+<li><strong>捕获</strong>：<code>try e catch { 模式 =&gt; … }</code>，分支按错误的构造子匹配，没有匹配的错误继续向外抛出：
+外层的函数必须声明了它们，否则是错误（用 <code>_ =&gt; …</code> 捕获其余的错误）。</li>
+<li><strong>检查</strong>：声明了 <code>raise E</code> 的函数只能抛出类型为 <code>E</code> 的错误；声明了 <code>raise</code> 的函数可以抛出任何错误。需要
+<code>(A) -&gt; B raise</code> 的地方可以用 <code>(A) -&gt; B raise E</code> 的函数。</li>
 <li><strong><code>try? e</code></strong>：得到 <code>Result[T, Error]</code>，不抛出。</li>
 <li>Prelude 中的 <code>fail(msg)</code> 抛出 <code>Failure(msg)</code>。</li>
 </ul>

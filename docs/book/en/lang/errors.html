@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7680ea1e.js";
+            window.path_to_searchindex_js = "../searchindex-f8e4f050.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -210,7 +210,10 @@ fn main {
 <li><strong>Declaration</strong>: function type <code>-&gt; T raise E</code>; <code>raise</code> without a type means <code>Error</code> (any error).</li>
 <li><strong>Raising</strong>: <code>raise e</code>.</li>
 <li><strong>Catching</strong>: <code>try e catch { pattern =&gt; … }</code>. Arms match on the error’s constructor; errors that
-match no arm keep propagating outward.</li>
+match no arm keep propagating outward, and the enclosing function must declare them (<code>_ =&gt; …</code> catches
+the rest).</li>
+<li><strong>Checking</strong>: a function declared with <code>raise E</code> can only raise errors of type <code>E</code>; one declared with
+<code>raise</code> can raise any. A function <code>(A) -&gt; B raise E</code> can be used where <code>(A) -&gt; B raise</code> is expected.</li>
 <li><strong><code>try? e</code></strong>: produces a <code>Result[T, Error]</code> instead of raising.</li>
 <li><code>fail(msg)</code> in the Prelude raises <code>Failure(msg)</code>.</li>
 </ul>
