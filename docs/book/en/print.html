@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3fd8b033.js";
+            window.path_to_searchindex_js = "searchindex-44f9689f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-57fce5d9.js"></script>
@@ -409,7 +409,8 @@ fn main {
 </table>
 </div>
 <ul>
-<li>Labelled arguments can be passed in any order and interleaved with positional arguments.</li>
+<li>Labelled arguments can be passed in any order and interleaved with positional arguments. They are evaluated in
+the order of the declaration, each once.</li>
 <li>Only top-level functions (including methods) can have labelled arguments; lambdas and local functions cannot.</li>
 <li>When a function is used as a value, its function type lists only the parameters in declaration order, without labels.</li>
 </ul>
@@ -623,7 +624,8 @@ fn main {
 <ul>
 <li>Levels that are not written are inferred. <code>[A]</code> (a parameter without a type) is at any level, so <code>same</code> is as
 general as <code>id</code>;</li>
-<li><code>Type</code>, when written, is always <code>Type(0)</code>.</li>
+<li><code>Type</code>, when written, is always <code>Type(0)</code>;</li>
+<li>A <code>suberror</code> has no level parameters, as <code>Error</code> does not say at which levels an error was raised.</li>
 </ul>
 <h2 id="level-expressions"><a class="header" href="#level-expressions">Level Expressions</a></h2>
 <p>Levels are made of numbers, level parameters, <code>u + 1</code> and <code>max(u, v)</code>. A function type is in the larger of the
@@ -802,7 +804,8 @@ fn main {
 }
 </code></pre>
 <ul>
-<li><strong>Construction</strong>: <code>{ x: 1, y: 2 }</code>; the type is determined by the expected type.</li>
+<li><strong>Construction</strong>: <code>{ x: 1, y: 2 }</code>; the type is determined by the expected type. The fields are
+evaluated in the order in which they are written.</li>
 <li><strong>Field access</strong>: <code>p.x</code>.</li>
 <li><strong>Parameters</strong>: <code>struct Name[T, n : Nat] { … }</code>.</li>
 </ul>
@@ -1741,7 +1744,10 @@ fn main {
 <li>If a function has a lambda that uses an outer <code>let mut</code> variable, the type checker does not compute that
 function: the type of the lambda does not say that it changes variables. The arms of effect handlers are not
 restricted.</li>
-<li>The result of calling a lambda that reads an array or a mutable field is an unknown, too.</li>
+<li>Each call of such a lambda, or of one that reads an array or a mutable field, gives a new unknown. The same
+holds when the lambda is in a struct, an <code>Option</code> or an array, or is passed to another function.</li>
+<li>A match reads such a value once, so the two <code>x</code> in <code>match (x, f(), x) { .. }</code> may differ, and all the cases
+have to be written.</li>
 <li>Types do not compute <code>hash</code>: the interpreter and compiled programs give different hashes.</li>
 <li>For the same reason, there is no error when such a lambda is given to a function that takes its parameter to
 be pure: at run time, a proof of <code>f(()) === f(())</code> may then be about two different values. The type checker

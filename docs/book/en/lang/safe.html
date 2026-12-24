@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3fd8b033.js";
+            window.path_to_searchindex_js = "../searchindex-44f9689f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -322,7 +322,10 @@ fn main {
 <li>If a function has a lambda that uses an outer <code>let mut</code> variable, the type checker does not compute that
 function: the type of the lambda does not say that it changes variables. The arms of effect handlers are not
 restricted.</li>
-<li>The result of calling a lambda that reads an array or a mutable field is an unknown, too.</li>
+<li>Each call of such a lambda, or of one that reads an array or a mutable field, gives a new unknown. The same
+holds when the lambda is in a struct, an <code>Option</code> or an array, or is passed to another function.</li>
+<li>A match reads such a value once, so the two <code>x</code> in <code>match (x, f(), x) { .. }</code> may differ, and all the cases
+have to be written.</li>
 <li>Types do not compute <code>hash</code>: the interpreter and compiled programs give different hashes.</li>
 <li>For the same reason, there is no error when such a lambda is given to a function that takes its parameter to
 be pure: at run time, a proof of <code>f(()) === f(())</code> may then be about two different values. The type checker

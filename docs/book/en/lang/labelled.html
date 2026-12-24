@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3fd8b033.js";
+            window.path_to_searchindex_js = "../searchindex-44f9689f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -212,7 +212,8 @@ fn main {
 </table>
 </div>
 <ul>
-<li>Labelled arguments can be passed in any order and interleaved with positional arguments.</li>
+<li>Labelled arguments can be passed in any order and interleaved with positional arguments. They are evaluated in
+the order of the declaration, each once.</li>
 <li>Only top-level functions (including methods) can have labelled arguments; lambdas and local functions cannot.</li>
 <li>When a function is used as a value, its function type lists only the parameters in declaration order, without labels.</li>
 </ul>

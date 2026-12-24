@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3fd8b033.js";
+            window.path_to_searchindex_js = "../searchindex-44f9689f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -193,7 +193,8 @@ fn main {
 }
 </code></pre>
 <ul>
-<li><strong>Construction</strong>: <code>{ x: 1, y: 2 }</code>; the type is determined by the expected type.</li>
+<li><strong>Construction</strong>: <code>{ x: 1, y: 2 }</code>; the type is determined by the expected type. The fields are
+evaluated in the order in which they are written.</li>
 <li><strong>Field access</strong>: <code>p.x</code>.</li>
 <li><strong>Parameters</strong>: <code>struct Name[T, n : Nat] { … }</code>.</li>
 </ul>

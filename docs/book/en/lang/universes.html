@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3fd8b033.js";
+            window.path_to_searchindex_js = "../searchindex-44f9689f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -221,7 +221,8 @@ fn main {
 <ul>
 <li>Levels that are not written are inferred. <code>[A]</code> (a parameter without a type) is at any level, so <code>same</code> is as
 general as <code>id</code>;</li>
-<li><code>Type</code>, when written, is always <code>Type(0)</code>.</li>
+<li><code>Type</code>, when written, is always <code>Type(0)</code>;</li>
+<li>A <code>suberror</code> has no level parameters, as <code>Error</code> does not say at which levels an error was raised.</li>
 </ul>
 <h2 id="level-expressions"><a class="header" href="#level-expressions">Level Expressions</a></h2>
 <p>Levels are made of numbers, level parameters, <code>u + 1</code> and <code>max(u, v)</code>. A function type is in the larger of the
