@@ -532,12 +532,14 @@ fn Gen::foreign_variant(self : Gen, ty : String) -> String {
 
 ///|
 /// Convert native `e` of type `t` to a `Value`. `convs[k]` converts values
-/// of the type parameter k (`None`: they are already `Value`s).
+/// of the type parameter k (`None`: they are already `Value`s), and `back[k]`
+/// converts them back (in the arguments of functions).
 fn Gen::to_value(
   self : Gen,
   t : NTy,
   e : String,
   convs : Array[String]?,
+  back~ : Array[String]? = None,
 ) -> String {
   match t {
     NInt => "VInt(" + e + ")"
@@ -569,10 +571,12 @@ fn Gen::to_value(
         (if unit_only(ps) {
           ""
         } else {
-          ps.mapi((i, p) => self.of_value(p, xs[i], convs)).join(", ")
+          ps
+          .mapi((i, p) => self.of_value(p, xs[i], back, back=convs))
+          .join(", ")
         }) +
         ")"
-      let mut code = self.to_value(r, call, convs)
+      let mut code = self.to_value(r, call, convs, back~)
       for i = xs.length() - 1; i >= 0; i = i - 1 {
         code = "VFun(" + xs[i] + " => " + code + ")"
       }
@@ -580,16 +584,10 @@ fn Gen::to_value(
     }
     NEnum(d, args) => {
       self.need_enum(d)
-      let fs = args.map(a => {
-        let x = self.name("x")
-        let c = self.to_value(a, x, convs)
-        // not `(x => x)`: `moon fmt` turns it into `x => { x }`, a record
-        if c == x {
-          "value_id"
-        } else {
-          "(" + x + " => " + c + ")"
-        }
-      })
+      let fs = args.map(a => self.to_fn(a, convs, back))
+      if takes_values(self, d) {
+        fs.append(args.map(a => self.of_fn(a, back, convs)))
+      }
       enum_fn(d, "to_value") + "(" + [e, ..fs].join(", ") + ")"
     }
     // arrays (and other types with arguments) are not converted (see
@@ -609,6 +607,7 @@ fn Gen::of_value(
   t : NTy,
   e : String,
   convs : Array[String]?,
+  back~ : Array[String]? = None,
 ) -> String {
   self.may_raise = true
   match t {
@@ -637,7 +636,11 @@ fn Gen::of_value(
       let xs = ps.map(_ => self.name("a"))
       let mut call = f
       for i = 0; i < xs.length(); i = i + 1 {
-        call = "apply(" + call + ", " + self.to_value(ps[i], xs[i], convs) + ")"
+        call = "apply(" +
+          call +
+          ", " +
+          self.to_value(ps[i], xs[i], back, back=convs) +
+          ")"
       }
       // `() -> T`: the argument is `()`
       if unit_only(ps) {
@@ -650,21 +653,15 @@ fn Gen::of_value(
       "\n(" +
       (if unit_only(ps) { "" } else { xs.join(", ") }) +
       ") => " +
-      self.of_value(r, call, convs) +
+      self.of_value(r, call, convs, back~) +
       "\n}"
     }
     NEnum(d, args) => {
       self.need_enum(d)
-      let fs = args.map(a => {
-        let x = self.name("x")
-        let c = self.of_value(a, x, convs)
-        // not `(x => x)`: `moon fmt` turns it into `x => { x }`, a record
-        if c == x {
-          "value_id_raise"
-        } else {
-          "(" + x + " => " + c + ")"
-        }
-      })
+      let fs = args.map(a => self.of_fn(a, convs, back))
+      if takes_values(self, d) {
+        fs.append(args.map(a => self.to_fn(a, back, convs)))
+      }
       enum_fn(d, "of_value") + "(" + [e, ..fs].join(", ") + ")"
     }
     NForeign(_, [_, ..]) => "abort(\"an array cannot be converted\")"
@@ -679,6 +676,73 @@ fn Gen::of_value(
       ", got \" + show_value(v))\n})"
     }
   }
+}
+
+///|
+/// `to_value` as a function.
+fn Gen::to_fn(
+  self : Gen,
+  t : NTy,
+  convs : Array[String]?,
+  back : Array[String]?,
+) -> String {
+  let x = self.name("x")
+  let c = self.to_value(t, x, convs, back~)
+  // not `(x => x)`: `moon fmt` turns it into `x => { x }`, a record
+  if c == x {
+    "value_id"
+  } else {
+    "(" + x + " => " + c + ")"
+  }
+}
+
+///|
+/// `of_value` as a function.
+fn Gen::of_fn(
+  self : Gen,
+  t : NTy,
+  convs : Array[String]?,
+  back : Array[String]?,
+) -> String {
+  let x = self.name("x")
+  let c = self.of_value(t, x, convs, back~)
+  if c == x {
+    "value_id_raise"
+  } else {
+    "(" + x + " => " + c + ")"
+  }
+}
+
+///|
+/// Does the datatype `d` have a function that takes values of its type
+/// parameters (`f : (A) -> B`)? They are converted in the other direction, so
+/// the conversions of `d` need those of its parameters in both.
+fn takes_values(gen : Gen, d : String) -> Bool {
+  let seen : Map[String, Bool] = Map([])
+  letrec data = (d : String) => {
+    if seen.contains(d) {
+      return false
+    }
+    seen.set(d, true)
+    guard @tt.data_info(d) is Some(di) else { return false }
+    di.cons
+    .iter()
+    .any(c => {
+      guard gen.con_fields(c) is Some(fs) else { return false }
+      fs.iter().any(f => f is Some(t) && taken(t, false))
+    })
+  }
+  and taken = (t : NTy, neg : Bool) => {
+    match t {
+      NVar(_) => neg
+      NFun(ps, r) => ps.iter().any(p => taken(p, !neg)) || taken(r, neg)
+      NEnum(d, args) =>
+        args.iter().any(a => taken(a, neg)) ||
+        (args.iter().any(a => taken(a, true) || taken(a, false)) && data(d))
+      _ => false
+    }
+  }
+  data(d)
 }
 
 ///|
@@ -702,6 +766,11 @@ fn Gen::need_enum(self : Gen, d : String) -> Unit {
   let of_params = tvs.mapi((k, tv) => {
     of_convs[k] + " : (Value) -> " + tv + " raise"
   })
+  if takes_values(self, d) {
+    let (ts, os) = (to_params.copy(), of_params.copy())
+    to_params.append(os)
+    of_params.append(ts)
+  }
   let decl = StringBuilder()
   let to = StringBuilder()
   let of = StringBuilder()
@@ -786,7 +855,12 @@ fn Gen::need_enum(self : Gen, d : String) -> Unit {
       "    " +
       self.con_pat(d, c, kept.map(k => k.0)) +
       " => " +
-      self.con_code(c, kept.map(k => self.to_value(k.1, k.0, Some(to_convs)))) +
+      self.con_code(
+        c,
+        kept.map(k => {
+          self.to_value(k.1, k.0, Some(to_convs), back=Some(of_convs))
+        }),
+      ) +
       "\n",
     )
     of.write_string(
@@ -796,7 +870,9 @@ fn Gen::need_enum(self : Gen, d : String) -> Unit {
       self.con_expr(
         d,
         c,
-        kept.map(k => self.of_value(k.1, k.0, Some(of_convs))),
+        kept.map(k => {
+          self.of_value(k.1, k.0, Some(of_convs), back=Some(to_convs))
+        }),
       ) +
       "\n",
     )

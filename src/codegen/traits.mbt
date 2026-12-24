@@ -684,7 +684,12 @@ fn Gen::convertible(
 ) -> Bool {
   match t {
     NEnum(d, args) =>
-      args.iter().all(a => self.convertible(a, into, seen~)) &&
+      args
+      .iter()
+      .all(a => {
+        self.convertible(a, into, seen~) &&
+        (!takes_values(self, d) || self.convertible(a, !into, seen~))
+      }) &&
       self.data_convertible(d, into, seen)
     NFun(ps, r) =>
       ps.iter().all(p => self.convertible(p, !into, seen~)) &&

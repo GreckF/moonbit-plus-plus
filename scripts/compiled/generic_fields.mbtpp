@@ -1,0 +1,42 @@
+// functions in the fields of a generic datatype that take values of its parameters
+struct G[A] {
+  f : (A) -> A
+  v : A
+}
+struct H[A, B] {
+  g : G[A]
+  k : ((A) -> B) -> B
+  h : (A, B) -> Int
+}
+enum L[A] {
+  N
+  C((A) -> Unit, L[A])
+}
+struct W[A] {
+  l : L[Option[A]]
+  c : () -> A
+}
+fn[A : Type, B : Type] use_h(h : H[A, B], b : B) -> Int {
+  let b = (h.k)((_) => b)
+  (h.h)((h.g.f)(h.g.v), b)
+}
+fn[A : Type] all(l : L[A], x : A) -> Unit {
+  match l {
+    N => ()
+    C(f, r) => {
+      f(x)
+      all(r, x)
+    }
+  }
+}
+fn main {
+  let g : G[Int] = { f: (k) => k + 1, v: 2 }
+  println((g.f)(g.v))
+  let h : H[Int, String] = { g, k: (f) => f(7) + "!", h: (a, b) => a + b.length() }
+  println(use_h(h, "abc"))
+  println((h.k)((n) => "<\{n}>"))
+  let w : W[Int] = { l: C((o) => println(o is Some(_)), C((o) => match o { Some(k) => println(k)
+    None => println("none") }, N)), c: () => 4 }
+  all(w.l, Some((w.c)()))
+  all(w.l, None)
+}
