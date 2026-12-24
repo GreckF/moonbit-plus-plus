@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e0252e9c.js";
+            window.path_to_searchindex_js = "../searchindex-3fd8b033.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -302,7 +302,9 @@ fn[A : Type, x : A, y : A] trans_refl(p : Path(x, y)) -&gt; Path(p, trans(p, Pat
 <p>The interval <code>I</code>, <code>IsOne(phi)</code>, <code>Partial(phi, A)</code>, <code>Extension(..)</code> and the function types made of them have no
 transport or composition: they are in <code>PreType</code>, not in <code>Type</code>. A function that returns such a type is written
 <code>fn P(i : I) -&gt; PreType { .. }</code>. In <a href="safe.html">safe mode</a> they cannot be used where transport is needed: in
-paths, <code>transp</code>, <code>hcomp</code>, the fields of datatypes, and the result of a match on a higher inductive type.</p>
+paths, <code>transp</code>, <code>hcomp</code>, the fields and the indices of datatypes, and the result of a match on a higher
+inductive type or on a type with indices. <code>PreType</code> itself can only be the result of a function: it is not
+the type of a parameter or of a field, and it is not in <code>PreType</code>.</p>
 <p>Without a type annotation, the type of the composition is that of <code>base</code>; <code>hcomp[A](..)</code> gives it.</p>
 <h2 id="glue-and-univalence"><a class="header" href="#glue-and-univalence">Glue and univalence</a></h2>
 <p>A function is an equivalence if all its fibres are contractible. <code>Equiv(A, B)</code> has the fields <code>f</code> and

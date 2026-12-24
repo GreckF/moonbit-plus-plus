@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e0252e9c.js";
+            window.path_to_searchindex_js = "searchindex-3fd8b033.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-57fce5d9.js"></script>
@@ -1774,11 +1774,11 @@ package that is not safe.</p>
 <tr><td><a href="#error-handling">Errors</a></td><td>Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught. <code>Nat raise E</code> can only be the result of a function, and cannot stand for a type variable</td></tr>
 <tr><td><a href="#algebraic-effects">Algebraic effects</a></td><td>Allowed, and handlers are computed in types as usual; the results of operations are unknowns. A <code>try</code> that handles <code>ctl</code> operations cannot be written in a type: put it in a function</td></tr>
 <tr><td><a href="#async-functions">async</a></td><td>Allowed; the type checker never runs async functions</td></tr>
-<tr><td><a href="#staged-metaprogramming">Staging</a></td><td>Allowed; generators have to pass the checks too</td></tr>
+<tr><td><a href="#staged-metaprogramming">Staging</a></td><td>Allowed; generators have to pass the checks too. What code gives that is not known is an unknown</td></tr>
 <tr><td><a href="#controlled-unfolding">Controlled unfolding</a></td><td>Does not affect consistency. The checks see the definitions of opaque functions</td></tr>
 <tr><td><a href="#traits">Traits</a></td><td>Allowed; recursion between <code>impl</code>s has to end too. Trait objects are in <code>Type(1)</code></td></tr>
 <tr><td><code>derive</code></td><td>Allowed; a derived method that is not structurally recursive counts as <code>#partial</code></td></tr>
-<tr><td><a href="#cubical-type-theory">Cubical type theory</a></td><td>Univalence and higher inductive types are available; the types of the indices of a proposition must be in <code>Type</code>, <code>Prop</code> is in <code>Type(1)</code>, and the types in <a href="#cubical-type-theory"><code>PreType</code></a> have no transport</td></tr>
+<tr><td><a href="#cubical-type-theory">Cubical type theory</a></td><td>Univalence and higher inductive types are available; the types of the indices of a proposition must be in <code>Type</code>, <code>Prop</code> is in <code>Type(1)</code>, and the types in <a href="#cubical-type-theory"><code>PreType</code></a> have no transport, so they are not indices of datatypes</td></tr>
 <tr><td><a href="#set-level-cubical-type-theory">Set-level</a></td><td>Allowed; the K rule is consistent with having no <code>Glue</code></td></tr>
 </tbody>
 </table>
@@ -2838,6 +2838,9 @@ lemma inc_run(c : Code[Int]) -&gt; inc(c).run() === c.run() + 1 { Refl }
 
 lemma eta(c : Code[Int]) -&gt; code { ${c} } === c { Refl }
 </code></pre>
+<p>In <a href="#safe-mode">safe mode</a>, code that is not known may read arrays, so where a program runs it, its value is an
+unknown: <code>{ a: c.run(), b: c.run(), p: Refl }</code>, with <code>p : a === b</code>, is rejected. Run it once, with
+<code>let x = c.run()</code>, and use <code>x</code>.</p>
 <h2 id="making-code-at-run-time"><a class="header" href="#making-code-at-run-time">Making code at run time</a></h2>
 <p>Code can also be made at run time, and run with <code>run</code>. What the generator computes is then computed
 when the code is made, not again when it runs:</p>
@@ -3088,7 +3091,9 @@ fn[A : Type, x : A, y : A] trans_refl(p : Path(x, y)) -&gt; Path(p, trans(p, Pat
 <p>The interval <code>I</code>, <code>IsOne(phi)</code>, <code>Partial(phi, A)</code>, <code>Extension(..)</code> and the function types made of them have no
 transport or composition: they are in <code>PreType</code>, not in <code>Type</code>. A function that returns such a type is written
 <code>fn P(i : I) -&gt; PreType { .. }</code>. In <a href="#safe-mode">safe mode</a> they cannot be used where transport is needed: in
-paths, <code>transp</code>, <code>hcomp</code>, the fields of datatypes, and the result of a match on a higher inductive type.</p>
+paths, <code>transp</code>, <code>hcomp</code>, the fields and the indices of datatypes, and the result of a match on a higher
+inductive type or on a type with indices. <code>PreType</code> itself can only be the result of a function: it is not
+the type of a parameter or of a field, and it is not in <code>PreType</code>.</p>
 <p>Without a type annotation, the type of the composition is that of <code>base</code>; <code>hcomp[A](..)</code> gives it.</p>
 <h2 id="glue-and-univalence"><a class="header" href="#glue-and-univalence">Glue and univalence</a></h2>
 <p>A function is an equivalence if all its fibres are contractible. <code>Equiv(A, B)</code> has the fields <code>f</code> and

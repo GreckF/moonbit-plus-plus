@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-15e90619.js";
+            window.path_to_searchindex_js = "../searchindex-f7d75a56.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-2f7a5de3.js"></script>
@@ -294,8 +294,8 @@ fn[A : Type, x : A, y : A] trans_refl(p : Path(x, y)) -&gt; Path(p, trans(p, Pat
 </div>
 <p>区间 <code>I</code>、<code>IsOne(phi)</code>、<code>Partial(phi, A)</code>、<code>Extension(..)</code> 和由它们构成的函数类型没有传输和复合，它们在
 <code>PreType</code> 中，而不是 <code>Type</code> 中。返回这种类型的函数写作 <code>fn P(i : I) -&gt; PreType { .. }</code>。在
-<a href="safe.html">安全模式</a>中，它们不能用在需要传输的地方：路径、<code>transp</code>、<code>hcomp</code>、数据类型的字段，以及对高阶归纳类型
-的匹配的结果。</p>
+<a href="safe.html">安全模式</a>中，它们不能用在需要传输的地方：路径、<code>transp</code>、<code>hcomp</code>、数据类型的字段和索引，以及对高阶归纳类型
+或带索引的类型的匹配的结果。<code>PreType</code> 本身只能是函数的结果，不能是参数或字段的类型，也不在 <code>PreType</code> 中。</p>
 <p>没有类型标注时，复合的类型就是 <code>base</code> 的类型；也可以写 <code>hcomp[A](..)</code> 给出。</p>
 <h2 id="glue-与泛等公理"><a class="header" href="#glue-与泛等公理">Glue 与泛等公理</a></h2>
 <p>如果一个函数的所有纤维都可缩，它就是等价。<code>Equiv(A, B)</code> 有字段 <code>f</code> 和 <code>is_equiv</code>；通常用

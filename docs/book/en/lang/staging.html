@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e0252e9c.js";
+            window.path_to_searchindex_js = "../searchindex-3fd8b033.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -364,6 +364,9 @@ lemma inc_run(c : Code[Int]) -&gt; inc(c).run() === c.run() + 1 { Refl }
 
 lemma eta(c : Code[Int]) -&gt; code { ${c} } === c { Refl }
 </code></pre>
+<p>In <a href="safe.html">safe mode</a>, code that is not known may read arrays, so where a program runs it, its value is an
+unknown: <code>{ a: c.run(), b: c.run(), p: Refl }</code>, with <code>p : a === b</code>, is rejected. Run it once, with
+<code>let x = c.run()</code>, and use <code>x</code>.</p>
 <h2 id="making-code-at-run-time"><a class="header" href="#making-code-at-run-time">Making code at run time</a></h2>
 <p>Code can also be made at run time, and run with <code>run</code>. What the generator computes is then computed
 when the code is made, not again when it runs:</p>
