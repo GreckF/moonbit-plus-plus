@@ -199,13 +199,57 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
     }
     return
   }
-  let saved = kgroup.copy()
+  let saved = kgroup.length()
   for n in names {
     kgroup.push(n)
   }
   let from = level_goals.length()
   let first = metas.length()
   let least : Array[Int32] = []
+  let types = k_group_types(data, fns, least)
+  in_def(names[0], run_later_checks)
+  let body = if with_body && raw_body(names[0]) is Some(raw) {
+    Some(k_group_body(names[0], raw))
+  } else {
+    None
+  }
+  let levels = k_group_levels(names, data, types, from, first, least)
+  while kgroup.length() > saved {
+    ignore(kgroup.pop())
+  }
+  let resolved : Map[String, Tm] = Map([])
+  for n, t in types {
+    resolved.set(n, map_levels(t, l => l.resolve()))
+  }
+  let body = body.map(t => map_levels(t, l => l.resolve()))
+  let seen : Map[String, Bool] = Map([])
+  let plain = levels.is_empty() ||
+    (
+      levels.iter().all(x => level_is_determined(x, data, fns, resolved)) &&
+      fns.iter().all(n => level_free(n, seen))
+    )
+  k_set_group(resolved, body, levels, plain)
+  if body is Some(_) {
+    install_body(names[0])
+  }
+  // that the constructors have these boundaries (functions on the datatype
+  // need the paths)
+  for n, _ in resolved {
+    if n.has_prefix("%path:") {
+      k_body(n)
+    }
+  }
+}
+
+///|
+/// The types of the datatypes `data`, with their constructors, and of the
+/// functions `fns`, with levels still to be found; `least` gets those that
+/// are to be as low as possible.
+fn k_group_types(
+  data : Array[String],
+  fns : Array[String],
+  least : Array[Int32],
+) -> Map[String, Tm] raise ElabError {
   let types : Map[String, Tm] = Map([])
   for n in data {
     let c = k_cxt(n)
@@ -264,29 +308,41 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
       }
     }
   }
-  in_def(names[0], run_later_checks)
-  let body = if with_body && raw_body(names[0]) is Some(raw) {
-    let n = names[0]
-    let t = with_kframe(n, () => {
-      in_def(n, () => {
-        let t = k_def(n, raw, globals[n].vty)
-        if !later_checks.is_empty() {
-          // (they may mention the function)
-          let g = globals[n]
-          if g.kind is GFunc(_, i, k) {
-            set_global(n, { ..g, kind: GFunc(Some(t), i, k), })
-          }
-          run_later_checks()
-          set_global(n, g)
+  types
+}
+
+///|
+/// Check the body `raw` of `n`, whose type is checked, but may have levels
+/// that are not known yet.
+fn k_group_body(n : String, raw : Tm) -> Tm raise ElabError {
+  with_kframe(n, () => {
+    in_def(n, () => {
+      let t = k_def(n, raw, globals[n].vty)
+      if !later_checks.is_empty() {
+        // (they may mention the function)
+        let g = globals[n]
+        if g.kind is GFunc(_, i, k) {
+          set_global(n, { ..g, kind: GFunc(Some(t), i, k), })
         }
-        t
-      })
+        run_later_checks()
+        set_global(n, g)
+      }
+      t
     })
-    Some(t)
-  } else {
-    None
-  }
-  // the levels: those written, then the ones left to be found
+  })
+}
+
+///|
+/// The levels of the group `names`: those written, then the ones left to be
+/// found, which get names.
+fn k_group_levels(
+  names : Array[String],
+  data : Array[String],
+  types : Map[String, Tm],
+  from : Int32,
+  first : Int32,
+  least : Array[Int32],
+) -> Array[String] raise ElabError {
   let levels : Array[String] = []
   for n in names {
     let owner = if n.has_prefix("%path:") { level_owner(n) } else { n }
@@ -333,83 +389,81 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
       sig=types.values().to_array(),
     )
   })
-  while kgroup.length() > saved.length() {
-    ignore(kgroup.pop())
-  }
-  let resolved : Map[String, Tm] = Map([])
-  for n, t in types {
-    resolved.set(n, map_levels(t, l => l.resolve()))
-  }
-  let determined = levels
+  levels
+}
+
+///|
+/// Do the arguments of the definitions (`data` and `fns`, of the types
+/// `types`) determine their level `x`? Then it need not be said.
+fn level_is_determined(
+  x : String,
+  data : Array[String],
+  fns : Array[String],
+  types : Map[String, Tm],
+) -> Bool {
+  let in_fields = (di : DataInfo) => {
+    di.cons
     .iter()
-    .all(x => {
-      data
+    .any(c => {
+      // (also in the ends of a path constructor)
+      [c, path_wrapper(c)]
       .iter()
-      .all(d => {
-        level_determined(resolved[d], x) &&
-        !(elab_globals[d].kind is GData(di) &&
-        di.cons
-        .iter()
-        .any(c => {
-          // (also in the ends of a path constructor)
-          [c, path_wrapper(c)]
-          .iter()
-          .any(c => {
-            resolved.get(c) is Some(t) && level_in_fields(t, di.nparams, x)
-          })
-        }))
-      }) &&
-      fns.iter().all(f => level_determined(resolved[f], x))
+      .any(c => types.get(c) is Some(t) && level_in_fields(t, di.nparams, x))
     })
-  let seen : Map[String, Bool] = Map([])
-  let plain = levels.is_empty() ||
-    (determined && fns.iter().all(n => level_free(n, seen)))
-  let body = body.map(t => map_levels(t, l => l.resolve()))
-  for n, t in resolved {
+  }
+  data
+  .iter()
+  .all(d => {
+    level_determined(types[d], x) &&
+    !(elab_globals[d].kind is GData(di) && in_fields(di))
+  }) &&
+  fns.iter().all(f => level_determined(types[f], x))
+}
+
+///|
+/// The group is checked: its types (and the body of the first one) with their
+/// levels. `plain`: they need not be said where it is used.
+fn k_set_group(
+  types : Map[String, Tm],
+  body : Tm?,
+  levels : Array[String],
+  plain : Bool,
+) -> Unit {
+  for n, t in types {
     kentries.set(n, { levels, ty: t, body, plain, })
   }
-  for n, t in resolved {
+  for n, t in types {
     if plain {
       set_global(n, { ..globals[n], ty: t, vty: eval([], t), })
     } else {
       // the group mentions itself at its own levels
       let own = levels.map(x => level_var(LParam(x)))
-      let t2 = self_instances(t, resolved, own)
+      let t2 = self_instances(t, types, own)
       kentries.set(n, {
         levels,
         ty: t2,
-        body: body.map(b => self_instances(b, resolved, own)),
+        body: body.map(b => self_instances(b, types, own)),
         plain,
       })
     }
   }
   if !plain {
-    for n, _ in resolved {
+    for n, _ in types {
       globals.remove(n)
     }
     let own = levels.map(x => level_var(LParam(x)))
     // (made before the types were complete)
-    for n, _ in resolved {
+    for n, _ in types {
       let n = k_instance(n, own)
       globals.remove(n)
       kpaths.remove(n)
     }
     reduces_less()
   }
-  for n, _ in resolved {
+  for n, _ in types {
     if n.strip_prefix("%path:") is Some(c) {
       let c = c.to_owned()
       kpaths.set(c, k_faces(c, kentries[n].ty))
-    }
-  }
-  if body is Some(_) {
-    install_body(names[0])
-  }
-  // that the constructors have these boundaries (functions on the datatype
-  // need the paths)
-  for n, _ in resolved {
-    if n.has_prefix("%path:") {
-      k_body(n)
     }
   }
 }

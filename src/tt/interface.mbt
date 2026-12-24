@@ -111,68 +111,8 @@ fn meaning(n : String) -> Meaning {
   let shape : Array[(String, String)] = []
   let parts : Map[String, Tm] = Map([("type", g.ty)])
   let mut problem : String? = None
-  let say = (what : String, xs : Array[String]) => {
-    shape.push((what, xs.join(", ")))
-  }
   match g.kind {
-    GData(di) => {
-      let fields = di.fields.unwrap_or([])
-      say("kind of definition", [
-        if di.is_trait {
-          "trait"
-        } else if di.is_error {
-          "suberror"
-        } else if di.fields is Some(_) {
-          "struct"
-        } else {
-          "enum"
-        },
-        if di.is_prop {
-          "Prop"
-        } else {
-          "Type"
-        },
-      ])
-      say("parameters", [di.nparams.to_string(), di.nindices.to_string()])
-      // (the types say which are the supertraits)
-      say(
-        "fields",
-        fields.map(f => if f.has_prefix("super$") { "super" } else { f }),
-      )
-      say("`mut` fields", fields.filter(f => is_mut_field(n + "::" + f)))
-      say(
-        "constructors",
-        di.cons.map(c => {
-          match con_info(c) {
-            Some(ci) =>
-              short_name(c) +
-              "/" +
-              ci.nargs.to_string() +
-              "/" +
-              ci.nimpl.to_string()
-            None => short_name(c)
-          }
-        }),
-      )
-      say(
-        "labels of its constructors",
-        di.cons.map(c => show_labels(st.labels.get(c).unwrap_or([]))),
-      )
-      let boxes = fields.map(f => mut_fields.contains(n + "::" + f))
-      for c in di.cons {
-        guard globals.get(c) is Some(g) else { continue }
-        match unboxed(g.ty, di.nparams, boxes) {
-          Some(t) => parts.set(short_name(c), t)
-          None =>
-            problem = Some(
-              "the type of one of its fields mentions a `mut` field",
-            )
-        }
-        if globals.get(path_wrapper(c)) is Some(g) {
-          parts.set("the ends of " + short_name(c), g.ty)
-        }
-      }
-    }
+    GData(di) => problem = data_meaning(n, di, shape, parts)
     GFunc(Some(b), _, k) =>
       if n.has_prefix("impl$") {
         supertrait_instances(b, parts)
@@ -184,7 +124,7 @@ fn meaning(n : String) -> Meaning {
   }
   let labels = st.labels.get(n).unwrap_or([])
   if !(g.kind is GData(_)) {
-    say("labelled parameters", [show_labels(labels)])
+    shape.push(("labelled parameters", show_labels(labels)))
   }
   for l in labels {
     if l is LDefault(x, helper) &&
@@ -224,6 +164,76 @@ fn meaning(n : String) -> Meaning {
     effects: { acts: true, reads: true, },
     problem,
   }
+}
+
+///|
+/// Add what the datatype `n` is to `shape` and `parts`: its fields and
+/// constructors. The result says why it has no meaning for an importer.
+fn data_meaning(
+  n : String,
+  di : DataInfo,
+  shape : Array[(String, String)],
+  parts : Map[String, Tm],
+) -> String? {
+  let mut problem : String? = None
+  let say = (what : String, xs : Array[String]) => {
+    shape.push((what, xs.join(", ")))
+  }
+  let fields = di.fields.unwrap_or([])
+  say("kind of definition", [
+    if di.is_trait {
+      "trait"
+    } else if di.is_error {
+      "suberror"
+    } else if di.fields is Some(_) {
+      "struct"
+    } else {
+      "enum"
+    },
+    if di.is_prop {
+      "Prop"
+    } else {
+      "Type"
+    },
+  ])
+  say("parameters", [di.nparams.to_string(), di.nindices.to_string()])
+  // (the types say which are the supertraits)
+  say(
+    "fields",
+    fields.map(f => if f.has_prefix("super$") { "super" } else { f }),
+  )
+  say("`mut` fields", fields.filter(f => is_mut_field(n + "::" + f)))
+  say(
+    "constructors",
+    di.cons.map(c => {
+      match con_info(c) {
+        Some(ci) =>
+          short_name(c) +
+          "/" +
+          ci.nargs.to_string() +
+          "/" +
+          ci.nimpl.to_string()
+        None => short_name(c)
+      }
+    }),
+  )
+  say(
+    "labels of its constructors",
+    di.cons.map(c => show_labels(st.labels.get(c).unwrap_or([]))),
+  )
+  let boxes = fields.map(f => mut_fields.contains(n + "::" + f))
+  for c in di.cons {
+    guard globals.get(c) is Some(g) else { continue }
+    match unboxed(g.ty, di.nparams, boxes) {
+      Some(t) => parts.set(short_name(c), t)
+      None =>
+        problem = Some("the type of one of its fields mentions a `mut` field")
+    }
+    if globals.get(path_wrapper(c)) is Some(g) {
+      parts.set("the ends of " + short_name(c), g.ty)
+    }
+  }
+  problem
 }
 
 ///|

@@ -377,104 +377,8 @@ fn solve_level_goals(
     }
   }
   goals.rev_in_place()
-  let fail = (g : LevelGoal) => {
-    let (a, b) = (g.l1.known(), g.l2.known())
-    raise ElabError(
-      { line: 0, col: 0, },
-      if g.le {
-        "the universe level " +
-        a.show() +
-        " is not below " +
-        b.show() +
-        ": " +
-        (g.why)()
-      } else {
-        "the universe levels " + a.show() + " and " + b.show() + " differ"
-      },
-    )
-  }
-  // equations, as long as they solve something
-  let equations = () => {
-    let mut again = true
-    while again {
-      again = false
-      for k = 0; k < goals.length(); k = k + 1 {
-        let g = goals[k]
-        let (a, b) = (g.l1.resolve(), g.l2.resolve())
-        if (if g.le { a.below(b) } else { a == b }) {
-          ignore(goals.remove(k))
-          again = true
-          break
-        }
-        if !g.le && (solve_level(a, b) || solve_level(b, a)) {
-          ignore(goals.remove(k))
-          again = true
-          break
-        }
-        if !a.has_var(is_level_meta) && !b.has_var(is_level_meta) {
-          fail(g)
-        }
-      }
-    }
-  }
-  equations()
-  // `max(?m, a) = b` where `a <= b`: `?m` is `b`
-  let mut again = true
-  while again {
-    again = false
-    for g in goals {
-      if g.le {
-        continue
-      }
-      for side in [(g.l1, g.l2), (g.l2, g.l1)] {
-        let (a, b) = (side.0.resolve(), side.1.resolve())
-        guard a is LMax(n, atoms) && !again else { continue }
-        for k = 0; k < atoms.length(); k = k + 1 {
-          if atoms[k].0 is LMeta(_) {
-            let rest = LMax(n, atoms.filter(x => x.0 != atoms[k].0))
-            if rest.below(b) && solve_level(LMax(0, [atoms[k]]), b) {
-              again = true
-              break
-            }
-          }
-        }
-      }
-    }
-    if again {
-      equations()
-    }
-  }
-  // the least value that the constraints `l <= ?m` give
-  let lower = (m : Int32) => {
-    let mut l = level_zero
-    for g in goals {
-      let (a, b) = (g.l1.resolve(), g.l2.resolve())
-      if b is LMax(_, atoms) && a is LMax(n, xs) {
-        for x in atoms {
-          if x.0 == LMeta(m) {
-            let xs = xs.filter(y => {
-              !(y.0 == LMeta(m) && y.1 <= x.1) &&
-              !LMax(0, [y]).below(LMax(0, atoms.filter(z => z.0 != LMeta(m))))
-            })
-            l = l.max(
-              LMax(
-                if n > x.1 {
-                  n - x.1
-                } else {
-                  0
-                },
-                xs.map(y => (y.0, if y.1 > x.1 { y.1 - x.1 } else { 0 })),
-              ),
-            )
-          }
-        }
-      }
-    }
-    match l {
-      LMax(n, xs) => level_norm(n, xs)
-      _ => l
-    }
-  }
+  solve_level_equations(goals)
+  solve_level_maxima(goals)
   // is `?m` bounded above?
   let bounded = (m : Int32) => {
     goals
@@ -518,7 +422,7 @@ fn solve_level_goals(
   }
   for m in rest {
     if metas[m].sol is None && metas[m].lax {
-      let l = lower(m)
+      let l = least_level(goals, m)
       // (a level above itself has no solution)
       if l.has_var(x => x == LMeta(m)) {
         continue
@@ -526,8 +430,117 @@ fn solve_level_goals(
       solve_meta(m, VU(l))
     }
   }
-  equations()
+  solve_level_equations(goals)
   if goals.length() > 0 {
-    fail(goals[0])
+    level_goal_fails(goals[0])
+  }
+}
+
+///|
+/// `g` does not hold.
+fn level_goal_fails(g : LevelGoal) -> Unit raise ElabError {
+  let (a, b) = (g.l1.known(), g.l2.known())
+  raise ElabError(
+    { line: 0, col: 0, },
+    if g.le {
+      "the universe level " +
+      a.show() +
+      " is not below " +
+      b.show() +
+      ": " +
+      (g.why)()
+    } else {
+      "the universe levels " + a.show() + " and " + b.show() + " differ"
+    },
+  )
+}
+
+///|
+/// Remove the goals that hold, and solve equations as long as they give
+/// something.
+fn solve_level_equations(goals : Array[LevelGoal]) -> Unit raise ElabError {
+  let mut again = true
+  while again {
+    again = false
+    for k = 0; k < goals.length(); k = k + 1 {
+      let g = goals[k]
+      let (a, b) = (g.l1.resolve(), g.l2.resolve())
+      if (if g.le { a.below(b) } else { a == b }) {
+        ignore(goals.remove(k))
+        again = true
+        break
+      }
+      if !g.le && (solve_level(a, b) || solve_level(b, a)) {
+        ignore(goals.remove(k))
+        again = true
+        break
+      }
+      if !a.has_var(is_level_meta) && !b.has_var(is_level_meta) {
+        level_goal_fails(g)
+      }
+    }
+  }
+}
+
+///|
+/// Solve `max(?m, a) = b` where `a <= b`: `?m` is `b`.
+fn solve_level_maxima(goals : Array[LevelGoal]) -> Unit raise ElabError {
+  let mut again = true
+  while again {
+    again = false
+    for g in goals {
+      if g.le {
+        continue
+      }
+      for side in [(g.l1, g.l2), (g.l2, g.l1)] {
+        let (a, b) = (side.0.resolve(), side.1.resolve())
+        guard a is LMax(n, atoms) && !again else { continue }
+        for k = 0; k < atoms.length(); k = k + 1 {
+          if atoms[k].0 is LMeta(_) {
+            let rest = LMax(n, atoms.filter(x => x.0 != atoms[k].0))
+            if rest.below(b) && solve_level(LMax(0, [atoms[k]]), b) {
+              again = true
+              break
+            }
+          }
+        }
+      }
+    }
+    if again {
+      solve_level_equations(goals)
+    }
+  }
+}
+
+///|
+/// The least value of `?m` for which the constraints `l <= ?m` hold.
+fn least_level(goals : Array[LevelGoal], m : Int32) -> Level {
+  let mut l = level_zero
+  for g in goals {
+    let (a, b) = (g.l1.resolve(), g.l2.resolve())
+    if b is LMax(_, atoms) && a is LMax(n, xs) {
+      for x in atoms {
+        if x.0 == LMeta(m) {
+          let xs = xs.filter(y => {
+            !(y.0 == LMeta(m) && y.1 <= x.1) &&
+            !LMax(0, [y]).below(LMax(0, atoms.filter(z => z.0 != LMeta(m))))
+          })
+          l = l.max(
+            LMax(
+              if n > x.1 {
+                n - x.1
+              } else {
+                0
+              },
+              xs.map(y => (y.0, if y.1 > x.1 { y.1 - x.1 } else { 0 })),
+            ),
+          )
+        }
+      }
+    }
+  }
+  match l {
+    LMax(n, xs) => level_norm(n, xs)
+    _ => l
   }
 }
