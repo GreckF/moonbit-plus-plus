@@ -158,7 +158,78 @@ fn Gen::enum_ok(self : Gen, d : String) -> Bool {
       return false
     }
   }
+  if self.is_nested(d) {
+    self.enums_ok.set(d, false)
+    return false
+  }
   true
+}
+
+///|
+/// Does the datatype `d` contain itself at larger types (`enum T[A] {
+/// N(T[(A, A)]) }`)? MoonBit makes an instance of a type and of its functions
+/// for each type argument, and these have no end.
+fn Gen::is_nested(self : Gen, d : String) -> Bool {
+  let nested = (t : NTy) => {
+    letrec go = (t : NTy) => {
+      match t {
+        NEnum(e, xs) =>
+          (xs.iter().any(grows) && self.data_reaches(e, d)) || xs.iter().any(go)
+        NForeign(_, xs) => xs.iter().any(go)
+        NFun(ps, r) | NAsyncFun(ps, r) => ps.iter().any(go) || go(r)
+        _ => false
+      }
+    }
+    go(t)
+  }
+  @tt.data_info(d).unwrap().cons
+  .iter()
+  .any(c => {
+    self.con_fields(c).unwrap_or([]).iter().any(f => f is Some(t) && nested(t))
+  })
+}
+
+///|
+/// Is `t` a type made of type parameters, not just one of them?
+fn grows(t : NTy) -> Bool {
+  !(t is NVar(_)) && has_var(t)
+}
+
+///|
+/// Do the values of the datatype `e` contain values of `d`?
+fn Gen::data_reaches(self : Gen, e : String, d : String) -> Bool {
+  let seen : Array[String] = [e]
+  letrec add = (t : NTy) => {
+    match t {
+      NEnum(x, xs) => {
+        if !seen.contains(x) {
+          seen.push(x)
+        }
+        xs.each(add)
+      }
+      NForeign(_, xs) => xs.each(add)
+      NFun(ps, r) | NAsyncFun(ps, r) => {
+        ps.each(add)
+        add(r)
+      }
+      _ => ()
+    }
+  }
+  for i = 0; i < seen.length(); i = i + 1 {
+    if seen[i] == d {
+      return true
+    }
+    if @tt.data_info(seen[i]) is Some(di) {
+      for c in di.cons {
+        for f in self.con_fields(c).unwrap_or([]) {
+          if f is Some(t) {
+            add(t)
+          }
+        }
+      }
+    }
+  }
+  false
 }
 
 ///|
@@ -245,6 +316,9 @@ fn Gen::con_fields(self : Gen, c : String) -> Array[NTy?]? {
       Pi(_, _, _, a, b) => {
         if self.er.con_erased(c, j) {
           out.push(None)
+        } else if type_has_row_var(a) {
+          // an effect that is a parameter of the datatype may be a `ctl` one
+          return None
         } else {
           match self.native_ty_in(ctx, a) {
             Some(nt) => out.push(Some(nt))
@@ -301,6 +375,8 @@ fn Gen::native_ty_in(self : Gen, ctx : Array[TyCtx], t : @tt.Tm) -> NTy? {
         cur = b
       }
       let (r, is_async) = match cur {
+        // it returns a computation, not a value (see tt/ctl.mbt)
+        Raises(_, e) if @tt.has_ctl_effect(e) => return None
         Raises(r, e) =>
           (r, @tt.tm_effect(e).0 || (self.async_vars && row_has_var(e)))
         _ => (cur, false)

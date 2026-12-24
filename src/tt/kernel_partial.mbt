@@ -49,7 +49,14 @@ fn k_partial_use(
   // `for x in xs` reads the elements of `xs`, which are there
   if n == prelude_fn("Array::op_get") &&
     args is [_, (Var(ix), _), ..] &&
-    c.names[c.lvl - 1 - ix].has_prefix("__a$") {
+    c.names[c.lvl - 1 - ix].has_prefix("%xs$") {
+    return
+  }
+  // a `mut` field always has a value (see `mut_box`)
+  if n == prelude_fn("Array::op_get") &&
+    args is [_, (b, _), (Lit(LInt(0)), _)] &&
+    flatten_app(b).0 is Global(fd) &&
+    mut_fields.contains(k_base(fd)) {
     return
   }
   if !inhabited(c, ty, 0) {
@@ -137,7 +144,7 @@ fn inhabited(c : Cxt, ty0 : Val, depth : Int32) -> Bool {
           .iter()
           .any(con => {
             let snap = snapshot_metas()
-            let ok = built_by(c, con, sp, depth)
+            let ok = built_by(c, d, con, sp, depth)
             if !ok {
               restore_metas(snap)
             }
@@ -186,12 +193,14 @@ fn inhabited_by(c : Cxt, hty0 : Val, ty : Val, depth : Int32) -> Bool {
             guard force(t) is VPi(_, _, _, _, cl) else { return false }
             t = inst(cl, a.0)
           }
+          let mut k = 0
           while force(t) is VPi(_, _, _, a, cl) {
             let snap = snapshot_metas()
-            if inhabited_by(c, a, ty, depth + 1) {
+            if inhabited_by(c, mut_box(d, k, a), ty, depth + 1) {
               return true
             }
             restore_metas(snap)
+            k = k + 1
             // (a field that the later ones depend on is not looked into)
             guard !tm_occurs(cl.body, 0) else { return false }
             t = inst(cl, v_var(c.lvl))
@@ -219,8 +228,26 @@ fn strip_total(ty : Val) -> Val? {
 }
 
 ///|
-/// Does the constructor `con` build an element of its datatype at `sp`?
-fn built_by(c : Cxt, con : String, sp : Spine, depth : Int32) -> Bool {
+/// The type of the value in the field `k` of the datatype `d`, declared with
+/// the type `a`: a `mut` field is stored in an array of one element.
+fn mut_box(d : String, k : Int32, a : Val) -> Val {
+  match (data_info(d), force(a)) {
+    (Some({ fields: Some(fs), .. }), VData("Array", [(t, _)])) if k <
+      fs.length() &&
+      mut_fields.contains(d + "::" + fs[k]) => t
+    _ => a
+  }
+}
+
+///|
+/// Does the constructor `con` of `d` build an element of its datatype at `sp`?
+fn built_by(
+  c : Cxt,
+  d : String,
+  con : String,
+  sp : Spine,
+  depth : Int32,
+) -> Bool {
   guard con_info(con) is Some(ci) && globals.get(con) is Some(g) else {
     return false
   }
@@ -234,7 +261,7 @@ fn built_by(c : Cxt, con : String, sp : Spine, depth : Int32) -> Bool {
   let args : Array[(Val, Val)] = []
   while force(t) is VPi(_, _, _, a, cl) {
     let m = c.eval(c.fresh_meta())
-    args.push((m, a))
+    args.push((m, mut_box(d, args.length(), a)))
     t = inst(cl, m)
   }
   guard force(t) is VData(_, rsp) else { return false }

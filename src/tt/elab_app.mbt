@@ -297,6 +297,8 @@ fn app_core(
       }
       if force(ty) is VData("Unit", _) {
         note_run_effect(cxt, Acts)
+      } else if flatten_app(t).0 is Global(f) {
+        note_run_effect(cxt, Calls(f))
       }
       check_pure_proof(cxt, ty, effects)
       match force(ty) {
@@ -308,6 +310,7 @@ fn app_core(
             // only to find the effects of lambdas (anything may be called)
             require_row_lenient(cxt, codomain_row(ty))
           } else {
+            check_captured(cxt, flatten_app(t).0, codomain_row(ty))
             require_row(cxt, codomain_row(ty))
           }
           let row = codomain_row(ty)

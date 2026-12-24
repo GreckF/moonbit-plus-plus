@@ -118,6 +118,16 @@ fn check_block(
       let (r, rty) = check_block(c2, rest, goal)
       (Let(d.name, cxt.quote(fty), call, r), rty)
     }
+    SAssign(p, lhs, op, rhs) if op != "=" &&
+      assign_parts(p, lhs) is ([_, ..] as lets, lhs) => {
+      let (t, _) = check_block(
+        cxt,
+        [..lets, SAssign(p, lhs, op, rhs)],
+        Some(unit_ty()),
+      )
+      let (r, rty) = check_block(cxt, rest, goal)
+      (Seq(t, r), rty)
+    }
     SAssign(p, lhs, op, rhs) => {
       let c = cxt.at(p)
       let rhs : @parser.Expr = if op == "=" {
@@ -131,6 +141,7 @@ fn check_block(
             Some(l) if cxt.muts[l] => {
               check_stage(c, x, l)
               note_run_effect(c, Assigns(l))
+              check_effect_stays(c, l, cxt.types[l])
               Assign(cxt.lvl - 1 - l, check(c, rhs, cxt.types[l]))
             }
             _ => c.fail(x + " is not a mutable variable")
@@ -300,8 +311,29 @@ fn check_block(
           [SFor(p, [(i, a)], Some(cond), step, body2)]
         }
         _ => {
-          let arr = fresh_name_gen("__a")
-          let av : @parser.Expr = EVar(p, arr)
+          // `xs` has a name first, and its type is known
+          guard e is EVar(_, arr) && arr.has_prefix("%xs") else {
+            let arr = fresh_name_gen("%xs")
+            let (t, _) = check_block(
+              cxt,
+              [
+                SLet(p, PVar(p, arr), None, e),
+                SForIn(p, xs, EVar(p, arr), body),
+              ],
+              Some(unit_ty()),
+            )
+            let (r, rty) = check_block(cxt, rest, goal)
+            return (Seq(t, r), rty)
+          }
+          let av = e
+          // a character of a string may take two units: the index passes both
+          let step : Array[(String, @parser.Expr)] = if cxt.lookup(arr)
+            is Some(l) &&
+            force(cxt.types[l]) is VData("String", _) {
+            [(i, EApp(p, EVar(p, "String::next"), None, Some([av, ev])))]
+          } else {
+            step
+          }
           let cond : @parser.Expr = EBin(
             p,
             "<",
@@ -319,10 +351,7 @@ fn check_block(
               SExpr(p, body),
             ],
           )
-          [
-            SLet(p, PVar(p, arr), None, e),
-            SFor(p, [(i, ELit(p, LInt(0)))], Some(cond), step, body2),
-          ]
+          [SFor(p, [(i, ELit(p, LInt(0)))], Some(cond), step, body2)]
         }
       }
       let (t, _) = check_block(cxt, loop_stmts, Some(unit_ty()))
@@ -330,6 +359,44 @@ fn check_block(
       (Seq(t, r), rty)
     }
   }
+}
+
+///|
+/// Can `e` be written twice: does computing it again do nothing else, and
+/// give the same value?
+fn can_repeat(e : @parser.Expr) -> Bool {
+  match e {
+    EVar(_, _) | ELit(_, _) => true
+    EField(_, a, _) => can_repeat(a)
+    EBin(_, _, a, b) => can_repeat(a) && can_repeat(b)
+    _ => false
+  }
+}
+
+///|
+/// `lhs += e`: the parts of `lhs` that are computed once, before (`xs()[f()]
+/// += e` calls `xs` and `f` once), and what is left of it.
+fn assign_parts(
+  p : Pos,
+  lhs : @parser.Expr,
+) -> (Array[@parser.Stmt], @parser.Expr) {
+  let lets : Array[@parser.Stmt] = []
+  let part = (e : @parser.Expr) => {
+    if can_repeat(e) {
+      e
+    } else {
+      let x = fresh_name_gen("%part")
+      lets.push(SLet(p, PVar(p, x), None, e))
+      @parser.EVar(p, x)
+    }
+  }
+  let lhs = match lhs {
+    EApp(q, arr, Some([i]), None) =>
+      @parser.EApp(q, part(arr), Some([part(i)]), None)
+    EField(q, e, f) => EField(q, part(e), f)
+    _ => lhs
+  }
+  (lets, lhs)
 }
 
 // ---------------------------------------------------------------------------

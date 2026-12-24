@@ -177,7 +177,7 @@ test "safe: structural recursion" {
       ),
     ),
     content=(
-      #|t.mbtpp:5:1: error: cannot show that X::g terminates: its recursive calls must be on parts of its arguments
+      #|t.mbtpp:4:1: error: cannot show that impl T for X, X::g terminate: when they call each other, it must be on parts of their arguments
       #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
       #|hint: this is an error because of #extension(safe)
     ),
@@ -1382,6 +1382,250 @@ test "safe: abstract types and mutable fields of imports" {
     import_from(r2, lib, reads),
     content=(
       #|t.mbtpp:2:29: error: type @geo.R has no field x
+    ),
+  )
+}
+
+///|
+test "safe: handlers, and functions with `ctl` operations" {
+  inspect(
+    run_ext(
+      "safe",
+      (
+        #|effect C { ctl Get() -> Int }
+        #|fn f(x : Int) -> Int!C { perform Get() + x }
+        #|fn id(x : Int) -> Int { x }
+        #|lemma t(x : Int) -> id(x) === x { Refl }
+        #|fn g(x : Int) -> Subset {
+        #|  let y = try { f(x) } catch { Get() => 1 }
+        #|  { v: y, p: t(y) }
+        #|}
+        #|struct Subset { v : Int; p : id(v) === v }
+        #|fn h(x : Int) -> Int { try { f(x) } catch { Get() => 1 } }
+        #|lemma t2(x : Int) -> h(x) === h(x) { Refl }
+        #|lemma t3() -> h(3) === 1 { Refl }
+        #|fn main { println(g(3).v) }
+      ),
+    ),
+    content=(
+      #|1
+      #|
+    ),
+  )
+  inspect(
+    run_ext(
+      "safe",
+      (
+        #|effect C { ctl Get() -> Int }
+        #|effect R { Ask() -> Int }
+        #|fn[e] each(xs : List[Int], f : (Int) -> Unit!e) -> Unit!e { match xs { Nil => () 
+        #|  Cons(x, r) => { f(x)
+        #|   each(r, f) } } }
+        #|suberror Bad { Bad }
+        #|fn risky(x : Int) -> Int raise Bad { if x > 1 { raise Bad } else { x } }
+        #|fn main {
+        #|  // the arm handles its own errors
+        #|  println(try { perform Ask() + 1 } catch { Ask() => resume(try { risky(5) } catch { Bad => 0 }) })
+        #|  // the arm uses ordinary functions, prints, and assigns
+        #|  let mut n = 0
+        #|  try { each(Cons(1, Cons(2, Nil)), x => { n += perform Ask() + x }) } catch { Ask() => { println("ask")
+        #|     resume(10) } }
+        #|  println(n)
+        #|  // a ctl try inside of a lambda of the arm
+        #|  println(try { perform Get() } catch { Get() => resume(1) + resume(2) })
+        #|  // a variable of the try itself
+        #|  println(try { let f = () => perform Get()
+        #|     f() + f() } catch { Get() => resume(4) })
+        #|}
+      ),
+    ),
+    content=(
+      #|1
+      #|ask
+      #|ask
+      #|23
+      #|3
+      #|8
+      #|
+    ),
+  )
+  inspect(
+    run_ext(
+      "safe",
+      (
+        #|effect Y { Yield(Int) -> Unit }
+        #|fn each2(h : (Int) -> Unit) -> Unit { try { perform Yield(1)
+        #|  perform Yield(2) } catch { Yield(x) => { h(x)
+        #|  resume() } } }
+        #|fn main { each2(x => println(x)) }
+      ),
+    ),
+    content=(
+      #|1
+      #|2
+      #|
+    ),
+  )
+  inspect(
+    run_ext(
+      "safe",
+      (
+        #|effect C { ctl Get() -> Int }
+        #|struct Bx { f : (Int) -> Int!C }
+        #|enum L { Nl
+        #| Cn((Int) -> Int!C, L) }
+        #|struct G[T] { g : T }
+        #|fn mk(f : (Int) -> Int!C) -> Bx { { f, } }
+        #|fn sum(l : L, x : Int) -> Int!C { match l { Nl => 0
+        #| Cn(f, r) => f(x) + sum(r, x) } }
+        #|fn[e] ap(f : (Int) -> Int!e, x : Int) -> Int!e { f(x) + 1 }
+        #|struct E[e] { h : (Int) -> Int!e }
+        #|fn[e] ape(s : E[e]) -> Int!e { (s.h)(1) }
+        #|fn main { println(try { let b = mk(x => perform Get() + x)
+        #|   (b.f)(1) + (b.f)(2) } catch { Get() => resume(10) })
+        #| println(try { sum(Cn(x => perform Get() * x, Cn(x => x, Nl)), 3) } catch { Get() => resume(1) + resume(2) })
+        #| println(try { let g : G[(Int) -> Int!C] = { g: x => perform Get() - x }
+        #|   (g.g)(1) } catch { Get() => resume(5) })
+        #| println(try { ap(x => perform Get() + x, 4) } catch { Get() => resume(5) })
+        #| println(try { ape({ h: x => perform Get() + x }) } catch { Get() => resume(5) }) }
+      ),
+    ),
+    content=(
+      #|23
+      #|15
+      #|4
+      #|10
+      #|6
+      #|
+    ),
+  )
+  inspect(
+    run_ext(
+      "safe",
+      (
+        #|enum AB { A
+        #| B }
+        #|effect C { ctl Get() -> AB }
+        #|effect P { Put(() -> AB!C) -> Unit }
+        #|fn main { let fs : Array[() -> AB!C] = []
+        #| try { try { perform Put(() => perform Get()) } catch { Get() => () } } catch { Put(f) => { fs.push(f)
+        #|  resume() } }
+        #| let r = try { (fs[0])() } catch { Get() => AB::A }
+        #| println(match r { A => "A"
+        #|  B => "B" }) }
+      ),
+    ),
+    content=(
+      #|runtime error: an operation was performed after the `try` that handles it had ended
+    ),
+  )
+}
+
+///|
+test "safe: reads of `mut` fields, annotated elements" {
+  inspect(
+    run_ext(
+      "safe",
+      (
+        #|struct Rf[T] { mut x : T }
+        #|enum Empty { }
+        #|fn[T] rd(r : Rf[T]) -> T { r.x }
+        #|fn main { println(rd({ x: 3 })); println([(1 : Int), 2]) }
+      ),
+    ),
+    content=(
+      #|3
+      #|[1, 2]
+      #|
+    ),
+  )
+  inspect(
+    run_ext(
+      "safe",
+      (
+        #|struct Co { mut n : Int }
+        #|trait Ctr { bump(Self) -> Unit }
+        #|impl Ctr for Co with bump(self) { self.n = 1 }
+        #|fn main { let c : Co = { n: 0 }
+        #| c.bump()
+        #| println(c.n) }
+      ),
+    ),
+    content=(
+      #|1
+      #|
+    ),
+  )
+}
+
+///|
+test "strings by characters, targets of assignments computed once" {
+  inspect(
+    run_ext(
+      "safe",
+      (
+        #|fn f(xs : Array[Int]) -> Unit { for x in xs { print(x) } }
+        #|fn main { for c in "a😀b" { print(c); print(",") }
+        #| for i, c in "x😀y" { println((i, c)) }
+        #| let mut n = 0
+        #| for x in [1,2] { n += x }
+        #| println(n)
+        #| for i, x in [3,4] { println(i * x) }
+        #| let mut ys = [1, 2]
+        #| for y in ys { ys = [9]; println(y) }
+        #| f([5,6])
+        #| println((12345 : Nat).to_string())
+        #| println((0 : Nat).to_string())
+        #|}
+        #|lemma t() -> (123 : Nat).to_string() === "123" { Refl }
+        #|lemma t0() -> (0 : Nat).to_string() === "0" { Refl }
+      ),
+    ),
+    content=(
+      #|a,😀,b,(0, x)
+      #|(1, 😀)
+      #|(3, y)
+      #|3
+      #|0
+      #|4
+      #|1
+      #|2
+      #|5612345
+      #|0
+      #|
+    ),
+  )
+  inspect(
+    run_ext(
+      "safe",
+      (
+        #|fn main { let a = [1, 2]
+        #| let c = [0]
+        #| fn nx() -> Int { c[0] = c[0] + 1
+        #|  c[0] - 1 }
+        #| a[nx()] += 10
+        #| println(a)
+        #| println(c) }
+      ),
+    ),
+    content=(
+      #|[11, 2]
+      #|[1]
+      #|
+    ),
+  )
+  inspect(
+    run_ext(
+      "safe",
+      (
+        #|fn main { let m : HashMap[String, Int] = {}
+        #| m["😀"] = 1
+        #| println(m["😀"]) }
+      ),
+    ),
+    content=(
+      #|Some(1)
+      #|
     ),
   )
 }

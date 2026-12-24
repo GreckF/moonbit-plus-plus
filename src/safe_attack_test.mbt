@@ -1891,3 +1891,482 @@ test "safe, attack: catch does not look into cubical types" {
     ),
   )
 }
+
+///|
+/// Such an arm is called as a plain function, which gives a value: it cannot
+/// leave in another way (`ctl` operations, errors).
+test "safe, attack: the arms of tail-resumptive operations" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Empty { }
+        #|effect E { Get() -> Empty }
+        #|effect A { ctl Abort() -> Empty }
+        #|struct W { p : False }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|fn g(u : () -> Empty!E) -> W!E { { p: getf((Refl : u() === u())) } }
+        #|fn[e] h(k : () -> Empty!e) -> W!e { try { g(() => perform Get()) } catch { Get() => resume(k()) } }
+        #|fn t() -> Option[W] { try { Some(h(() => perform Abort())) } catch { Abort() => None } }
+        #|fn P(o : Option[W]) -> Prop { match o { Some(_) => False
+        #| None => 0 === 0 } }
+        #|lemma get(o : Option[W]) -> P(o) { match o { Some(w) => w.p
+        #| None => Refl } }
+        #|lemma bad() -> False { get(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:93: error: the handler of a tail-resumptive operation cannot call a function with an effect variable, which may stand for `ctl` operations
+      #|hint: declare the operation with `ctl`
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Empty { }
+        #|suberror Er { Er }
+        #|effect E { Get() -> Empty }
+        #|struct W { p : False }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|#opaque
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|fn r() -> Empty raise Er { raise Er }
+        #|fn g(u : () -> Empty!E) -> W!E { { p: getf((Refl : u() === u())) } }
+        #|fn h(k : () -> Empty raise Er) -> W raise Er { try { g(() => perform Get()) } catch { Get() => resume(k()) } }
+        #|fn P(o : Option[W]) -> Prop { match o { Some(_) => False
+        #| None => 0 === 0 } }
+        #|lemma get(o : Option[W]) -> P(o) { match o { Some(w) => w.p
+        #| None => Refl } }
+        #|fn t() -> Option[W] { try { Some(h(r)) } catch { Er => None } }
+        #|lemma bad() -> False { get(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:11:104: error: the handler of a tail-resumptive operation cannot raise errors
+      #|hint: declare the operation with `ctl`, or handle the error in the arm
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Empty { }
+        #|suberror Er { Er }
+        #|effect E { Get() -> Empty }
+        #|struct W { p : False }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|#opaque
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|fn r() -> Empty raise Er { raise Er }
+        #|fn g(u : () -> Empty!E) -> W!E { { p: getf((Refl : u() === u())) } }
+        #|fn h2() -> W raise Er { try { g(() => perform Get()) } catch { Get() => resume(r()) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:11:81: error: the handler of a tail-resumptive operation cannot raise errors
+      #|hint: declare the operation with `ctl`, or handle the error in the arm
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Empty { }
+        #|effect E { Get() -> Empty }
+        #|effect F { Get2() -> Empty }
+        #|effect A { ctl Abort() -> Empty }
+        #|struct W { p : False }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|fn g(u : () -> Empty!E) -> W!E { { p: getf((Refl : u() === u())) } }
+        #|fn t() -> Option[W] { try { try { Some(try { g(() => perform Get()) } catch { Get() => resume(perform Get2()) }) } catch { Get2() => resume(perform Abort()) } } catch { Abort() => None } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:141: error: the handler of a tail-resumptive operation cannot perform `ctl` operations
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Empty { }
+        #|effect E { Get() -> Empty }
+        #|effect A { ctl Abort() -> Empty }
+        #|struct W { p : False }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|fn g(u : () -> Empty!E) -> W!E { { p: getf((Refl : u() === u())) } }
+        #|fn t() -> Option[W] { try { let k = () => perform Abort()
+        #|   Some(try { g(() => perform Get()) } catch { Get() => { let j = k
+        #|     resume(j()) } }) } catch { Abort() => None } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:11:14: error: the handler of a tail-resumptive operation cannot perform `ctl` operations
+    ),
+  )
+}
+
+///|
+/// What such a function computes would depend on the handlers that are there
+/// when it is called.
+test "safe, attack: functions that leave the `try` of their operations" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum AB { A
+        #| B }
+        #|effect C { ctl Get() -> AB }
+        #|enum Box { Bx(() -> AB!C) }
+        #|fn mk3() -> Box { let mut n = 0
+        #| match (try { perform Get() } catch { Get() => resume(AB::A) }) { A => n = 1
+        #|  B => n = 2 }
+        #| try { Bx(() => perform Get()) } catch { Get() => Bx(() => AB::A) } }
+        #|fn use5(f : () -> AB!C) -> AB { try { 
+        #|  try { f() } catch { Get() => AB::B } } catch { Get() => AB::A } }
+        #|fn w(x : AB) -> AB { let mut n = 0
+        #| match (try { perform Get() } catch { Get() => resume(AB::A) }) { A => n = 1
+        #|  B => n = 2 }
+        #| match x { A => AB::A
+        #|  B => AB::B } }
+        #|lemma wx(x : AB) -> w(x) === x { match x { A => Refl
+        #| B => Refl } }
+        #|fn T(b : Box) -> Prop { match b { Bx(f) => w(use5(f)) === use5(f) } }
+        #|lemma R(b : Box) -> T(b) { match b { Bx(f) => wx(use5(f)) } }
+        #|fn U(b : Box) -> AB { match b { Bx(f) => use5(f) } }
+        #|fn V(b : Box) -> AB { match b { Bx(f) => w(use5(f)) } }
+        #|lemma sh() -> AB::A === AB::B { R(mk3()) }
+        #|lemma no(e : AB::A === AB::B) -> False { match e { } }
+        #|lemma bad() -> False { no(sh()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:2: error: the result of this try has the type Box, whose values may contain functions that perform C: a function performing an effect cannot leave the try that handles it
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect C { ctl Get() -> Int }
+        #|fn main { let mut f : Option[() -> Int!C] = None
+        #| let b = try { f = Some(() => perform Get())
+        #| 1 } catch { Get() => 2 }
+        #| let r = try { match f { Some(f) => f()
+        #| None => 0 } } catch { Get() => 5 }
+        #| println(r) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:16: error: the variable f is outside of the `try` that handles C: a function performing an effect cannot leave the try that handles it
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect C { ctl Get() -> Int }
+        #|suberror Er { Er(() -> Int!C) }
+        #|fn inner() -> Int raise Er { try { raise Er(() => perform Get()) } catch { Get() => 1 } }
+        #|fn main { let r = try { inner() } catch { Er(f) => try { f() } catch { Get() => 5 } }
+        #| println(r) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:59: error: f performs C where it was made, outside of this `try`, which does not handle it
+      #|hint: add `!C` to the effects of the function, and handle it in the caller
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum AB { A
+        #| B }
+        #|effect C { ctl Get() -> AB }
+        #|effect P { ctl Put(() -> AB!C) -> Unit }
+        #|struct Hold[T] { v : T }
+        #|fn mk() -> Hold[() -> AB] { let mut n = 0
+        #| n = 1
+        #| try { try { perform Put(() => perform Get())
+        #|   { v: () => AB::B } } catch { Get() => { v: () => AB::A } } } catch { Put(f) => { let r = resume(())
+        #|     { v: () => try { f() } catch { Get() => AB::B } } } } }
+        #|fn w(x : AB) -> AB { let mut n = 0
+        #| match (try { perform Get() } catch { Get() => resume(AB::A) }) { A => n = 1
+        #|  B => n = 2 }
+        #| match x { A => AB::A
+        #|  B => AB::B } }
+        #|lemma wx(x : AB) -> w(x) === x { match x { A => Refl
+        #| B => Refl } }
+        #|fn main { println(match (mk().v)() { A => "A"
+        #| B => "B" }) }
+        #|lemma a() -> (mk().v)() === AB::A { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:11:24: error: f performs C where it was made, outside of this `try`, which does not handle it
+      #|hint: add `!C` to the effects of the function, and handle it in the caller
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum AB { A
+        #| B }
+        #|effect C { ctl Get() -> AB }
+        #|struct Bx { f : () -> AB!C }
+        #|effect P { ctl Put(Bx) -> Unit }
+        #|fn mk3() -> Option[Bx] { let mut n = 0
+        #| match (try { perform Get() } catch { Get() => resume(AB::A) }) { A => n = 1
+        #|  B => n = 2 }
+        #| try { let u = try { perform Put({ f: () => perform Get() })
+        #|   1 } catch { Get() => 2 }
+        #|   None } catch { Put(b) => Some(b) } }
+        #|fn use5(b : Bx) -> AB { try {
+        #|  try { (b.f)() } catch { Get() => AB::B } } catch { Get() => AB::A } }
+        #|fn w(x : AB) -> AB { let mut n = 0
+        #| match (try { perform Get() } catch { Get() => resume(AB::A) }) { A => n = 1
+        #|  B => n = 2 }
+        #| match x { A => AB::A
+        #|  B => AB::B } }
+        #|lemma wx(x : AB) -> w(x) === x { match x { A => Refl
+        #| B => Refl } }
+        #|fn T(b : Option[Bx]) -> Prop { match b { Some(f) => w(use5(f)) === use5(f)
+        #| None => 0 === 0 } }
+        #|lemma R(b : Option[Bx]) -> T(b) { match b { Some(f) => wx(use5(f))
+        #| None => Refl } }
+        #|lemma sh() -> AB::A === AB::B { R(mk3()) }
+        #|lemma no(e : AB::A === AB::B) -> False { match e { } }
+        #|lemma bad() -> False { no(sh()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:26:34: error: type mismatch
+      #|  expected: A === B
+      #|  actual:   T(mk3(()))
+    ),
+  )
+}
+
+///|
+/// Two calls of such a closure may give two values.
+test "safe, attack: closures that read arrays and fields" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct P2 { a : Int
+        #| b : Int
+        #| p : a === b }
+        #|fn imp(x : P2) -> String { match x { { a: 0, b: 1, p } => match p { }
+        #| _ => "other" } }
+        #|let arr : Array[Int] = [0]
+        #|let g : () -> Int = () => arr[0]
+        #|fn bad() -> P2 { let a = g()
+        #| arr[0] = 1
+        #| let b = g()
+        #| { a, b, p: Refl } }
+        #|fn main { let x = bad()
+        #| println("\{x.a} \{x.b}")
+        #| println(imp(x)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:1: error: in bad: type mismatch
+      #|  expected: <unknown g(())> === <unknown g(())>
+      #|  actual:   g(()) === g(())
+      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct P2 { a : Int
+        #| b : Int
+        #| p : a === b }
+        #|fn imp(x : P2) -> String { match x { { a: 0, b: 1, p } => match p { }
+        #| _ => "other" } }
+        #|struct Co { mut n : Int }
+        #|fn gt(c : Co) -> Int { c.n }
+        #|fn bad(c : Co) -> P2 { let f = gt
+        #| let a = f(c)
+        #| c.n = 1
+        #| let b = f(c)
+        #| { a, b, p: Refl } }
+        #|fn main { let x = bad({ n: 0 })
+        #| println("\{x.a} \{x.b}")
+        #| println(imp(x)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:1: error: in bad: type mismatch
+      #|  expected: <unknown gt>(c) === <unknown gt>(c)
+      #|  actual:   gt(c) === gt(c)
+      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct P2 { a : Int
+        #| b : Int
+        #| p : a === b }
+        #|fn imp(x : P2) -> String { match x { { a: 0, b: 1, p } => match p { }
+        #| _ => "other" } }
+        #|struct Co { mut n : Int }
+        #|struct Fs { f : () -> Int }
+        #|fn bad(c : Co) -> P2 { let s : Fs = { f: () => c.n }
+        #| let a = (s.f)()
+        #| c.n = 1
+        #| let b = (s.f)()
+        #| { a, b, p: Refl } }
+        #|fn main { let x = bad({ n: 0 })
+        #| println("\{x.a} \{x.b}")
+        #| println(imp(x)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:1: error: in bad: type mismatch
+      #|  expected: Fs::f(<unknown mk((_) => Array::op_get(Co::n(c), 0))>, ()) === Fs::f(<unknown mk((_) => Array::op_get(Co::n(c), 0))>, ())
+      #|  actual:   Fs::f(mk((_) => Array::op_get(Co::n(c), 0)), ()) === Fs::f(mk((_) => Array::op_get(Co::n(c), 0)), ())
+      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// Hashes, and the text of large numbers.
+test "safe, attack: what a program computes otherwise" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|lemma neg() -> (1L.hash() < 0) === true { Refl }
+        #|fn main {
+        #|  match reflect(1L.hash() < 0) {
+        #|    IsTrue(_) => println("negative")
+        #|    IsFalse(p) => match Id::trans(Id::sym(neg()), p) { }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:43: error: type mismatch
+      #|  expected: (Int64::hash(1L) < 0) === true
+      #|  actual:   ?862(_) === ?862(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|lemma wraps(n : Nat) -> n.to_string() === n.to_int().to_string() { Refl }
+        #|fn f(n : Nat) -> String {
+        #|  match String::deq(n.to_string(), n.to_int().to_string()) {
+        #|    Yes(_) => "equal"
+        #|    No(p) => absurd(p(wraps(n)))
+        #|  }
+        #|}
+        #|fn main { println(f((2 : Nat).pow(40))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:68: error: type mismatch
+      #|  expected: Nat::to_string(n) === Int::to_string(Nat::to_int(n))
+      #|  actual:   ?862(n) === ?862(n)
+    ),
+  )
+}
+
+///|
+/// A `mut` field always has a value, so its type must have one.
+test "safe, attack: `mut` fields of empty types" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Rf[T] { mut x : T }
+        #|enum Empty { }
+        #|fn mk() -> Rf[Empty] { abort("") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in mk: abort may not return a value, and the type Rf[Empty] is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Rf[T] { mut x : T }
+        #|enum Empty { }
+        #|fn[T] rd(r : Rf[T]) -> T { r.x }
+        #|#partial
+        #|fn mk() -> Rf[Empty] { mk() }
+        #|lemma bad() -> False { match rd(mk()) { } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: in mk: it is partial, and the type (Unit) -> Rf[Empty] is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Rf[T] { mut x : T }
+        #|enum Empty { }
+        #|fn mk(xs : Array[Rf[Empty]]) -> Rf[Empty] { xs[0] }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in mk: `xs[i]` may not return a value, and the type Rf[Empty] is not known to be inhabited
+      #|hint: `xs.get(i)` gives an Option
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// The code of a handler has no types that the kernel could check.
+test "safe, attack: `ctl` handlers in types" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect C { ctl Get() -> Int }
+        #|fn f(x : Int) -> Int!C { perform Get() + x }
+        #|lemma sh(x : Int) -> (try { f(x) } catch { Get() => 1 }) === (try { f(x) } catch { Get() => 1 }) { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:23: error: a type cannot contain a `try` that handles `ctl` operations
+      #|hint: put it in a function, and use the function in the type
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect C { ctl Get() -> Int }
+        #|fn mk(b : Bool) -> (Int) -> Int { x => try { if b { perform Get() } else { x } } catch { Get() => 1 } }
+        #|lemma sh(x : Bool) -> mk(x) === mk(x) { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}

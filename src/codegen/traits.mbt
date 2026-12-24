@@ -518,7 +518,9 @@ fn Gen::impl_code(self : Gen, i : String) -> String? {
   }
   let saved_bounds = self.cur_bounds
   let saved_result = self.cur_result
+  let saved_fn = self.cur_fn
   self.cur_bounds = bounds
+  self.cur_fn = i
   let out = StringBuilder()
   let ok : Result[Unit, NotTyped] = try {
     // MoonBit needs the impls of the supertraits too
@@ -594,6 +596,7 @@ fn Gen::impl_code(self : Gen, i : String) -> String? {
   }
   self.cur_bounds = saved_bounds
   self.cur_result = saved_result
+  self.cur_fn = saved_fn
   match ok {
     Ok(_) => Some(out.to_string())
     Err(_) => None
@@ -673,14 +676,19 @@ fn Gen::typed_method(
 /// (`!into`)? A read-only MoonBit type cannot be built outside its package,
 /// so it cannot be converted from `Value`: native code passes its values
 /// around, and the uniform representation only inspects them.
-fn Gen::convertible(self : Gen, t : NTy, into : Bool) -> Bool {
+fn Gen::convertible(
+  self : Gen,
+  t : NTy,
+  into : Bool,
+  seen~ : Array[(String, Bool)] = [],
+) -> Bool {
   match t {
     NEnum(d, args) =>
-      args.iter().all(a => self.convertible(a, into)) &&
-      self.data_convertible(d, into, [])
+      args.iter().all(a => self.convertible(a, into, seen~)) &&
+      self.data_convertible(d, into, seen)
     NFun(ps, r) =>
-      ps.iter().all(p => self.convertible(p, !into)) &&
-      self.convertible(r, into)
+      ps.iter().all(p => self.convertible(p, !into, seen~)) &&
+      self.convertible(r, into, seen~)
     // boxed as is: the arguments would have to be `Value`s
     NForeign(_, args) => args.length() == 0
     // `Value` functions are synchronous
@@ -690,30 +698,27 @@ fn Gen::convertible(self : Gen, t : NTy, into : Bool) -> Bool {
 }
 
 ///|
+/// `seen`: the datatypes (and directions) that are being looked at, which may
+/// contain themselves, also in the arguments of another (`Option[T]` in `T`).
 fn Gen::data_convertible(
   self : Gen,
   d : String,
   into : Bool,
-  seen : Array[String],
+  seen : Array[(String, Bool)],
 ) -> Bool {
-  if seen.contains(d) {
+  if seen.contains((d, into)) {
     return true
   }
   if into && @tt.mbt_info(d) is Some({ read_only: true, .. }) {
     return false
   }
-  let seen = [..seen, d]
+  let seen = [..seen, (d, into)]
   for c in @tt.data_info(d).unwrap().cons {
     match self.con_fields(c) {
       Some(fs) =>
         for f in fs {
           match f {
-            Some(NEnum(e, args)) =>
-              if !args.iter().all(a => self.convertible(a, into)) ||
-                !self.data_convertible(e, into, seen) {
-                return false
-              }
-            Some(ft) => if !self.convertible(ft, into) { return false }
+            Some(ft) => if !self.convertible(ft, into, seen~) { return false }
             None => ()
           }
         }

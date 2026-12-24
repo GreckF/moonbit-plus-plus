@@ -1002,7 +1002,7 @@ test "the arguments of proofs have no effects" {
       ),
     ),
     content=(
-      #|t.mbtpp:4:18: error: a proof has effects (it assigns a variable, raises an error, performs an operation or calls a function that returns `Unit`), but it is erased from the program that runs
+      #|t.mbtpp:4:18: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
       #|hint: give the value a name with `let` first
     ),
   )
@@ -1019,7 +1019,7 @@ test "the arguments of proofs have no effects" {
       ),
     ),
     content=(
-      #|t.mbtpp:4:43: error: a proof has effects (it assigns a variable, raises an error, performs an operation or calls a function that returns `Unit`), but it is erased from the program that runs
+      #|t.mbtpp:4:43: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
       #|hint: give the value a name with `let` first
     ),
   )
@@ -1034,7 +1034,7 @@ test "the arguments of proofs have no effects" {
       ),
     ),
     content=(
-      #|t.mbtpp:2:2: error: a proof has effects (it assigns a variable, raises an error, performs an operation or calls a function that returns `Unit`), but it is erased from the program that runs
+      #|t.mbtpp:2:2: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
       #|hint: give the value a name with `let` first
     ),
   )
@@ -1065,7 +1065,7 @@ test "the arguments of proofs have no effects" {
       ),
     ),
     content=(
-      #|t.mbtpp:2:2: error: a proof has effects (it assigns a variable, raises an error, performs an operation or calls a function that returns `Unit`), but it is erased from the program that runs
+      #|t.mbtpp:2:2: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
       #|hint: give the value a name with `let` first
     ),
   )
@@ -1083,7 +1083,7 @@ test "the arguments of proofs have no effects" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:12: error: a proof has effects (it assigns a variable, raises an error, performs an operation or calls a function that returns `Unit`), but it is erased from the program that runs
+      #|t.mbtpp:3:12: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
       #|hint: give the value a name with `let` first
     ),
   )
@@ -1181,6 +1181,66 @@ test "one impl for a type" {
     content=(
       #|t.mbtpp:1:1: error: duplicate impl of Eq for Int: there is one already
       #|hint: wrap the type in a struct to give it another impl
+    ),
+  )
+}
+
+///|
+test "the arguments of proofs do nothing through functions" {
+  inspect(
+    check(
+      (
+        #|#extension(safe)
+        #|struct Co { mut n : Int }
+        #|fn bump(c : Co) -> Int { c.n = c.n + 1
+        #| c.n }
+        #|enum T0 : Prop { TT }
+        #|lemma triv(x : Int) -> T0 { TT }
+        #|fn main { let c : Co = { n: 0 }
+        #| let p = triv(bump(c))
+        #| println(c.n) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:14: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|#extension(safe)
+        #|struct Co { mut n : Int }
+        #|fn bump(c : Array[Int]) -> Int { c.push(1)
+        #| c.length() }
+        #|enum T0 : Prop { TT }
+        #|lemma triv(x : Int) -> T0 { TT }
+        #|fn main { let c : Array[Int] = []
+        #| let p = triv(bump(c))
+        #| println(c.length()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:14: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|#extension(safe)
+        #|fn pr(n : Int) -> Int { println("hi")
+        #| n }
+        #|enum T0 : Prop { TT }
+        #|lemma triv(x : Int) -> T0 { TT }
+        #|fn main { let p = triv(pr(1))
+        #| let q = triv(10 / 0)
+        #| println("end") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:23: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first
     ),
   )
 }

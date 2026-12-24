@@ -216,7 +216,9 @@ fn Gen::typed_const(self : Gen, n : String) -> (String, NTy)? {
   }
   let saved = self.cur_result
   let saved_raise = self.may_raise
+  let saved_fn = self.cur_fn
   self.may_raise = false
+  self.cur_fn = n
   let r = try {
     let nt = self.native_const_ty(n)
     // the code is the body of a function (`<id>_init`): `return` works
@@ -230,6 +232,7 @@ fn Gen::typed_const(self : Gen, n : String) -> (String, NTy)? {
   }
   self.cur_result = saved
   self.may_raise = saved_raise
+  self.cur_fn = saved_fn
   r
 }
 
@@ -433,6 +436,10 @@ fn Gen::typed_global_app(
               Some(k) => inst[k] = self.type_arg(env, args[i])
               None => ()
             }
+          }
+          // a recursion at larger and larger types has no end of instances
+          if inst.iter().any(grows) && @tt.calls_global(n, self.cur_fn) {
+            raise NotTyped
           }
           let ps : Array[@tt.Tm] = []
           let tys : Array[NTy] = []
@@ -1090,6 +1097,7 @@ fn Gen::typed_fn(
       _ => return None
     }
   }
+  self.cur_fn = name
   self.cur_result = Some(sig.result)
   self.cur_bounds = sig.bounds
   self.may_raise = false
@@ -1337,6 +1345,17 @@ fn Gen::mbt_params(self : Gen, ps : Array[NTy]) -> String {
     ""
   } else {
     ps.map(p => self.mbt_ty(p)).join(", ")
+  }
+}
+
+///|
+/// Does the type `t` have a function whose effects end with a variable?
+fn type_has_row_var(t : @tt.Tm) -> Bool {
+  match t {
+    Raises(a, e) => row_has_var(e) || type_has_row_var(a)
+    Pi(_, _, _, a, b) => type_has_row_var(a) || type_has_row_var(b)
+    App(f, a, _) => type_has_row_var(f) || type_has_row_var(a)
+    _ => false
   }
 }
 

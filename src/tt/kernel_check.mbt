@@ -787,6 +787,15 @@ fn k_match(
   cls : Array[Clause],
   goal : Val?,
 ) -> (Tm, Val) raise ElabError {
+  if cls
+    .iter()
+    .any(cl => {
+      cl.pats.iter().any(p => p is CPCon(n, _) && n.has_prefix("%Comp::"))
+    }) {
+    c.fail(
+      "a type cannot contain a `try` that handles `ctl` operations\nhint: put it in a function, and use the function in the type",
+    )
+  }
   let svals : Array[Val] = []
   let sts = ss.map(s => {
     let ((s, ty), run) = k_running(() => k_infer(c, s))
@@ -1005,6 +1014,9 @@ fn k_pat(
       let (_, conty) = k_use(cxt, con, [])
       guard con_info(con) is Some(ci) else {
         cxt.fail(n + " is not a constructor")
+      }
+      if sp.length() < ci.nparams {
+        cxt.fail("the constructor " + n + " against " + cxt.show(ty))
       }
       let s = cxt.lvl
       let mut cur = cxt.bind("_", ty)

@@ -205,7 +205,9 @@ fn reduce_prim(n : String, sp : Spine, lazily~ : Bool = false) -> Val {
       unfold_everything.val &&
       sp.length() == arity &&
       axiom_refl(ty, sp) is Some(r) => r
-    Some({ kind: GPrim(p, arity), .. }) if sp.length() == arity => {
+    // a program computes other hashes than the type checker (`is_hash`)
+    Some({ kind: GPrim(p, arity), .. }) if sp.length() == arity &&
+      (unfold_everything.val || !p.has_suffix("_hash")) => {
       let lits : Array[Lit] = []
       for a in sp {
         if a.1 == Expl {

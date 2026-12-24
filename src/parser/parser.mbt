@@ -721,8 +721,14 @@ fn Parser::postfix(self : Parser, e0 : Expr) -> Expr raise ParseError {
 
 ///|
 /// An element of a parenthesised or bracketed list: `e` or `e : T`.
+/// (`(e : T)` in parentheses is an expression, as `[(x : T), y]`; the binder
+/// `x : T` has none.)
 fn Parser::ann_elem(self : Parser) -> Expr raise ParseError {
+  let paren = self.at("(")
   let e = self.expr()
+  if paren && e is EAnn(p, _, _) {
+    return EBlock(p, [SExpr(p, e)])
+  }
   if self.at(":") {
     let pos = self.pos()
     ignore(self.advance())

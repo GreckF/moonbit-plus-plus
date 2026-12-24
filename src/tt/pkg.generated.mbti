@@ -14,6 +14,8 @@ pub fn app_val(Val, Val, Icit) -> Val
 
 pub fn apps(Tm, Array[(Tm, Icit)]) -> Tm
 
+pub fn calls_global(String, String) -> Bool
+
 pub fn check(Cxt, @parser.Expr, Val) -> Tm raise ElabError
 
 pub fn check_decls(Array[@parser.Decl], lenient? : Bool, skipped? : Array[String]) -> Unit raise ElabError
@@ -85,6 +87,8 @@ pub fn global_val(String) -> Val
 pub let globals : Map[String, GEntry]
 
 pub fn has_checks(Array[String]) -> Bool
+
+pub fn has_ctl_effect(Tm) -> Bool
 
 pub fn head_tm(Int32, Tm) -> Tm
 
@@ -356,6 +360,7 @@ pub(all) struct Cxt {
   handled : Array[String]
   arm_lams : Bool
   in_fun_arm : Bool
+  try_caps : Array[Int32]
   stage : Int32
   stage_marks : Array[(Int32, Int32)]
   quote_cxt : Cxt?

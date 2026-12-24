@@ -13,6 +13,8 @@ priv enum RunEffect {
   Performs(String)
   /// It calls a function that gives `Unit`, for what the function does.
   Acts
+  /// It calls this function, which may do something, too.
+  Calls(String)
 }
 
 ///|
@@ -20,6 +22,22 @@ priv enum RunEffect {
 /// which only have them when they are called, nor of types, which do not
 /// run.)
 let run_effects : Array[RunEffect] = @percheck.array()
+
+///|
+/// Do the functions asked about write arrays or `mut` fields, print, or call
+/// foreign functions?
+let acting_globals : Map[String, Bool] = @percheck.map()
+
+///|
+/// Does the primitive `p` do something that can be seen later?
+fn acts(p : String) -> Bool {
+  p.has_prefix("@mbt:") ||
+  p == "%print" ||
+  (
+    p.has_prefix("%array") &&
+    !(p is ("%array_get" | "%array_length" | "%array_make" | "%array_new"))
+  )
+}
 
 ///|
 fn note_run_effect(cxt : Cxt, e : RunEffect) -> Unit {
@@ -47,6 +65,7 @@ fn has_run_effects(cxt : Cxt, before : Int32) -> Bool {
   .any(e => {
     match e {
       Assigns(l) => l < cxt.lvl
+      Calls(n) => reaches_prim(n, acting_globals, acts)
       _ => true
     }
   })
@@ -62,7 +81,7 @@ fn check_pure_proof(
 ) -> Unit raise ElabError {
   if has_run_effects(cxt, before) && is_prop_type(cxt.ltypes(), ty) {
     cxt.fail(
-      "a proof has effects (it assigns a variable, raises an error, performs an operation or calls a function that returns `Unit`), but it is erased from the program that runs\nhint: give the value a name with `let` first",
+      "a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs\nhint: give the value a name with `let` first",
     )
   }
 }

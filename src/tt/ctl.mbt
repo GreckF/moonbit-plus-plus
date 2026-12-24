@@ -63,7 +63,9 @@ fn n_tm(n : N, scope : Array[String]) -> Tm {
     NApp(f, args) => {
       let mut t = n_tm(f, scope)
       for a in args {
-        t = App(t, n_tm(a, scope), Expl)
+        // (a type argument)
+        let icit = if a is NG("%Any") { Impl } else { Expl }
+        t = App(t, n_tm(a, scope), icit)
       }
       t
     }
@@ -247,7 +249,13 @@ fn ensure_ctl_runtime() -> Unit {
         (
           "other",
           napp(prelude_fn("abort"), [
-            NLit(LStr("an effect operation was not handled")),
+            // (its type argument)
+            NG("%Any"),
+            NLit(
+              LStr(
+                "an operation was performed after the `try` that handles it had ended",
+              ),
+            ),
           ]),
         ),
       ),
@@ -431,6 +439,13 @@ fn row_is_ctl(row : Tm, vars : Bool) -> Bool {
     Var(_) => vars
     _ => false
   }
+}
+
+///|
+/// Do the effects `e` of a codomain (`%Effs[row, err]`) have `ctl` operations?
+/// A function of such a type returns a computation.
+pub fn has_ctl_effect(e : Tm) -> Bool {
+  e is App(App(Global("%Effs"), row, _), _, _) && row_is_ctl(row, false)
 }
 
 ///|

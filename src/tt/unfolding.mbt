@@ -115,6 +115,9 @@ fn unfold_closure(names : Array[String]) -> Map[String, Bool] {
 ///|
 /// May the global function `n` be unfolded here?
 fn can_unfold(n : String) -> Bool {
+  if is_hash(n) {
+    return false
+  }
   if kernel_on.val && checks.val.purity && !k_can_run(n) {
     return false
   }
@@ -123,6 +126,13 @@ fn can_unfold(n : String) -> Bool {
     return true
   }
   can_unfold_in(n, [])
+}
+
+///|
+/// The hashes of the interpreter are those of the Prelude, the hashes of
+/// compiled programs MoonBit's: a type cannot say what a hash is.
+fn is_hash(n : String) -> Bool {
+  k_base(n) == "Hash::hash" && !unfold_everything.val
 }
 
 ///|

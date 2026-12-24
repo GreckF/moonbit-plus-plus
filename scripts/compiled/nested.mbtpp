@@ -1,0 +1,30 @@
+// datatypes and functions that use themselves at other types
+fn[A] f(n : Nat, x : A) -> Int { match n { Z => 1
+ S(m) => f(m, (x, x)) + 1 } }
+fn[A, B] sw(n : Nat, x : A, y : B) -> Int { match n { Z => 1
+ S(m) => sw(m, y, x) + 1 } }
+enum Rose[T] { Rose(T, List[Rose[T]]) }
+fn[T] sizes(r : List[Rose[T]]) -> Int { match r { Nil => 0
+ Cons(Rose(_, ys), xs) => 1 + sizes(ys) + sizes(xs) } }
+enum PT[A] { PL(A)
+ PN(List[PT[(A, A)]]) }
+fn[A] pd(t : PT[A]) -> Int { match t { PL(_) => 0
+ PN(Cons(u, _)) => pd(u) + 1
+ PN(Nil) => 7 } }
+fn pdi(t : PT[Int]) -> Int { pd(t) }
+enum Tree { Tree(Int, List[Tree]) } derive(Show)
+struct Link { v : Int; next : Link? } derive(Show)
+enum Nest[A] { L(A)
+ N(Nest[(A, A)]) } derive(Show)
+fn[A] depth(t : Nest[A]) -> Int { match t { L(_) => 0
+ N(u) => depth(u) + 1 } }
+fn main {
+  println(f(3, 1))
+  println(sw(3, 1, "a"))
+  println(sizes(Cons(Rose(1, Cons(Rose(2, Nil), Nil)), Nil)))
+  println(pdi(PN(Cons(PN(Nil), Nil))))
+  println(Tree(1, Cons(Tree(2, Nil), Nil)))
+  println(({ v: 1, next: Some({ v: 2, next: None }) } : Link))
+  println(N(L((1, 2))))
+  println(depth(N(N(L(((1, 2), (3, 4)))))))
+}

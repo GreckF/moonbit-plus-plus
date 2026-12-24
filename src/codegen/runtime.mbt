@@ -882,5 +882,9 @@ let runtime_src : String =
   #|    }
   #|  }
   #|  rt_flush()
+  #|  // the exit status says that the program failed
+  #|  if !(e is CReturn(_)) {
+  #|    panic()
+  #|  }
   #|}
   #|

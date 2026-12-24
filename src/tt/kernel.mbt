@@ -573,7 +573,7 @@ fn k_def(n : String, body : Tm, ty : Val) -> Tm raise ElabError {
     )
   }
   let before = kclosure.val
-  kclosure.val = 0
+  kclosure.val = -1
   defer {
     kclosure.val = before
   }

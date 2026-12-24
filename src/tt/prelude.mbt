@@ -118,6 +118,10 @@ pub let prelude_src : String =
   #|fn String::compare(self : String, other : String) -> Int = "%str_compare"
   #|fn String::length(self : String) -> Int = "%str_length"
   #|fn String::op_get(self : String, i : Int) -> Char = "%str_get"
+  #|// the index after the character at `i` (which may take two units)
+  #|fn String::next(self : String, i : Int) -> Int {
+  #|  if self[i].to_int() > 65535 { i + 2 } else { i + 1 }
+  #|}
   #|fn String::substring(self : String, start : Int, end : Int) -> String = "%str_substring"
   #|fn String::slice(self : String, start : Int, end : Int) -> String { self.substring(start, end) }
   #|fn String::to_string(self : String) -> String { self }
@@ -234,7 +238,20 @@ pub let prelude_src : String =
   #|}
   #|
   #|fn Nat::to_string(self : Nat) -> String {
-  #|  self.to_int().to_string()
+  #|  Nat::digits(self, self)
+  #|}
+  #|
+  #|// the decimal digits of `n` (`fuel`: at least the number of digits)
+  #|fn Nat::digits(fuel : Nat, n : Nat) -> String {
+  #|  match fuel {
+  #|    Z => n.to_int().to_string()
+  #|    S(k) =>
+  #|      if n < 10 {
+  #|        n.to_int().to_string()
+  #|      } else {
+  #|        Nat::digits(k, n / 10) + (n % 10).to_int().to_string()
+  #|      }
+  #|  }
   #|}
   #|
   #|fn Nat::op_lt(self : Nat, other : Nat) -> Bool {
@@ -1394,8 +1411,8 @@ pub let prelude_src : String =
   #|impl Hash for BigInt with hash(self) { self.hash() }
   #|impl Hash for String with hash(self) {
   #|  let mut h = 0
-  #|  for i = 0; i < self.length(); i = i + 1 {
-  #|    h = h * 31 + self[i].to_int()
+  #|  for c in self {
+  #|    h = h * 31 + c.to_int()
   #|  }
   #|  h
   #|}

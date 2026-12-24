@@ -1,0 +1,41 @@
+// strings by characters, hashes of them, targets of assignments
+struct Co {
+  mut n : Int
+}
+
+trait Ctr {
+  bump(Self) -> Unit
+}
+
+impl Ctr for Co with bump(self) {
+  self.n += 1
+}
+
+fn main {
+  for c in "a😀b" {
+    println(c)
+  }
+  for i, c in "x😀y" {
+    println((i, c))
+  }
+  let m : HashMap[String, Int] = {}
+  m["😀"] = 1
+  println(m["😀"])
+  let xs = [1, 2]
+  let calls = [0]
+  fn next() -> Int {
+    calls[0] += 1
+    calls[0] - 1
+  }
+  xs[next()] += 10
+  println(xs)
+  println(calls)
+  let cs : Array[Co] = [{ n: 0 }, { n: 5 }]
+  cs[next()].n += 1
+  println(cs[1].n)
+  cs[0].bump()
+  println(cs[0].n)
+  println((12345 : Nat).to_string())
+  println((2 : Nat).pow(40))
+  println([(1 : Int), 2])
+}

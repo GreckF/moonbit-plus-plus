@@ -267,22 +267,21 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
     }
     _ => ()
   }
-  // a solution with folded calls stays small: those of cubical type theory
-  // unfold to large terms (`Equiv::ua`, ..)
-  if cubical() {
-    match (force_meta(t0), force_meta(u0)) {
-      (VFlex(m, sp), VGlobal(_, _, ..) as g)
-      | (VGlobal(_, _, ..) as g, VFlex(m, sp)) => {
-        let snap = snapshot_metas()
-        try {
-          solve(lvl, m, sp, g)
-          return
-        } catch {
-          _ => restore_metas(snap)
-        }
+  // a solution with folded calls stays small (those of cubical type theory
+  // unfold to large terms: `Equiv::ua`, ..), and is made of what was written:
+  // code that uses `let mut` or `ctl` operations is not a term of its own
+  match (force_meta(t0), force_meta(u0)) {
+    (VFlex(m, sp), VGlobal(_, _, ..) as g)
+    | (VGlobal(_, _, ..) as g, VFlex(m, sp)) => {
+      let snap = snapshot_metas()
+      try {
+        solve(lvl, m, sp, g)
+        return
+      } catch {
+        _ => restore_metas(snap)
       }
-      _ => ()
     }
+    _ => ()
   }
   let t = force(t0)
   let u = force(u0)

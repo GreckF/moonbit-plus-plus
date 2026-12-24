@@ -485,6 +485,30 @@ fn imported_functions_of_splices() -> Array[String] {
 }
 
 ///|
+/// Is `g` the global `f`, or used by its body, or by what that uses?
+pub fn calls_global(f : String, g : String) -> Bool {
+  let seen : Map[String, Bool] = Map([(f, true)])
+  let todo = [f]
+  while todo.pop() is Some(n) {
+    if n == g {
+      return true
+    }
+    guard globals.get(n) is Some({ kind: GFunc(Some(b), _, _), .. }) else {
+      continue
+    }
+    let used : Map[String, Bool] = Map([])
+    collect_globals(b, used)
+    for k in used.keys() {
+      if !seen.contains(k) {
+        seen.set(k, true)
+        todo.push(k)
+      }
+    }
+  }
+  false
+}
+
+///|
 /// The globals that `t` mentions.
 fn collect_globals(t : Tm, out : Map[String, Bool]) -> Unit {
   match t {

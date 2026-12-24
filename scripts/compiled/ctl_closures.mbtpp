@@ -1,0 +1,38 @@
+// functions with `ctl` operations in data, and what the arms of handlers do
+effect C { ctl Get() -> Int }
+struct Bx { f : (Int) -> Int!C }
+enum L { Nl
+ Cn((Int) -> Int!C, L) }
+struct G[T] { g : T }
+fn mk(f : (Int) -> Int!C) -> Bx { { f, } }
+fn sum(l : L, x : Int) -> Int!C { match l { Nl => 0
+ Cn(f, r) => f(x) + sum(r, x) } }
+fn[e] ap(f : (Int) -> Int!e, x : Int) -> Int!e { f(x) + 1 }
+struct E[e] { h : (Int) -> Int!e }
+fn[e] ape(s : E[e]) -> Int!e { (s.h)(1) }
+effect R { Ask() -> Int }
+fn[e] each(xs : List[Int], f : (Int) -> Unit!e) -> Unit!e { match xs { Nil => () 
+  Cons(x, r) => { f(x)
+   each(r, f) } } }
+suberror Bad { Bad }
+fn risky(x : Int) -> Int raise Bad { if x > 1 { raise Bad } else { x } }
+fn main { println(try { let b = mk(x => perform Get() + x)
+   (b.f)(1) + (b.f)(2) } catch { Get() => resume(10) })
+ println(try { sum(Cn(x => perform Get() * x, Cn(x => x, Nl)), 3) } catch { Get() => resume(1) + resume(2) })
+ println(try { let g : G[(Int) -> Int!C] = { g: x => perform Get() - x }
+   (g.g)(1) } catch { Get() => resume(5) })
+ println(try { ap(x => perform Get() + x, 4) } catch { Get() => resume(5) })
+ println(try { ape({ h: x => perform Get() + x }) } catch { Get() => resume(5) })
+  // the arm handles its own errors
+  println(try { perform Ask() + 1 } catch { Ask() => resume(try { risky(5) } catch { Bad => 0 }) })
+  // the arm uses ordinary functions, prints, and assigns
+  let mut n = 0
+  try { each(Cons(1, Cons(2, Nil)), x => { n += perform Ask() + x }) } catch { Ask() => { println("ask")
+     resume(10) } }
+  println(n)
+  // a ctl try inside of a lambda of the arm
+  println(try { perform Get() } catch { Get() => resume(1) + resume(2) })
+  // a variable of the try itself
+  println(try { let f = () => perform Get()
+     f() + f() } catch { Get() => resume(4) })
+}

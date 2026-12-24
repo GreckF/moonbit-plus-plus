@@ -37,9 +37,9 @@ let krun : Ref[KRun] = @percheck.cell({
 })
 
 ///|
-/// The level of the first variable of the closure being checked (0 outside
+/// The level of the first variable of the closure being checked (-1 outside
 /// of closures).
-let kclosure : Ref[Int32] = @percheck.cell(0)
+let kclosure : Ref[Int32] = @percheck.cell(-1)
 
 ///|
 /// The definitions that make closures sharing `let mut` variables.
@@ -78,7 +78,7 @@ fn[T] k_running(
 /// The value of `t` (of type `ty`), which does `r`, in types.
 fn k_value(c : Cxt, t : Tm, ty : Val, r : KRun) -> Val {
   if !checks.val.purity ||
-    !(r.unknown || r.captures) ||
+    !(r.unknown || r.captures || r.reads) ||
     force(ty) is VData("Unit", _) {
     return c.eval(t)
   }
@@ -120,12 +120,19 @@ fn[T] k_closure(lvl : Int32, th : () -> T raise ElabError) -> T raise ElabError 
 ///|
 /// `n`, of `nargs` arguments here, is used.
 fn k_note_use(n : String, nargs : Int32) -> Unit {
-  if !checks.val.purity || !reads_state(n) {
+  if !checks.val.purity {
+    return
+  }
+  // a closure that reads, or a function that gives one: its calls read
+  if kreads.contains(k_base(n)) {
+    krun.val.reads = true
+  }
+  if !reads_state(n) {
     return
   }
   if nargs >= k_arity(n) {
     krun.val.unknown = true
-    if kclosure.val > 0 {
+    if kclosure.val >= 0 {
       krun.val.reads = true
     }
   } else {

@@ -63,16 +63,30 @@ let effect_globals : Map[String, Bool] = @percheck.map()
 
 ///|
 fn reaches_effect(n : String) -> Bool {
-  match effect_globals.get(n) {
+  reaches_prim(n, effect_globals, effectful_prim)
+}
+
+///|
+/// Does running the global `n` use a primitive `is_one` of? `known`: the
+/// answers until now.
+fn reaches_prim(
+  n : String,
+  known : Map[String, Bool],
+  is_one : (String) -> Bool,
+) -> Bool {
+  match known.get(n) {
     Some(b) => return b
     None => ()
   }
+  // a function that is being defined may do more
+  let mut complete = true
   let seen : Map[String, Bool] = Map([(n, true)])
   let todo = [n]
   let mut found = false
   while !found && todo.pop() is Some(m) {
     match globals.get(m) {
-      Some({ kind: GPrim(p, _), .. }) => found = effectful_prim(p)
+      Some({ kind: GPrim(p, _), .. }) => found = is_one(p)
+      Some({ kind: GFunc(None, _, _), .. }) => complete = false
       Some({ kind: GFunc(Some(b), _, _), .. }) => {
         let used : Map[String, Bool] = Map([])
         collect_globals(b, used)
@@ -86,7 +100,9 @@ fn reaches_effect(n : String) -> Bool {
       _ => ()
     }
   }
-  effect_globals.set(n, found)
+  if found || complete {
+    known.set(n, found)
+  }
   found
 }
 
@@ -261,7 +277,6 @@ fn exec_call(n : String, body : Tm, arity : Int32, sp : Spine) -> Val? {
   last_unfolded.val = Some(n)
   if exec_depth.val == 0 {
     xclosures.clear()
-    exec_markers.val = 0
   }
   let mut xe : XEnv = { vals: [], muts: [], }
   let mut b = body

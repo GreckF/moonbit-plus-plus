@@ -329,6 +329,7 @@ fn elab_handle(
   // the capabilities' types; their parameters are found from the body
   let cap_tys : Array[Val] = []
   let mut bc = cxt
+  let try_caps = cxt.try_caps.copy()
   for e in effs {
     let nparams = match globals.get(e) {
       Some(_) => type_arity(e)
@@ -344,9 +345,10 @@ fn elab_handle(
     }
     let ty = cxt.eval(check_type(cxt, ty_e))
     cap_tys.push(ty)
+    try_caps.push(bc.lvl)
     bc = bc.bind(cap_name(e), ty)
   }
-  bc = { ..bc, handled: [..cxt.handled, ..effs], }
+  bc = { ..bc, handled: [..cxt.handled, ..effs], try_caps, }
   // the body, then the error arms
   let inner = if err_arms.length() > 0 {
     @parser.ETry(pos, body, err_arms, None)
@@ -363,13 +365,17 @@ fn elab_handle(
   // leave the `try` (it would use this handler after it is gone)
   let rty = bc.quote(ty)
   for e in effs {
-    if mentions_global(rty, e) {
+    if mentions_global(rty, e) || (is_ctl_effect(e) && holds_effect(rty, e)) {
       cxt
       .at(pos)
       .fail(
         "the result of this try has the type " +
         bc.show(ty) +
-        ", which performs " +
+        (if mentions_global(rty, e) {
+          ", which performs "
+        } else {
+          ", whose values may contain functions that perform "
+        }) +
         e +
         ": a function performing an effect cannot leave the try that handles it",
       )
@@ -385,6 +391,11 @@ fn elab_handle(
     let has_ctl = ops.iter().any(op => effect_ops[op].ctl)
     let ctl_ops = ops.filter(op => effect_ops[op].ctl && op_arms.contains(op))
     if ctl_ops.length() > 0 {
+      if cxt.in_type && checks.val.any() {
+        cxt.fail(
+          "a type cannot contain a `try` that handles `ctl` operations\nhint: put it in a function, and use the function in the type",
+        )
+      }
       ensure_ctl_runtime()
       if err_arms.length() > 0 {
         cxt.fail(
@@ -646,17 +657,47 @@ fn item_effect(item : Val) -> String? {
 }
 
 ///|
+/// The arm of a tail-resumptive operation performs `eff` (`None` for an effect
+/// variable). The code that performs the operation calls the arm as a plain
+/// function, whose type says that it gives a value: what may leave the arm in
+/// another way (`ctl` operations, which an effect variable may stand for, and
+/// errors) or needs another kind of call (async functions) cannot be in it.
+fn check_fun_arm(cxt : Cxt, eff : String?) -> Unit raise ElabError {
+  let hint = "\nhint: declare the operation with `ctl`"
+  match eff {
+    Some("%Exn") =>
+      if !cxt.can_raise {
+        cxt.fail(
+          "the handler of a tail-resumptive operation cannot raise errors" +
+          hint +
+          ", or handle the error in the arm",
+        )
+      }
+    Some("%AsyncE") =>
+      cxt.fail(
+        "the handler of a tail-resumptive operation cannot call async functions",
+      )
+    Some(n) =>
+      if is_ctl_effect(n) {
+        cxt.fail(
+          "the handler of a tail-resumptive operation cannot perform `ctl` operations",
+        )
+      }
+    None =>
+      cxt.fail(
+        "the handler of a tail-resumptive operation cannot call a function with an effect variable, which may stand for `ctl` operations" +
+        hint,
+      )
+  }
+}
+
+///|
 /// The code being checked performs `item` (an effect, or an effect
 /// variable): it must be handled by an enclosing `try` of the same function,
 /// or be in the row of the function. A row ending with a meta (a lambda
 /// whose type is being inferred) is extended.
 fn require_effect(cxt : Cxt, item : Val) -> Unit raise ElabError {
   let item = force(item)
-  if cxt.in_fun_arm && item_effect(item) is Some(n) && is_ctl_effect(n) {
-    cxt.fail(
-      "the handler of a tail-resumptive operation cannot perform `ctl` operations",
-    )
-  }
   if item is VData("%RowNil", _) {
     return
   }
@@ -666,6 +707,9 @@ fn require_effect(cxt : Cxt, item : Val) -> Unit raise ElabError {
     return
   }
   let name = item_effect(item)
+  if cxt.in_fun_arm {
+    check_fun_arm(cxt, name)
+  }
   note_run_effect(cxt, Performs(name.unwrap_or("")))
   match name {
     Some(n) if cxt.handled.contains(n) => return
@@ -918,7 +962,8 @@ fn auto_effects(fd : @parser.FnDecl) -> @parser.FnDecl {
 ///|
 /// Does the parameter `x` (a function) escape in `e`: is it used other than
 /// called, or passed directly as an argument (alone, or in a lambda that is
-/// itself such an argument)?
+/// itself such an argument)? A use in the arm of a tail-resumptive operation
+/// counts as one.
 fn escapes(e : @parser.Expr, x : String) -> Bool {
   let arg_escapes = (a : @parser.Expr) => {
     match a {
@@ -970,8 +1015,14 @@ fn arms_escape(arms : Array[@parser.Arm], x : String) -> Bool {
   arms
   .iter()
   .any(a => {
+    let in_rhs = match arm_op(a) {
+      // no effect variable in the arm of a tail-resumptive operation (see
+      // `check_fun_arm`): what it calls is pure
+      Some((op, _)) if !effect_ops[op].ctl => mentions
+      _ => escapes
+    }
     a.cond.map(c => escapes(c, x)).unwrap_or(false) ||
-    a.rhs.map(r => escapes(r, x)).unwrap_or(false)
+    a.rhs.map(r => in_rhs(r, x)).unwrap_or(false)
   })
 }
 
@@ -1184,6 +1235,102 @@ fn dispatch_tm(eff : String, ops : Array[String], arms : Array[Tm]) -> Tm {
     true,
     Lam("p", Expl, true, Lam("resume", Expl, true, Match([Var(2)], cls))),
   )
+}
+
+///|
+/// Can a value of the type `t` contain a function performing the effect `eff`:
+/// does `t`, or a field of a datatype in it, mention the effect? (Of the
+/// arguments of a datatype, `t` itself says it.)
+fn holds_effect(t : Tm, eff : String) -> Bool {
+  if mentions_global(t, eff) {
+    return true
+  }
+  let seen : Map[String, Bool] = Map([])
+  collect_globals(t, seen)
+  let todo = seen.keys().collect()
+  while todo.pop() is Some(d) {
+    guard data_info(d) is Some(di) && !di.is_prop else { continue }
+    for c in di.cons {
+      guard globals.get(c) is Some(g) else { continue }
+      if mentions_global(g.ty, eff) {
+        return true
+      }
+      let used : Map[String, Bool] = Map([])
+      collect_globals(g.ty, used)
+      for k in used.keys() {
+        if !seen.contains(k) {
+          seen.set(k, true)
+          todo.push(k)
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
+/// The variable at level `l` gets a value of the type `ty`: a function that
+/// performs `ctl` operations of a `try` that `l` is outside of would be used
+/// after the `try` has ended.
+fn check_effect_stays(cxt : Cxt, l : Int32, ty : Val) -> Unit raise ElabError {
+  let t = cxt.quote(ty)
+  for c in cxt.try_caps {
+    guard c > l && cap_effect(cxt, c) is Some(e) && is_ctl_effect(e) else {
+      continue
+    }
+    if holds_effect(t, e) {
+      cxt.fail(
+        "the variable " +
+        cxt.names[l] +
+        " is outside of the `try` that handles " +
+        e +
+        ": a function performing an effect cannot leave the try that handles it",
+      )
+    }
+  }
+}
+
+///|
+/// The effect of the capability at level `l`.
+fn cap_effect(cxt : Cxt, l : Int32) -> String? {
+  match force(cxt.types[l]) {
+    VData(e, _) if is_effect(e) => Some(e)
+    _ => None
+  }
+}
+
+///|
+/// `f`, called here with the effects `row`, if it is a variable: a function
+/// performs its operations where it was made. If they are `ctl` operations
+/// that are only handled by `try`s inside of the scope of the variable, there
+/// is nothing that handles them.
+fn check_captured(cxt : Cxt, f : Tm, row : Val) -> Unit raise ElabError {
+  guard !cxt.in_type && f is Var(ix) else { return }
+  let v = cxt.lvl - 1 - ix
+  let (items, _) = row_flat(row)
+  for it in items {
+    guard item_effect(it) is Some(e) &&
+      is_ctl_effect(e) &&
+      lookup_level(cxt, cap_name(e)) is Some(_) else {
+      continue
+    }
+    let mut inside = true
+    for l = 0; l < cxt.lvl; l = l + 1 {
+      if cxt.names[l] == cap_name(e) && (l < v || !cxt.try_caps.contains(l)) {
+        inside = false
+      }
+    }
+    if inside {
+      cxt.fail(
+        cxt.names[v] +
+        " performs " +
+        e +
+        " where it was made, outside of this `try`, which does not handle it\nhint: add `!" +
+        e +
+        "` to the effects of the function, and handle it in the caller",
+      )
+    }
+  }
 }
 
 ///|

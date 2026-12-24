@@ -37,6 +37,9 @@ pub(all) struct Cxt {
   arm_lams : Bool
   /// In the arm of a tail-resumptive operation: no `ctl` operation.
   in_fun_arm : Bool
+  /// The levels of the capabilities bound by `try`s (the others are
+  /// parameters of functions).
+  try_caps : Array[Int32]
   /// The stage of the code being checked (see staging.mbt): `code { }`
   /// raises it, `${ }` lowers it; a declaration is at stage 0.
   stage : Int32
@@ -72,6 +75,7 @@ pub fn empty_cxt(pos : Pos) -> Cxt {
     handled: [],
     arm_lams: false,
     in_fun_arm: false,
+    try_caps: [],
     stage: 0,
     stage_marks: [],
     quote_cxt: None,
