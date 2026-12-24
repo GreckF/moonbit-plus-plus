@@ -1,0 +1,32 @@
+// errors of async functions, caught around the call
+suberror Big {
+  Big(Int)
+}
+
+async fn g(x : Int) -> Int raise Big {
+  if x > 3 {
+    raise Big(x)
+  }
+  x + 1
+}
+
+async fn h(x : Int) -> Int noraise {
+  try { g(x) } catch { Big(n) => -n }
+}
+
+async fn twice(x : Int) -> Int raise Big {
+  let y = g(x)
+  g(y)
+}
+
+async fn all(xs : Array[Int]) -> Unit noraise {
+  for x in xs {
+    try { println(twice(x)) } catch { Big(n) => println("big \{n}") }
+  }
+}
+
+async fn main {
+  println(h(9))
+  println(h(1))
+  all([1, 2, 3, 4])
+}

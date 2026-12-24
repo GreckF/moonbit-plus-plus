@@ -239,7 +239,8 @@ fn Gen::typed_const(self : Gen, n : String) -> (String, NTy)? {
 ///|
 /// May the native version of the function or constant `n` raise?
 fn Gen::fn_raises(self : Gen, n : String) -> Bool {
-  self.raising.get(n).unwrap_or(true)
+  // (the analysis does not note what async functions raise)
+  @tt.is_async_global(n) || self.raising.get(n).unwrap_or(true)
 }
 
 ///|
