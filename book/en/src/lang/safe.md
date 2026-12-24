@@ -111,6 +111,10 @@ A `#partial` function runs as usual, but the type checker does not compute it, a
 `abort`, `panic` and `xs[i]` may not return either, so the type must also have a value where they are used. For
 an array whose element type is unknown, use `xs.get(i)`, which returns an `Option`.
 
+The check is about the calls that are written. A function that calls itself through a mutable field or an array
+(`r.f = x => (r.f)(x)`) is accepted, and may run forever. The type checker never computes such a call, so
+nothing false can be proved with it.
+
 ## Purity
 
 A `let mut` variable, an element of an array, a mutable field or a call with effects may give another value
@@ -161,6 +165,8 @@ fn main {
 - If a function has a lambda that uses an outer `let mut` variable, the type checker does not compute that
   function: the type of the lambda does not say that it changes variables. The arms of effect handlers are not
   restricted.
+- The result of calling a lambda that reads an array or a mutable field is an unknown, too.
+- Types do not compute `hash`: the interpreter and compiled programs give different hashes.
 - For the same reason, there is no error when such a lambda is given to a function that takes its parameter to
   be pure: at run time, a proof of `f(()) === f(())` may then be about two different values. The type checker
   does not compute such calls, so this proves no false proposition; but in the running program, an equation
@@ -193,7 +199,7 @@ package that is not safe.
 | --- | --- |
 | [Propositions](proofs.md) | `Prop` stays impredicative. Proofs cannot be eliminated into data, including proofs inside of data |
 | [Errors](errors.md) | Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught. `Nat raise E` can only be the result of a function, and cannot stand for a type variable |
-| [Algebraic effects](effects.md) | Allowed, and handlers are computed in types as usual; the results of operations are unknowns |
+| [Algebraic effects](effects.md) | Allowed, and handlers are computed in types as usual; the results of operations are unknowns. A `try` that handles `ctl` operations cannot be written in a type: put it in a function |
 | [async](async.md) | Allowed; the type checker never runs async functions |
 | [Staging](staging.md) | Allowed; generators have to pass the checks too |
 | [Controlled unfolding](unfolding.md) | Does not affect consistency. The checks see the definitions of opaque functions |

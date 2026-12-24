@@ -233,14 +233,21 @@ search computed during type checking.
 
 ## Limitations
 
-- The arm of a tail-resumptive operation cannot perform `ctl` operations, nor raise errors.
-- A function performing an effect cannot leave the `try` that handles it (as the result of the
-  `try`, say): handlers are lexical, and that one is gone afterwards. Such programs are rejected.
+- The arm of a tail-resumptive operation cannot perform `ctl` operations, raise errors that it does not
+  handle itself, or call async functions; nor can it call functions with an effect variable, which may
+  stand for these. A callback without a written effect is pure when such an arm uses it.
+- A function performing an effect cannot leave the `try` that handles it: handlers are lexical, and that
+  one is gone afterwards. It cannot be the result of the `try`; with `ctl` operations, neither can a value
+  that may contain it, nor can it be assigned to a variable outside. An array or another handler can still
+  take it out; performing a `ctl` operation then stops the program with an error.
+- For the same reason, a function with a parameter of type `() -> T!E` cannot handle the `ctl` operations
+  of that parameter in a `try` of its own: they belong to the handler of the caller. Put `!E` in the type
+  of the function.
 - A `try` cannot handle errors and `ctl` operations together; a `try … catch` (catching errors) and
   `defer` cannot enclose code that performs `ctl` operations.
 - Functions returning propositions (such as `lemma`s) have no effects. Nor do the arguments of proofs:
-  proofs are erased from the compiled program, and the assignments, errors, operations and calls that
-  return `Unit` in them would not run. Give the value a name with `let` first, and pass that to the proof.
+  proofs are erased from the compiled program, and the assignments, errors and operations in them, and
+  the calls of functions that write arrays or fields, print or return `Unit`, would not run. Give the value a name with `let` first, and pass that to the proof.
 - Types cannot perform operations that they do not handle.
 - Async functions cannot declare other effects.
 - Effects cannot be used across packages.
