@@ -12,6 +12,10 @@ pub fn decl_type_names(Decl) -> Map[String, Int32]
 
 pub fn external_impls(Array[MbtiImpl], Map[String, TraitDecl], (String, String) -> (String, String)?) -> (Array[Decl], Array[String])
 
+pub fn last_segment(String) -> String
+
+pub fn mbti_imports(String) -> Array[String]
+
 pub fn parse_expr(String) -> Expr raise ParseError
 
 pub fn parse_extension(String) -> (Pos, String, Bool) raise ParseError

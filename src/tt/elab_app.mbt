@@ -586,6 +586,9 @@ fn infer_head(
       let n = resolve_name(c, x, prefer_type, h)
       record_global(p, x, n)
       check_constructible(c, n)
+      if is_effect(n) && !cxt.in_row {
+        c.fail(x + " is an effect, not a type")
+      }
       let g = global_entry(c, n)
       // a path constructor, as a path
       if path_cons.contains(n) {
@@ -646,15 +649,14 @@ fn elab_app(
       let errs : Array[String] = []
       for c in st.cons_by_short.get(x).unwrap() {
         let snap = snapshot_metas()
-        let npend = st.pending.length()
+        let pending = st.pending.copy()
         try {
           return elab_app(cxt, EVar(p, c), impl_args, expl_args, expected)
         } catch {
           ElabError(_, msg) => {
             restore_metas(snap)
-            while st.pending.length() > npend {
-              ignore(st.pending.pop())
-            }
+            st.pending.clear()
+            st.pending.append(pending)
             errs.push(c + ": " + msg)
           }
         }
@@ -666,6 +668,8 @@ fn elab_app(
     _ => ()
   }
   let (ht, hty, np) = infer_head(cxt, f, expected)
+  let row = f is EVar(_, "%Row")
+  let cxt = if cxt.in_row == row { cxt } else { { ..cxt, in_row: row, } }
   // `xs[i]` is indexing unless `xs` takes implicit arguments; `fs[i](x)`
   // calls the element
   match (impl_args, expl_args) {

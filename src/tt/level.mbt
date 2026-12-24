@@ -233,6 +233,11 @@ fn with_levels(t : Tm, ls : Array[Level]) -> Tm {
 let checking_prelude : Ref[Bool] = @percheck.cell(false)
 
 ///|
+/// The interfaces of the imports are being elaborated: there, `Type` is the
+/// first universe, as in the sources (`check_interface` compares them so).
+let loading_imports : Ref[Bool] = @percheck.cell(false)
+
+///|
 /// Collect the universe levels named in `t`.
 fn level_names(t : Tm, out : Array[String]) -> Unit {
   match t {

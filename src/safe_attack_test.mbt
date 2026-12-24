@@ -3908,3 +3908,1060 @@ test "safe: recursive local functions in one another" {
     ),
   )
 }
+
+///|
+/// The type of a `ctl` operation does not show that its result has a value,
+/// nor does that of `resume`: the rest of the body may raise an error.
+test "safe, attack: values that only effects give" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Exc { ctl Throw() -> False }
+        #|struct Box { p : (Nat) -> False }
+        #|fn f() -> Box!Exc {
+        #|  { p: (_) => abort("") }
+        #|}
+        #|fn h() -> Option[Box] { try { Some(f()) } catch { Throw() => None } }
+        #|fn is_some(o : Option[Box]) -> Bool { match o { Some(_) => true
+        #|  None => false } }
+        #|lemma yes() -> is_some(h()) === true { Refl }
+        #|lemma get(o : Option[Box], h : is_some(o) === true) -> False { match o { Some(b) => (b.p)(0)
+        #|  None => match h { } } }
+        #|lemma bad() -> False { get(h(), yes()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in f: abort may not return a value, and the type False is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|effect Exc { ctl Throw() -> False }
+        #|struct Box { p : (Nat) -> False }
+        #|fn f() -> Box!Exc {
+        #|  { p: (_) => abort("") }
+        #|}
+        #|fn h() -> Option[Box] { try { Some(f()) } catch { Throw() => None } }
+        #|fn is_some(o : Option[Box]) -> Bool { match o { Some(_) => true
+        #|  None => false } }
+        #|lemma yes() -> is_some(h()) === true { Refl }
+        #|lemma get(o : Option[Box], h : is_some(o) === true) -> False { match o { Some(b) => (b.p)(0)
+        #|  None => match h { } } }
+        #|lemma bad() -> False { get(h(), yes()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in f: abort may not return a value, and the type False is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|effect Exc { ctl Throw() -> False }
+        #|struct Box { p : (Nat) -> False }
+        #|fn f() -> Box!Exc {
+        #|  { p: (_) => abort("") }
+        #|}
+        #|fn h() -> Option[Box] { try { Some(f()) } catch { Throw() => None } }
+        #|fn is_some(o : Option[Box]) -> Bool { match o { Some(_) => true
+        #|  None => false } }
+        #|lemma yes() -> is_some(h()) === true { Refl }
+        #|lemma get(o : Option[Box], h : is_some(o) === true) -> False { match o { Some(b) => (b.p)(0)
+        #|  None => match h { } } }
+        #|lemma bad() -> False { get(h(), yes()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in f: abort may not return a value, and the type False is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Err { MkErr(Nat) }
+        #|effect Ask { ctl Ask() -> Nat }
+        #|struct Box { p : (Nat) -> False }
+        #|fn body() -> Box!Ask raise Err {
+        #|  let _ = perform Ask()
+        #|  raise MkErr(0)
+        #|}
+        #|fn h() -> Box raise Err {
+        #|  try { body() } catch { Ask() => { p: (_) => abort("") } }
+        #|}
+        #|lemma eq(b : Box) -> (0 : Nat) === 1 { match (b.p)(0) { } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:1: error: in h: abort may not return a value, and the type False is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Err { MkErr(Nat) }
+        #|effect Ask { ctl Ask() -> Nat }
+        #|struct Box { p : (Nat) -> False }
+        #|fn body() -> Box!Ask raise Err {
+        #|  let _ = perform Ask()
+        #|  raise MkErr(0)
+        #|}
+        #|fn h() -> Option[Box] {
+        #|  try { Some(try { body() } catch { Ask() => { p: (_) => abort("") } }) } catch { MkErr(_) => None }
+        #|}
+        #|fn is_some(o : Option[Box]) -> Bool { match o { Some(_) => true
+        #|  None => false } }
+        #|lemma yes() -> is_some(h()) === true { Refl }
+        #|lemma get(o : Option[Box], h : is_some(o) === true) -> False { match o { Some(b) => (b.p)(0)
+        #|  None => match h { } } }
+        #|lemma bad() -> False { get(h(), yes()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:14:40: error: type mismatch
+      #|  expected: is_some(h(())) === true
+      #|  actual:   ?866(_) === ?866(_)
+    ),
+  )
+}
+
+///|
+/// The termination check skips the arguments that a function ignores: that a
+/// type has a value may not rest on such a parameter.
+test "safe, attack: ignored parameters as hypotheses" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|lemma bad() -> False {
+        #|  fn outer(n : Nat) -> False {
+        #|    fn inner(m : Nat) -> False { match m { Z => abort("")
+        #|      S(k) => inner(k) } }
+        #|    match n { Z => inner(0)
+        #|     S(k) => outer(k) }
+        #|  }
+        #|  outer(0)
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in the local function inner of bad: abort may not return a value, and the type False is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn bad(z : Nat) -> 0 === 1 {
+        #|  fn outer(n : Nat) -> 0 === 1 {
+        #|    fn inner(m : Nat) -> 0 === 1 { match m { Z => abort("")
+        #|      S(k) => inner(k) } }
+        #|    match n { Z => inner(0)
+        #|     S(k) => outer(k) }
+        #|  }
+        #|  outer(0)
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in the local function inner of bad: abort may not return a value, and the type 0 === 1 is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|lemma ig(h : (Nat) -> False, n : Nat) -> False { abort("") }
+        #|lemma a(n : Nat) -> False { b(n) }
+        #|lemma b(n : Nat) -> False { ig(a, n) }
+        #|lemma bad() -> False { a(0) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in ig: abort may not return a value, and the type False is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|#partial
+        #|lemma ig(h : (Nat) -> False, n : Nat) -> False { ig(h, n) }
+        #|lemma a(n : Nat) -> False { b(n) }
+        #|lemma b(n : Nat) -> False { ig(a, n) }
+        #|lemma bad() -> False { a(0) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in ig: it is partial, and the type (h : (Nat) -> False, n : Nat) -> False is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|lemma ig(h : (Nat) -> False, n : Nat) -> False { abort("") }
+        #|lemma a(n : Nat) -> False { ig(a, n) }
+        #|lemma bad() -> False { a(0) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: cannot show that a terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// A value of an unknown type may be a closure with state, which an equation
+/// shows later.
+test "safe, attack: closures hidden by their types" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Fn : (Type) -> Type(1) { IsFn : Fn(() -> Nat) }
+        #|struct Ex { A : Type
+        #|  x : A
+        #|  t : Fn(A) }
+        #|struct Pair { a : Nat
+        #|  b : Nat
+        #|  p : a === b }
+        #|fn mk() -> Ex { let mut x : Nat = 0
+        #|  { A: () -> Nat, x: () => { x = S(x)
+        #|   x }, t: IsFn } }
+        #|fn bad() -> Pair {
+        #|  let e = mk()
+        #|  match e {
+        #|    { A, x, t } => match t { IsFn => {
+        #|      let a = x()
+        #|      let b = x()
+        #|      { a, b, p: Refl }
+        #|    } }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:1: error: in bad: type mismatch
+      #|  expected: a === b
+      #|  actual:   <unknown x>(()) === <unknown x>(())
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Nat; b : Nat; p : a === b }
+        #|struct Hid { T : Type; v : T; e : T === (() -> Nat) }
+        #|fn[A : Type, B : Type] coe(e : A === B, x : A) -> B { match e { Refl => x } }
+        #|fn mk() -> Hid { let mut x : Nat = 0
+        #|  let f : () -> Nat = () => { let y = x
+        #|    x = S(x)
+        #|    y }
+        #|  { T: () -> Nat, v: f, e: Refl } }
+        #|fn two() -> Two { let h = mk()
+        #|  let g = coe(h.e, h.v)
+        #|  let a = g()
+        #|  let b = g()
+        #|  { a, b, p: Refl } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:14:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?866(_, h, g, a, b) === ?866(_, h, g, a, b)
+      #|hint: `h`, `g`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Nat; b : Nat; p : a === b }
+        #|struct Hid { T : Type; v : T; e : T === (() -> Nat) }
+        #|fn[A : Type, B : Type] coe(e : A === B, x : A) -> B { match e { Refl => x } }
+        #|fn mk() -> Hid { let mut x : Nat = 0
+        #|  let f : () -> Nat = () => { x = S(x)
+        #|    x }
+        #|  { T: () -> Nat, v: f, e: Refl } }
+        #|fn two() -> Two { let h = mk()
+        #|  let g = coe(h.e, h.v)
+        #|  let a = g()
+        #|  let b = g()
+        #|  { a, b, p: Refl } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:13:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?866(_, h, g, a, b) === ?866(_, h, g, a, b)
+      #|hint: `h`, `g`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+}
+
+///|
+/// An effect is not the type of its handlers.
+test "effects are not types" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Exc { ctl Throw() -> False }
+        #|lemma g(c : Exc) -> False { (c.Throw)() }
+        #|struct Box { p : (Nat) -> False }
+        #|fn f() -> Box!Exc { { p: (_) => g(_) } }
+        #|fn f2() -> Exc!Exc { _ }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:13: error: Exc is an effect, not a type
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Exc { ctl Throw() -> False }
+        #|trait Q { q(Self) -> Nat }
+        #|impl Q for Exc with q(_) { 1 }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:12: error: Exc is an effect, not a type
+    ),
+  )
+  inspect(
+    attack(
+      "axioms",
+      (
+        #|effect Exc { ctl Throw() -> Int }
+        #|fn f(c : Exc) -> Int { 1 }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:10: error: Exc is an effect, not a type
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect State[S] { Get() -> S
+        #| Put(S) -> Unit }
+        #|fn[S : Type] twice(f : (S) -> S) -> Unit!State[S] { perform Put(f(perform Get())) }
+        #|fn run(n : Nat) -> Nat { let mut s = n
+        #|  try { twice[Nat](x => x + 1)
+        #|    perform Get() } catch { Get() => resume(s)
+        #|    Put(x) => { s = x
+        #|      resume(()) } } }
+        #|lemma l() -> run(3) === 4 { Refl }
+        #|fn main { println(run(3)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// `return` in the arm of a tail-resumptive operation would only give the
+/// result of the operation.
+test "`return` in the arms of handlers" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Get { Get() -> Nat }
+        #|fn u() -> Nat!Get { perform Get() + 1 }
+        #|fn main { println(try { u() } catch { Get() => { return
+        #|  resume(5) } })
+        #|  println("after") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:50: error: the arm of a tail-resumptive operation ends with `resume`, it cannot `return`
+      #|hint: declare the operation with `ctl`
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Get { Get() -> Nat }
+        #|fn u() -> Nat!Get { perform Get() + 1 }
+        #|fn k(b : Bool) -> Nat { let r = try { u() } catch { Get() => { if b { return 5 }
+        #|  resume(1) } }
+        #|  r * 100 }
+        #|fn main { println(k(true))
+        #|  println(k(false)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:71: error: the arm of a tail-resumptive operation ends with `resume`, it cannot `return`
+      #|hint: declare the operation with `ctl`
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Get { ctl Get() -> Nat }
+        #|fn u() -> Nat!Get { perform Get() + 1 }
+        #|fn k(b : Bool) -> Nat { let r = try { u() } catch { Get() => { if b { return 5 }
+        #|  resume(1) } }
+        #|  r * 100 }
+        #|fn main { println(k(true))
+        #|  println(k(false)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The instances in a statement are known when its proof is checked.
+test "trait methods in statements" {
+  inspect(
+    attack(
+      "axioms",
+      (
+        #|trait T1 { val(Self) -> Int }
+        #|struct B { x : Int }
+        #|impl T1 for B with val(a) { a.x }
+        #|lemma e(b : B) -> b.val() === b.x { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|trait T1 { val(Self) -> Int }
+        #|struct B { x : Int }
+        #|impl T1 for B with val(a) { a.x }
+        #|lemma e(b : B) -> b.val() === b.x { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "axioms",
+      (
+        #|trait T1 { val(Self) -> Int }
+        #|struct B { x : Int }
+        #|impl T1 for B with val(a) { a.x }
+        #|lemma e(b : B) -> T1::val(b) === b.x { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "axioms",
+      (
+        #|trait T1 { val(Self) -> Int }
+        #|struct B { x : Int }
+        #|impl T1 for B with val(a) { a.x }
+        #|lemma e(b : B) -> b.x === b.val() { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "axioms",
+      (
+        #|trait T1 { val(Self) -> Int }
+        #|struct B { x : Int }
+        #|impl T1 for B with val(a) { a.x }
+        #|fn e(b : B) -> b.val() === b.x { let r : b.x === b.x = Refl
+        #|  r }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "axioms",
+      (
+        #|trait T1 { val(Self) -> Int }
+        #|struct B { x : Int }
+        #|impl T1 for B with val(a) { a.x }
+        #|fn f(b : B) -> Unit { let r : b.val() === b.x = Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn f() -> (Some(1) == Some(1)) === true { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// Check `src`, which imports the packages `pkgs` (alias, interface, source),
+/// each of which imports those before it; `only`: only these; `rename`: their
+/// aliases in `src`.
+fn imports(
+  pkgs : Array[(String, String, String)],
+  only~ : Array[String]? = None,
+  rename~ : (String) -> String = a => a,
+  src : String,
+) -> String {
+  let ims : Array[@tt.Import] = []
+  let safe = ["safe"]
+  try {
+    for p in pkgs {
+      let (pkg_alias, mbti, lib) = p
+      let path = if pkg_alias == "geo" { "u/geo" } else { "u/geo/" + pkg_alias }
+      let im : @tt.Import = {
+        pkg_alias,
+        path,
+        mbti,
+        extensions: Some(safe),
+        checked: None,
+      }
+      @tt.check_package(
+        [(pkg_alias + ".mbtpp", lib)],
+        imports=ims,
+        extensions=safe,
+      )
+      im.checked = Some(@tt.check_interface(im, ims))
+      ims.push(im)
+    }
+    let ims = ims
+      .filter(im => only.unwrap_or([im.pkg_alias]).contains(im.pkg_alias))
+      .map(im => { ..im, pkg_alias: rename(im.pkg_alias), })
+    @tt.check_program("t.mbtpp", "#extension(safe)\n" + src, imports=ims)
+  } catch {
+    @tt.CheckError(msg) => return msg
+  }
+  "ok"
+}
+
+///|
+/// `Pack` is in the second universe, which the interface does not say, or it
+/// does not say what `Pack` is.
+test "safe, attack: interfaces with other universe levels" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct Pack {
+            #|  A : Type
+            #|  up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A
+            #|  down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)
+            #|}
+            #|
+            #|pub let pack : Option[Pack]
+          ),
+          (
+            #|pub struct Pack {
+            #|  A : Type(1)
+            #|  up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A
+            #|  down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)
+            #|}
+            #|pub let pack : Option[Pack] = Some({ A: ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop), up: (x) => x, down: (x) => x })
+          ),
+        ),
+      ],
+      (
+        #|enum Has2.{u} : Prop { MkHas2(A : Type(u), up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A, down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) }
+        #|lemma small(p : @geo.Pack) -> Has2.{0} { MkHas2(p.A, p.up, p.down) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:17: error: @geo.Pack is not imported: the interface (.mbti) of its package does not say what it is (its source has other universe levels)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct Pack {
+            #|  A : Type(1)
+            #|  up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A
+            #|  down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)
+            #|}
+            #|
+            #|pub let pack : Option[Pack]
+          ),
+          (
+            #|pub struct Pack {
+            #|  A : Type(1)
+            #|  up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A
+            #|  down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)
+            #|}
+            #|pub let pack : Option[Pack] = Some({ A: ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop), up: (x) => x, down: (x) => x })
+          ),
+        ),
+      ],
+      (
+        #|enum Has2.{u} : Prop { MkHas2(A : Type(u), up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A, down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) }
+        #|lemma small(p : @geo.Pack) -> Has2.{0} { MkHas2(p.A, p.up, p.down) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in small: type mismatch
+      #|  expected: Has2.{0}
+      #|  actual:   Has2.{?4}
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct Pack {
+            #|  A : Type(1)
+            #|  up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A
+            #|  down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)
+            #|}
+            #|
+            #|pub let pack : Option[Pack]
+          ),
+          (
+            #|pub struct Pack {
+            #|  A : Type(1)
+            #|  up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A
+            #|  down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)
+            #|}
+            #|pub let pack : Option[Pack] = Some({ A: ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop), up: (x) => x, down: (x) => x })
+          ),
+        ),
+      ],
+      (
+        #|enum Has2.{u} : Prop { MkHas2(A : Type(u), up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A, down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) }
+        #|lemma small(p : @geo.Pack) -> Has2.{1} { MkHas2(p.A, p.up, p.down) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct Pack {
+            #|  u : Int
+            #|}
+            #|
+            #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> Pack]
+            #|
+            #|pub let down : Option[(Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)]
+          ),
+          (
+            #|pub struct Pack { u : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop) }
+            #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> Pack] = Some((x) => { u: x })
+            #|pub let down : Option[(Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)] = Some((p) => p.u)
+          ),
+        ),
+      ],
+      (
+        #|enum Has2.{u} { MkHas2(A : Type(u), up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A, down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) }
+        #|fn small() -> Option[Has2.{0}] { match (@geo.up, @geo.down) { (Some(f), Some(g)) => Some(MkHas2(@geo.Pack, f, g))
+        #|  _ => None } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:41: error: @geo.up is not imported: the interface (.mbti) of its package does not say what it is (it mentions @geo.Pack, which the imported interfaces do not define)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> Pack]
+            #|
+            #|pub let down : Option[(Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)]
+          ),
+          (
+            #|pub struct Pack { u : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop) }
+            #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> Pack] = Some((x) => { u: x })
+            #|pub let down : Option[(Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)] = Some((p) => p.u)
+          ),
+        ),
+      ],
+      (
+        #|enum Has2.{u} { MkHas2(A : Type(u), up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A, down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) }
+        #|fn small() -> Option[Has2.{0}] { match (@geo.up, @geo.down) { (Some(f), Some(g)) => Some(MkHas2(_, f, g))
+        #|  _ => None } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:41: error: @geo.up is not imported: the interface (.mbti) of its package does not say what it is (it mentions Pack, which is not a type of the interface)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// The importer does not know `@low.Pack`, or it does.
+test "safe, attack: interfaces that mention packages that are not imported" {
+  inspect(
+    imports(
+      [
+        (
+          "low",
+          (
+            #|package "u/geo/low"
+            #|
+            #|pub struct Pack {
+            #|  u : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)
+            #|}
+            #|
+            #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> Pack]
+            #|
+            #|pub let down : Option[(Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)]
+          ),
+          (
+            #|pub struct Pack { u : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop) }
+            #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> Pack] = Some((x) => { u: x })
+            #|pub let down : Option[(Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)] = Some((p) => p.u)
+          ),
+        ),
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|import {
+            #|  "u/geo/low",
+            #|}
+            #|
+            #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> @low.Pack]
+            #|
+            #|pub let down : Option[(@low.Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)]
+          ),
+          (
+            #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> @low.Pack] = Some((x) => { u: x })
+            #|pub let down : Option[(@low.Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)] = Some((p) => p.u)
+          ),
+        ),
+      ],
+      only=Some(["lib"]),
+      (
+        #|enum Has2.{u} { MkHas2(A : Type(u), up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A, down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) }
+        #|fn small() -> Option[Has2.{0}] { match (@lib.up, @lib.down) { (Some(f), Some(g)) => Some(MkHas2(_, f, g))
+        #|  _ => None } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:41: error: @lib.up is not imported: the interface (.mbti) of its package does not say what it is (it mentions @low.Pack, which the imported interfaces do not define)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "low",
+          (
+            #|package "u/geo/low"
+            #|
+            #|pub struct Pack {
+            #|  u : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)
+            #|}
+            #|
+            #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> Pack]
+            #|
+            #|pub let down : Option[(Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)]
+          ),
+          (
+            #|pub struct Pack { u : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop) }
+            #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> Pack] = Some((x) => { u: x })
+            #|pub let down : Option[(Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)] = Some((p) => p.u)
+          ),
+        ),
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|import {
+            #|  "u/geo/low",
+            #|}
+            #|
+            #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> @low.Pack]
+            #|
+            #|pub let down : Option[(@low.Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)]
+          ),
+          (
+            #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> @low.Pack] = Some((x) => { u: x })
+            #|pub let down : Option[(@low.Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)] = Some((p) => p.u)
+          ),
+        ),
+      ],
+      (
+        #|enum Has2.{u} { MkHas2(A : Type(u), up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> A, down : (A) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) }
+        #|fn small() -> Option[Has2.{1}] { match (@lib.up, @lib.down) { (Some(f), Some(g)) => Some(MkHas2(@low.Pack, f, g))
+        #|  _ => None } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The importer would take `Nat` and `not` for those of the Prelude.
+test "safe, attack: interfaces that mention private names" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct W {
+            #|  g : (x : Nat, y : Nat) -> x === y
+            #|}
+            #|
+            #|pub let f : Option[W]
+          ),
+          (
+            #|enum Nat { Only }
+            #|pub struct W { g : (x : Nat, y : Nat) -> x === y }
+            #|pub let f : Option[W] = Some({ g: (x, y) => match x { Only => match y { Only => Refl } } })
+          ),
+        ),
+      ],
+      (
+        #|struct B { p : (0 : Nat) === (1 : Nat) }
+        #|fn bad() -> Option[B] { match @geo.f { Some(w) => Some({ p: (w.g)(0, 1) })
+        #|  None => None } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:64: error: type @geo.W has no field g
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct W {
+            #|  g : (x : Bool) -> not(x) === true
+            #|}
+            #|
+            #|pub let f : Option[W]
+          ),
+          (
+            #|fn not(x : Bool) -> Bool { true }
+            #|pub struct W { g : (x : Bool) -> not(x) === true }
+            #|pub let f : Option[W] = Some({ g: (x) => Refl })
+          ),
+        ),
+      ],
+      (
+        #|struct B { p : not(true) === true }
+        #|fn bad() -> Option[B] { match @geo.f { Some(w) => Some({ p: (w.g)(true) })
+        #|  None => None } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:64: error: type @geo.W has no field g
+    ),
+  )
+}
+
+///|
+/// `@x` is another package for the importer than in the interface.
+test "safe, attack: aliases of packages in interfaces" {
+  inspect(
+    imports(
+      [
+        (
+          "one",
+          (
+            #|package "u/geo/one"
+            #|
+            #|pub(all) enum T {
+            #|  A
+            #|}
+          ),
+          (
+            #|pub(all) enum T {
+            #|  A
+            #|}
+          ),
+        ),
+        (
+          "two",
+          (
+            #|package "u/geo/two"
+            #|
+            #|pub(all) enum T {
+            #|  A
+            #|  B
+            #|}
+          ),
+          (
+            #|pub(all) enum T {
+            #|  A
+            #|  B
+            #|}
+          ),
+        ),
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|import {
+            #|  "u/geo/one" @x,
+            #|}
+            #|
+            #|pub struct W {
+            #|  g : (a : @x.T, b : @x.T) -> a === b
+            #|}
+            #|
+            #|pub let f : Option[W]
+          ),
+          (
+            #|pub struct W { g : (a : @one.T, b : @one.T) -> a === b }
+            #|pub let f : Option[W] = Some({ g: (a, b) => match a { A => match b { A => Refl } } })
+          ),
+        ),
+      ],
+      only=Some(["two", "lib"]),
+      rename=a => if a == "two" { "x" } else { a },
+      (
+        #|struct B { p : @x.T::A === @x.T::B }
+        #|fn bad() -> Option[B] { match @lib.f { Some(w) => Some({ p: (w.g)(@x.T::A, @x.T::B) })
+        #|  None => None } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:67: error: type mismatch
+      #|  expected: @one.T
+      #|  actual:   @x.T
+    ),
+  )
+}
+
+///|
+/// MoonBit++ has no `pub using`.
+test "safe, attack: re-exports in interfaces" {
+  inspect(
+    imports(
+      [
+        (
+          "one",
+          (
+            #|package "u/geo/one"
+            #|
+            #|pub struct W {
+            #|  g : Bool
+            #|}
+            #|
+            #|pub(all) enum T {
+            #|  A
+            #|}
+            #|
+            #|pub fn k() -> Option[W]
+          ),
+          (
+            #|pub struct W { g : Bool }
+            #|pub(all) enum T { A }
+            #|pub fn k() -> Option[W] { None }
+          ),
+        ),
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|import {
+            #|  "u/geo/one",
+            #|}
+            #|
+            #|pub using @one {k}
+          ),
+          (
+            #|pub fn k() -> Int { 5 }
+          ),
+        ),
+      ],
+      (
+        #|fn bad() -> Option[@one.W] { @lib.k() }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:30: error: @lib.k is not imported: the interface (.mbti) of its package does not say what it is (its source does not define it)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}

@@ -110,8 +110,12 @@ fn holds_closure(ty : Val) -> Bool {
         }
         false
       }
-      VFlex(_, _) | VPrim(_, _, ..) | VGlobal(_, _, ..) | VStuck(_, _, _) =>
-        true
+      // (an equation may say that a type variable is a type of functions)
+      VRigid(_, _)
+      | VFlex(_, _)
+      | VPrim(_, _, ..)
+      | VGlobal(_, _, ..)
+      | VStuck(_, _, _) => true
       _ => false
     }
   }

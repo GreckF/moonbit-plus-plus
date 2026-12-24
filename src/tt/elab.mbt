@@ -384,6 +384,11 @@ fn check_type_sort(cxt : Cxt, e : @parser.Expr) -> (Tm, Bool) raise ElabError {
     ETuple(_, es) => (tuple_type(cxt, es), VU(LAny))
     _ => infer_ins(cxt, e)
   }
+  // the instances in it (`b.val() === 1`): the type is used to check terms
+  // before the end of the declaration
+  if !st.pending.is_empty() {
+    solve_pending(false)
+  }
   match force(a) {
     VU(_) => (t, false)
     VProp => (t, true)
@@ -1073,7 +1078,16 @@ fn infer_expr(cxt0 : Cxt, e : @parser.Expr) -> (Tm, Val) raise ElabError {
     }
     // (the Prelude is written without levels: they are inferred)
     EType(_) =>
-      (U(if checking_prelude.val { LAny } else { level_zero }), VU(LAny))
+      (
+        U(
+          if checking_prelude.val && !loading_imports.val {
+            LAny
+          } else {
+            level_zero
+          },
+        ),
+        VU(LAny),
+      )
     ETypeAt(_, l) => (U(level_of_expr(l)), VU(LAny))
     ELevels(_, f, ls) => {
       let (t, a) = infer(cxt, f)
@@ -1250,6 +1264,10 @@ fn elab_raise(cxt : Cxt, x : @parser.Expr) -> Tm raise ElabError {
 fn elab_return(cxt : Cxt, x : @parser.Expr?) -> Tm raise ElabError {
   match cxt.ret_ty {
     None => cxt.fail("`return` outside of a function")
+    Some(_) if cxt.in_fun_arm =>
+      cxt.fail(
+        "the arm of a tail-resumptive operation ends with `resume`, it cannot `return`\nhint: declare the operation with `ctl`",
+      )
     Some(r) =>
       match x {
         Some(x) => Return(check(cxt, x, r))

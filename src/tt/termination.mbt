@@ -505,6 +505,7 @@ fn CallWalk::walk(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Unit {
         // (a local function gets all the variables around it, also the
         // function that it is in)
         if h is Global(g) && is_lambda(args[k].0) && ignores_param(g, k) {
+          ignored_params.set((base_function(g), k), true)
           continue
         }
         self.walk(env, args[k].0)
@@ -593,9 +594,17 @@ fn is_lambda(t : Tm) -> Bool {
 }
 
 ///|
+/// The parameters (of a function, at an index) whose arguments the check of
+/// the termination skipped: they are not hypotheses, either (`inhabited`).
+let ignored_params : Map[(String, Int32), Bool] = @percheck.map()
+
+///|
 /// Does the function `g` only pass its parameter `k` to itself, in the same
 /// place?
 fn ignores_param(g : String, k : Int32) -> Bool {
+  if hypotheses.contains((base_function(g), k)) {
+    return false
+  }
   guard globals.get(g) is Some({ kind: GFunc(Some(b), _, _), .. }) else {
     return false
   }

@@ -49,12 +49,13 @@ priv struct MbtiItem {
 /// Split an interface into top-level items: an item starts at column 1 and
 /// continues over indented lines and closing braces. Attribute lines
 /// (`#deprecated`, ...) are attached to the following item.
-fn mbti_items(src : String) -> (Array[String], Array[MbtiItem]) {
+/// The imports: the path, and the name that the interface uses (`@name.T`).
+fn mbti_items(src : String) -> (Array[(String, String)], Array[MbtiItem]) {
   let lines = src
     .split("\n")
     .map(l => l.to_owned().trim_end(chars="\r").to_owned())
     .to_array()
-  let imports : Array[String] = []
+  let imports : Array[(String, String)] = []
   let items : Array[MbtiItem] = []
   let mut attrs : Array[String] = []
   let mut i = 0
@@ -76,13 +77,18 @@ fn mbti_items(src : String) -> (Array[String], Array[MbtiItem]) {
       i = i + 1
       while i < lines.length() && lines[i].trim(chars=" \t").to_owned() != close {
         let q = lines[i].trim(chars=" \t\",").to_owned()
-        // `"path" @alias` is possible; keep the path
+        // `"path" @alias` is possible
         let path = match q.find("\"") {
           Some(k) => q.unsafe_substring(start=0, end=k)
           None => q
         }
+        let name = match q.rev_find("@") {
+          Some(k) if k > path.length() =>
+            q.unsafe_substring(start=k + 1, end=q.length())
+          _ => last_segment(path)
+        }
         if path != "" {
-          imports.push(path)
+          imports.push((path, name))
         }
         i = i + 1
       }
@@ -114,7 +120,7 @@ fn mbti_items(src : String) -> (Array[String], Array[MbtiItem]) {
 }
 
 ///|
-fn last_segment(path : String) -> String {
+pub fn last_segment(path : String) -> String {
   match path.rev_find("/") {
     Some(k) => path.unsafe_substring(start=k + 1, end=path.length())
     None => path
@@ -180,12 +186,9 @@ fn collect_names(
     }
     EPi(_, impls, expl, cod, raises) => {
       let b2 = bound.copy()
-      for b in impls {
-        b.ty.map(go) |> ignore
-        b2.push(b.name)
-      }
-      for b in expl.unwrap_or([]) {
+      for b in [..impls, ..expl.unwrap_or([])] {
         b.ty.map(t => collect_names(t, b2, out)) |> ignore
+        b2.push(b.name)
       }
       collect_names(cod, b2, out)
       raises.map(go) |> ignore
@@ -248,9 +251,11 @@ pub fn decl_bound_names(d : Decl) -> Array[String] {
 /// Names referred to by a declaration that may be types, with their arity.
 pub fn decl_type_names(d : Decl) -> Map[String, Int32] {
   let out : Map[String, Int32] = Map([])
+  // (the types may depend on the parameters before: `bound` grows)
   let tys = (bs : Array[Binder], bound : Array[String]) => {
     for b in bs {
       b.ty.map(t => collect_names(t, bound, out)) |> ignore
+      bound.push(b.name)
     }
   }
   match d.inner() {
@@ -273,6 +278,7 @@ pub fn decl_type_names(d : Decl) -> Map[String, Int32] {
       let bound = binder_names(sd.impl_params)
       for f in sd.fields {
         collect_names(f.2, bound, out)
+        bound.push(f.1)
       }
     }
     DTrait(td) =>
@@ -284,6 +290,12 @@ pub fn decl_type_names(d : Decl) -> Map[String, Int32] {
     _ => ()
   }
   out
+}
+
+///|
+/// The packages that an interface imports.
+pub fn mbti_imports(src : String) -> Array[String] {
+  mbti_items(src).0.map(i => i.0)
 }
 
 ///|
@@ -299,13 +311,12 @@ pub fn parse_mbti(
   prefix~ : String = "@" + pkg_alias + ".",
 ) -> MbtiResult {
   let (imports, items) = mbti_items(src)
-  // the interface refers to its own imports by their last path segment
+  // the interface refers to its own imports by its own names, which may be
+  // those of other packages here
   let import_alias : Map[String, String] = Map([])
-  for path in imports {
-    match aliases.get(path) {
-      Some(a) => import_alias.set(last_segment(path), a)
-      None => ()
-    }
+  for i in imports {
+    let (path, name) = i
+    import_alias.set(name, aliases.get(path).unwrap_or(path))
   }
   let raw : Array[(Decl, Array[String])] = []
   let skipped : Array[String] = []
@@ -354,7 +365,12 @@ pub fn parse_mbti(
         EVar(p, "Int")
       } else if builtin_alias(pkg_path, n) is Some(b) {
         EVar(p, b)
-      } else if locals.contains(n) {
+      } else if locals.contains(n) ||
+        (
+          n.find("::") is Some(k) &&
+          locals.contains(n.unsafe_substring(start=0, end=k))
+        ) {
+        // (`T::C` is a constructor of `T`)
         EVar(p, prefix + n)
       } else if n.has_prefix("@builtin.") {
         // the types and traits of `@builtin` are the global ones
@@ -368,13 +384,22 @@ pub fn parse_mbti(
             let t = n.unsafe_substring(start=k + 1, end=n.length())
             let builtin = imports
               .iter()
-              .find_first(path => last_segment(path) == a)
-              .bind(path => builtin_alias(path, t))
+              .find_first(i => i.1 == a)
+              .bind(i => builtin_alias(i.0, t))
             match import_alias.get(a) {
               _ if builtin is Some(b) => EVar(p, b)
               Some(u) =>
                 EVar(p, "@" + u + n.unsafe_substring(start=k, end=n.length()))
-              None => EVar(p, n)
+              // (not an import of the interface)
+              None =>
+                EVar(
+                  p,
+                  "@" +
+                  pkg_path +
+                  "/" +
+                  a +
+                  n.unsafe_substring(start=k, end=n.length()),
+                )
             }
           }
           None => EVar(p, n)

@@ -748,11 +748,39 @@ fn reachable(names : Array[String]) -> Map[String, Bool] {
 }
 
 ///|
+/// The globals of the kernel, when it had checked the package.
+let kernel_globals : Map[String, GEntry] = @percheck.map()
+
+///|
 /// Check the definitions of the package.
 fn run_kernel() -> Unit raise ElabError {
   if !checks.val.universes && !checks.val.termination && !checks.val.purity {
     return
   }
+  in_kernel(() => {
+    let names = elab_globals.keys().filter(is_user_def).to_array()
+    let need = reachable(names)
+    for n in def_order {
+      if need.contains(n) {
+        k_signature(n, with_body=true)
+        k_body(n)
+      }
+    }
+    // the types that no function uses
+    for n in names {
+      k_signature(n)
+    }
+    kernel_globals.clear()
+    for n, g in globals {
+      kernel_globals.set(n, g)
+    }
+  })
+}
+
+///|
+/// Do `th` with the globals of the kernel; those of the elaborator are then
+/// `elab_globals`.
+fn in_kernel(th : () -> Unit raise ElabError) -> Unit raise ElabError {
   for n, g in globals {
     // (the type of a lemma may be registered before its proof solves the
     // last metavariables)
@@ -765,25 +793,17 @@ fn run_kernel() -> Unit raise ElabError {
       },
     )
   }
-  let names = elab_globals.keys().filter(is_user_def).to_array()
   let saved_metas = metas.copy()
   metas.clear()
   globals.clear()
+  for n, g in kernel_globals {
+    globals.set(n, g)
+  }
   constants.clear()
   reduces_less()
   kernel_on.val = true
   let res : Result[Unit, ElabError] = try {
-    let need = reachable(names)
-    for n in def_order {
-      if need.contains(n) {
-        k_signature(n, with_body=true)
-        k_body(n)
-      }
-    }
-    // the types that no function uses
-    for n in names {
-      k_signature(n)
-    }
+    th()
     Ok(())
   } catch {
     e => Err(e)

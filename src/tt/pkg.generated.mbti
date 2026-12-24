@@ -295,6 +295,7 @@ pub fn CPat::to_repr(Self) -> @debug.Repr
 pub(all) struct Checked {
   decls : Array[String?]
   impls : Array[String?]
+  abstract_ok : Array[Array[Bool]]
 }
 
 pub(all) struct Clause {
@@ -361,6 +362,7 @@ pub(all) struct Cxt {
   handled : Array[String]
   arm_lams : Bool
   in_fun_arm : Bool
+  in_row : Bool
   try_caps : Array[Int32]
   stage : Int32
   stage_marks : Array[(Int32, Int32)]

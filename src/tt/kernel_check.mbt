@@ -857,7 +857,13 @@ fn k_ctl_arm(c : Cxt, f : Tm, fty : Val, ans : Val) -> Unit raise ElabError {
   guard f is Lam(x, _, _, b) else {
     c.fail("internal error: a handler without `resume`")
   }
-  let c = c.bind(x, VPi("v", Expl, true, t, native(_ => ans)))
+  // (its effect `%Resume`: the rest of the code may raise an error, or
+  // perform an operation, and give no value)
+  let row = VData("%Effs", [
+    (VData("%Row", [(VData("%Resume", []), Impl), (row_nil(), Impl)]), Impl),
+    (VData("%NoRaise", []), Impl),
+  ])
+  let c = c.bind(x, VPi("v", Expl, true, t, native(_ => VRaises(ans, row))))
   // (`return` leaves the function of the handler)
   ignore(k_check(c, b, ans))
 }

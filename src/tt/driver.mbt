@@ -235,7 +235,9 @@ pub fn check_package(
   import_skipped.clear()
   import_type_aliases.clear()
   unchecked_items.clear()
+  loading_imports.val = true
   load_imports(imports)
+  loading_imports.val = false
   checking_prelude.val = false
   let decls : Array[@parser.Decl] = []
   for k = 0; k < files.length(); k = k + 1 {
@@ -390,6 +392,17 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
   for im in imports {
     aliases.set(im.path, im.pkg_alias)
   }
+  // the packages that the interfaces mention and that are not imported: by
+  // their last path segment, if it does not mean another package
+  for im in imports {
+    for path in @parser.mbti_imports(im.mbti) {
+      if !aliases.contains(path) {
+        let a = @parser.last_segment(path)
+        aliases.set(path, if aliases.values().contains(a) { path } else { a })
+      }
+    }
+  }
+  let abstract_ok : Map[String, Bool] = Map([])
   let decls : Array[@parser.Decl] = []
   // Views are taken to be the containers themselves (MoonBit converts a
   // string literal to a `StringView`, for example).
@@ -416,6 +429,12 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
     let r = @parser.parse_mbti(im.mbti, im.pkg_alias, im.path, aliases)
     let (decl_ok, impl_ok) = checked_items(im, r)
     for k, d in r.decls {
+      if im.checked is Some(ck) && k < ck.abstract_ok.length() {
+        for j, n in mentioned_types(d) {
+          let ok = ck.abstract_ok[k][j]
+          abstract_ok.set(n, ok && abstract_ok.get(n).unwrap_or(true))
+        }
+      }
       if !decl_ok(k) {
         continue
       }
@@ -434,7 +453,14 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
       }
     }
     for u in r.usings {
-      usings.push(u)
+      if checks.val.any() {
+        // (MoonBit++ has no `pub using`)
+        let why = "its source does not define it"
+        unchecked_items.set(u.name, why)
+        import_skipped.push(u.name + " (" + why + ")")
+      } else {
+        usings.push(u)
+      }
     }
   }
   reexports(usings, decls)
@@ -460,6 +486,9 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
   }
   for s in ext_skipped {
     import_skipped.push(s)
+  }
+  if checks.val.any() {
+    drop_unknown_types(decls, abstract_ok)
   }
   // Types that the interfaces mention but nobody defines (e.g. `Int64`,
   // `Map`, or types of packages that are not imported) become opaque.
@@ -522,6 +551,66 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
       if globals.contains(key) && !external_instances.contains(key) {
         external_instances.push(key)
       }
+    }
+  }
+}
+
+///|
+/// The names of types and traits that `d` mentions, always in the same
+/// order.
+fn mentioned_types(d : @parser.Decl) -> Array[String] {
+  [
+    ..@parser.decl_type_names(d).keys().to_array(),
+    ..@parser.decl_bound_names(d),
+  ]
+}
+
+///|
+/// Types that an interface mentions, and that nobody defines, become abstract
+/// types in the first universe (see `load_imports`). In safe mode, only those
+/// that are (`abstract_ok`, by `check_interface`): what mentions another one
+/// is not imported.
+fn drop_unknown_types(
+  decls : Array[@parser.Decl],
+  abstract_ok : Map[String, Bool],
+) -> Unit {
+  let mut again = true
+  while again {
+    again = false
+    let declared : Map[String, Bool] = Map([])
+    for d in decls {
+      match d.inner() {
+        DEnum({ name, .. })
+        | DStruct({ name, .. })
+        | DTrait({ name, .. })
+        | DOpaque(_, name, _)
+        | DDef(_, name, _, _, _) => declared.set(name, true)
+        _ => ()
+      }
+    }
+    let kept = decls.filter(d => {
+      let unknown = mentioned_types(d)
+        .iter()
+        .find_first(n => {
+          is_type_like(n) &&
+          !declared.contains(n) &&
+          !globals.contains(n) &&
+          !abstract_ok.get(n).unwrap_or(false)
+        })
+      guard unknown is Some(n) else { return true }
+      let why = "it mentions " +
+        n +
+        ", which the imported interfaces do not define"
+      if decl_global_names(d) is [x, ..] {
+        unchecked_items.set(x, why)
+        import_skipped.push(x + " (" + why + ")")
+      }
+      false
+    })
+    if kept.length() < decls.length() {
+      decls.clear()
+      decls.append(kept)
+      again = true
     }
   }
 }

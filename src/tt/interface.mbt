@@ -16,6 +16,9 @@
 pub(all) struct Checked {
   decls : Array[String?]
   impls : Array[String?]
+  /// For each declaration, and each name of `mentioned_types`: may one who
+  /// does not know its definition take it for an abstract type?
+  abstract_ok : Array[Array[Bool]]
 }
 
 ///|
@@ -43,18 +46,229 @@ pub fn check_interface(im : Import, imports : Array[Import]) -> Checked {
       }
     }
   }
+  // the types of the interface
+  let types : Map[String, Bool] = Map([])
+  for d in r.decls {
+    match d.inner() {
+      DEnum({ name, .. })
+      | DStruct({ name, .. })
+      | DTrait({ name, .. })
+      | DOpaque(_, name, _)
+      | DDef(_, name, _, _, _) => types.set(name, true)
+      _ => ()
+    }
+  }
   let why = (f : () -> String? raise ElabError) => {
     f() catch {
       ElabError(_, msg) => Some(msg)
     }
   }
-  {
-    decls: r.decls.mapi((k, d) => {
-      why(() => interface_problem(d.inner(), "%i" + k.to_string()))
-    }),
-    impls: r.impls.mapi((k, i) => {
-      why(() => interface_impl_problem(i, "%impl" + k.to_string()))
-    }),
+  let decls = r.decls.mapi((k, d) => {
+    why(() => {
+      let x = "%i" + k.to_string()
+      match interface_problem(d.inner(), x) {
+        None => private_name(x, types)
+        w => w
+      }
+    })
+  })
+  let impls = r.impls.mapi((k, i) => {
+    why(() => {
+      let x = "%impl" + k.to_string()
+      match interface_impl_problem(i, x) {
+        None => private_name(x, types)
+        w => w
+      }
+    })
+  })
+  // the elaborator does not compare universe levels
+  if checks.val.universes {
+    in_kernel(() => {
+      for k, d in r.decls {
+        if decls[k] is None {
+          decls[k] = why(() => level_problem(d.inner(), "%i" + k.to_string()))
+        }
+      }
+      for k, i in r.impls {
+        if impls[k] is None {
+          let n = "impl$" + i.trait_name + "$" + impl_head(i.for_ty)
+          impls[k] = why(() => level_problem_fn("%impl" + k.to_string(), n))
+        }
+      }
+    }) catch {
+      ElabError(_, msg) => {
+        for k in 0..<decls.length() {
+          decls[k] = Some(decls[k].unwrap_or(msg))
+        }
+        for k in 0..<impls.length() {
+          impls[k] = Some(impls[k].unwrap_or(msg))
+        }
+      }
+    }
+  }
+  let abstract_ok = r.decls.map(d => {
+    let arities = @parser.decl_type_names(d)
+    mentioned_types(d).map(n => {
+      match (arities.get(n), globals.get(n)) {
+        (Some(k), Some(g)) => k == type_arity(n) && is_plain_type(g, k)
+        // a trait
+        _ => false
+      }
+    })
+  })
+  { decls, impls, abstract_ok, }
+}
+
+///|
+/// The item `x` of the interface was elaborated with the names of the source.
+/// If it mentions one that is not in `types`, those that the interface
+/// declares, then the importer does not know it, or takes it for another (of
+/// the Prelude).
+fn private_name(x : String, types : Map[String, Bool]) -> String? {
+  let found : Map[String, Bool] = Map([])
+  fn go(t : Tm) -> Unit {
+    if t is Global(n) {
+      let base = match n.find("::") {
+        Some(k) => n.unsafe_substring(start=0, end=k)
+        None => n
+      }
+      // (an instance is searched for by its type)
+      if is_user_def(n) &&
+        !n.has_prefix("impl$") &&
+        !n.has_prefix("%i") &&
+        !types.contains(base) {
+        found.set(n, true)
+      }
+    } else {
+      ignore(
+        tm_map(t, x => {
+          go(x)
+          x
+        }),
+      )
+    }
+  }
+
+  guard globals.get(x) is Some(g) else { return None }
+  go(zonk(0, g.ty))
+  match g.kind {
+    GData(di) =>
+      for c in di.cons {
+        if globals.get(c) is Some(g) {
+          go(zonk(0, g.ty))
+        }
+      }
+    GFunc(Some(b), _, _) => go(zonk(0, b))
+    _ => ()
+  }
+  match found.keys().to_array() {
+    [] => None
+    [n, ..] =>
+      Some("it mentions " + n + ", which is not a type of the interface")
+  }
+}
+
+///|
+/// Why the levels of the declaration `d` of the interface, elaborated under
+/// the name `x`, are not those of the source, as the kernel finds them.
+fn level_problem(d : @parser.Decl, x : String) -> String? raise ElabError {
+  match d {
+    DFn(fd) => level_problem_fn(x, fd.name)
+    DDef(_, n, _, _, _) => {
+      k_signature(x, with_body=true)
+      k_body(x)
+      level_problem_fn(x, n, body=true)
+    }
+    DEnum(ed) => level_problem_data(x, ed.name)
+    DStruct(sd) => level_problem_data(x, sd.name)
+    DTrait(td) => level_problem_data(x, td.name)
+    // (see `interface_problem`)
+    _ => None
+  }
+}
+
+///|
+/// Is the type of `x` an instance of that of `n`?
+fn level_problem_fn(
+  x : String,
+  n : String,
+  body~ : Bool = false,
+) -> String? raise ElabError {
+  k_signature(x)
+  k_signature(n)
+  let (e, g) = (kentries[x], kentries[n])
+  let shown = if body && g.body is Some(b) { b } else { g.ty }
+  let other = "in its source, " +
+    (if body { "it is " } else { "its type is " }) +
+    show_tm([], shown)
+  let from = level_goals.length()
+  let first = metas.length()
+  let ls = g.levels.map(_ => fresh_level())
+  let same = (a : Tm, b : Tm) => {
+    k_cxt(x).unify(eval([], a), eval([], subst_levels(b, g.levels, ls)))
+  }
+  try {
+    same(e.ty, g.ty)
+    if body {
+      guard (e.body, g.body) is (Some(a), Some(b)) else { return Some(other) }
+      same(a, b)
+    }
+    solve_level_goals(from, first, [], None)
+  } catch {
+    _ => return Some(other)
+  }
+  None
+}
+
+///|
+/// Do the datatypes `x` and `n` have the same types at the same levels? Their
+/// level parameters may have other names.
+fn level_problem_data(x : String, n : String) -> String? raise ElabError {
+  k_signature(x)
+  k_signature(n)
+  let other = Some("its source has other universe levels")
+  let (e, g) = (kentries[x], kentries[n])
+  guard e.levels.length() == g.levels.length() &&
+    (elab_data(x), elab_data(n)) is (Some(d1), Some(d2)) else {
+    return other
+  }
+  let from = level_goals.length()
+  let first = metas.length()
+  let ls = g.levels.map(_ => fresh_level())
+  let at = (t : Tm) => eval([], subst_levels(t, g.levels, ls))
+  try {
+    k_cxt(x).unify(eval([], e.ty), at(g.ty))
+    for k = 0; k < d1.cons.length(); k = k + 1 {
+      let (c1, c2) = (d1.cons[k], d2.cons[k])
+      guard elab_globals[c1].kind is GCon(ci) else { continue }
+      if !same_fields(
+          eval([], kentries[c1].ty),
+          at(kentries[c2].ty),
+          ci.nparams + ci.nargs,
+        ) {
+        return other
+      }
+    }
+    solve_level_goals(from, first, [], None)
+  } catch {
+    _ => return other
+  }
+  let seen : Array[Level] = []
+  for l in ls {
+    let l = l.resolve()
+    guard l is LMax(0, [(LParam(_), 0)]) && !seen.contains(l) else {
+      return other
+    }
+    seen.push(l)
+  }
+  None
+}
+
+///|
+fn elab_data(n : String) -> DataInfo? {
+  match elab_globals.get(n) {
+    Some({ kind: GData(di), .. }) => Some(di)
+    _ => None
   }
 }
 
@@ -78,15 +292,10 @@ fn interface_problem(d : @parser.Decl, x : String) -> String? raise ElabError {
     // takes it for a type of this kind, in the first universe
     DOpaque(_, n, k) => {
       guard globals.get(n) is Some(g) else { return not_defined }
-      // (the levels are what the kernel found)
-      let ty = match kentries.get(n) {
-        Some(e) => e.ty
-        None => g.ty
-      }
-      if is_plain_type(ty, k) {
+      if is_plain_type(g, k) {
         None
       } else {
-        Some("in its source, its type is " + show_tm([], ty))
+        Some("in its source, its type is " + show_tm([], kernel_type(g)))
       }
     }
     DDef(p, n, bs, ty, body) => {
@@ -127,10 +336,19 @@ fn interface_problem(d : @parser.Decl, x : String) -> String? raise ElabError {
 }
 
 ///|
-/// Is `ty` the kind of a type with `k` implicit type parameters, in the first
-/// universe when they are?
-fn is_plain_type(ty : Tm, k : Int32) -> Bool {
-  let mut ty = ty
+/// The type of `g`, with the levels that the kernel found.
+fn kernel_type(g : GEntry) -> Tm {
+  match kentries.get(g.name) {
+    Some(e) => e.ty
+    None => g.ty
+  }
+}
+
+///|
+/// Is `g` a type with `k` implicit type parameters, in the first universe
+/// when they are?
+fn is_plain_type(g : GEntry, k : Int32) -> Bool {
+  let mut ty = kernel_type(g)
   let params : Map[String, Bool] = Map([])
   for _ in 0..<k {
     guard ty is Pi(_, Impl, _, U(l), b) else { return false }

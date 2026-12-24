@@ -158,7 +158,7 @@ fn cap_binders(
       Some(n) if is_effect(n) => n
       _ => c.at(item.pos()).fail("not an effect: " + show_expr_head(item))
     }
-    let ty = check_type(c.at(item.pos()), item)
+    let ty = check_type({ ..c.at(item.pos()), in_row: true, }, item)
     bs.push((cap_name(n), Inst, ty))
     c = c.bind(cap_name(n), c.eval(ty))
   }
@@ -343,7 +343,7 @@ fn elab_handle(
     } else {
       EApp(pos, EVar(pos, e), Some(Array::make(nparams, EHole(pos))), None)
     }
-    let ty = cxt.eval(check_type(cxt, ty_e))
+    let ty = cxt.eval(check_type({ ..cxt, in_row: true, }, ty_e))
     cap_tys.push(ty)
     try_caps.push(bc.lvl)
     bc = bc.bind(cap_name(e), ty)

@@ -87,6 +87,22 @@ fn show_partial(n : String) -> String {
 }
 
 ///|
+/// The variables (a function, and a level in its body) that show that some
+/// type is inhabited. The term does not mention them, but it needs them.
+let hypotheses : Map[(String, Int32), Bool] = @percheck.map()
+
+///|
+/// `n$m` is `n`, translated (ctl.mbt).
+fn base_function(n : String) -> String {
+  let n = k_base(n)
+  if n.has_suffix("$m") {
+    n.unsafe_substring(start=0, end=n.length() - 2)
+  } else {
+    n
+  }
+}
+
+///|
 /// Is an element of the type `ty` found in the context? A small search:
 /// hypotheses, constructors, constant functions.
 fn inhabited(c : Cxt, ty0 : Val, depth : Int32) -> Bool {
@@ -99,7 +115,13 @@ fn inhabited(c : Cxt, ty0 : Val, depth : Int32) -> Bool {
     return false
   }
   for l = c.lvl - 1; l >= 0; l = l - 1 {
+    let param = (base_function(kcurrent.val), l)
+    // (its calls may loop, see `ignores_param`)
+    if ignored_params.contains(param) {
+      continue
+    }
     if inhabited_by(c, c.types[l], ty, depth) {
+      hypotheses.set(param, true)
       return true
     }
   }
@@ -202,7 +224,10 @@ fn inhabited_by(c : Cxt, hty0 : Val, ty : Val, depth : Int32) -> Bool {
           let mut k = 0
           while force(t) is VPi(_, _, _, a, cl) {
             let snap = snapshot_metas()
-            if inhabited_by(c, mut_box(d, k, a), ty, depth + 1) {
+            // (a `ctl` operation may give no value, which the type of the
+            // field does not say)
+            if !is_ctl_field(d, k) &&
+              inhabited_by(c, mut_box(d, k, a), ty, depth + 1) {
               return true
             }
             restore_metas(snap)
@@ -217,6 +242,14 @@ fn inhabited_by(c : Cxt, hty0 : Val, ty : Val, depth : Int32) -> Bool {
       }
     _ => false
   }
+}
+
+///|
+/// Is the field `k` of `d` a `ctl` operation of the effect `d`?
+fn is_ctl_field(d : String, k : Int32) -> Bool {
+  effect_decls.get(k_base(d)) is Some(ops) &&
+  k < ops.length() &&
+  effect_ops[ops[k]].ctl
 }
 
 ///|

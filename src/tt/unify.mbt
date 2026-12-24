@@ -363,15 +363,22 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
         (None, None) => raise UnifyError("different functions")
       }
     }
-    (VGlobal(a, sp, ..), other) | (other, VGlobal(a, sp, ..)) =>
-      match unfold_any(a, sp) {
-        Some(x) =>
-          match force(x) {
-            VGlobal(_, _, ..) => raise UnifyError("stuck function")
-            x2 => unify_struct(ts, x2, other)
-          }
-        None => raise UnifyError("stuck function")
+    (VGlobal(a, sp, ..), other) | (other, VGlobal(a, sp, ..)) => {
+      // (the body may be another call: a method, that of its `impl`; a
+      // function that only calls itself goes on forever)
+      let mut call = (a, sp)
+      for _ in 0..<100 {
+        match unfold_any(call.0, call.1) {
+          Some(x) =>
+            match force(x) {
+              VGlobal(b, sp, ..) => call = (b, sp)
+              x => return unify_struct(ts, x, other)
+            }
+          None => break
+        }
       }
+      raise UnifyError("stuck function")
+    }
     // `code { e }` against other code `c`: `e` against `${ c }`
     (VPrim("%quote", [(a, _), (s, _), (f, _)], ..), other)
     | (other, VPrim("%quote", [(a, _), (s, _), (f, _)], ..)) => {
