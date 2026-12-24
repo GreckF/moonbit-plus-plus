@@ -201,11 +201,11 @@ package that is not safe.
 | [Errors](errors.md) | Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught. `Nat raise E` can only be the result of a function, and cannot stand for a type variable |
 | [Algebraic effects](effects.md) | Allowed, and handlers are computed in types as usual; the results of operations are unknowns. A `try` that handles `ctl` operations cannot be written in a type: put it in a function |
 | [async](async.md) | Allowed; the type checker never runs async functions |
-| [Staging](staging.md) | Allowed; generators have to pass the checks too |
+| [Staging](staging.md) | Allowed; generators have to pass the checks too. What code gives that is not known is an unknown |
 | [Controlled unfolding](unfolding.md) | Does not affect consistency. The checks see the definitions of opaque functions |
 | [Traits](traits.md) | Allowed; recursion between `impl`s has to end too. Trait objects are in `Type(1)` |
 | `derive` | Allowed; a derived method that is not structurally recursive counts as `#partial` |
-| [Cubical type theory](cubical.md) | Univalence and higher inductive types are available; the types of the indices of a proposition must be in `Type`, `Prop` is in `Type(1)`, and the types in [`PreType`](cubical.md) have no transport |
+| [Cubical type theory](cubical.md) | Univalence and higher inductive types are available; the types of the indices of a proposition must be in `Type`, `Prop` is in `Type(1)`, and the types in [`PreType`](cubical.md) have no transport, so they are not indices of datatypes |
 | [Set-level](set-level.md) | Allowed; the K rule is consistent with having no `Glue` |
 
 ## What Is Trusted

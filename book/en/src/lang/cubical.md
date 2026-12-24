@@ -123,7 +123,9 @@ fn[A : Type, x : A, y : A] trans_refl(p : Path(x, y)) -> Path(p, trans(p, Path::
 The interval `I`, `IsOne(phi)`, `Partial(phi, A)`, `Extension(..)` and the function types made of them have no
 transport or composition: they are in `PreType`, not in `Type`. A function that returns such a type is written
 `fn P(i : I) -> PreType { .. }`. In [safe mode](safe.md) they cannot be used where transport is needed: in
-paths, `transp`, `hcomp`, the fields of datatypes, and the result of a match on a higher inductive type.
+paths, `transp`, `hcomp`, the fields and the indices of datatypes, and the result of a match on a higher
+inductive type or on a type with indices. `PreType` itself can only be the result of a function: it is not
+the type of a parameter or of a field, and it is not in `PreType`.
 
 Without a type annotation, the type of the composition is that of `base`; `hcomp[A](..)` gives it.
 

@@ -211,6 +211,10 @@ lemma inc_run(c : Code[Int]) -> inc(c).run() === c.run() + 1 { Refl }
 lemma eta(c : Code[Int]) -> code { ${c} } === c { Refl }
 ```
 
+In [safe mode](safe.md), code that is not known may read arrays, so where a program runs it, its value is an
+unknown: `{ a: c.run(), b: c.run(), p: Refl }`, with `p : a === b`, is rejected. Run it once, with
+`let x = c.run()`, and use `x`.
+
 ## Making code at run time
 
 Code can also be made at run time, and run with `run`. What the generator computes is then computed

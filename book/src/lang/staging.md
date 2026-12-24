@@ -205,6 +205,10 @@ lemma inc_run(c : Code[Int]) -> inc(c).run() === c.run() + 1 { Refl }
 lemma eta(c : Code[Int]) -> code { ${c} } === c { Refl }
 ```
 
+在[安全模式](safe.md)中，未知的代码可能读取数组，所以程序运行它得到的值是未知数：
+`{ a: c.run(), b: c.run(), p: Refl }`（其中 `p : a === b`）会被拒绝。用 `let x = c.run()` 只运行一次，再使用
+`x`。
+
 ## 在运行时生成代码
 
 代码也可以在运行时生成，并用 `run` 运行。此时生成器的计算在生成代码时完成，运行代码时不再重复：

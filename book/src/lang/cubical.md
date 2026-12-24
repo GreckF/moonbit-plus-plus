@@ -115,8 +115,8 @@ fn[A : Type, x : A, y : A] trans_refl(p : Path(x, y)) -> Path(p, trans(p, Path::
 
 区间 `I`、`IsOne(phi)`、`Partial(phi, A)`、`Extension(..)` 和由它们构成的函数类型没有传输和复合，它们在
 `PreType` 中，而不是 `Type` 中。返回这种类型的函数写作 `fn P(i : I) -> PreType { .. }`。在
-[安全模式](safe.md)中，它们不能用在需要传输的地方：路径、`transp`、`hcomp`、数据类型的字段，以及对高阶归纳类型
-的匹配的结果。
+[安全模式](safe.md)中，它们不能用在需要传输的地方：路径、`transp`、`hcomp`、数据类型的字段和索引，以及对高阶归纳类型
+或带索引的类型的匹配的结果。`PreType` 本身只能是函数的结果，不能是参数或字段的类型，也不在 `PreType` 中。
 
 没有类型标注时，复合的类型就是 `base` 的类型；也可以写 `hcomp[A](..)` 给出。
 

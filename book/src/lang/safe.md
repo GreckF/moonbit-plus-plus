@@ -188,11 +188,11 @@ moonbitlang/core/math is a MoonBit package, which has no such checks
 | [错误](errors.md) | 允许。返回证明的函数不能抛出错误，也不能有未捕获的错误。`Nat raise E` 只能是函数的结果，不能代入类型变量 |
 | [代数效应](effects.md) | 允许，处理器在类型里照常计算；操作的结果是未知数。类型中不能直接写处理 `ctl` 操作的 `try`，要放进函数 |
 | [async](async.md) | 允许；类型检查器从不运行 async 函数 |
-| [分阶段元编程](staging.md) | 允许；生成器也要通过这些检查 |
+| [分阶段元编程](staging.md) | 允许；生成器也要通过这些检查。未知的代码运行的结果是未知数 |
 | [受控展开](unfolding.md) | 不影响可靠性。这些检查会看不透明函数的定义 |
 | [trait](traits.md) | 允许；`impl` 之间的递归也要终止。trait 对象在 `Type(1)` 中 |
 | `derive` | 允许；生成的方法若不是结构递归，就当作 `#partial` |
-| [立方类型论](cubical.md) | 泛等公理、高阶归纳类型都可用；命题的索引类型必须在 `Type` 中，`Prop` 在 `Type(1)` 中，[`PreType`](cubical.md) 中的类型不能传输 |
+| [立方类型论](cubical.md) | 泛等公理、高阶归纳类型都可用；命题的索引类型必须在 `Type` 中，`Prop` 在 `Type(1)` 中，[`PreType`](cubical.md) 中的类型不能传输，也不能作数据类型的索引 |
 | [集合层面](set-level.md) | 允许；K 规则与没有 `Glue` 是一致的 |
 
 ## 可信的部分
