@@ -1057,32 +1057,6 @@ test "safe: the switches" {
 }
 
 ///|
-/// Check `src`, which imports as `@geo` a package with the interface `mbti`
-/// and the source `lib`.
-fn import_from(
-  mbti : String,
-  lib : String,
-  extensions~ : Array[String]? = Some(["safe"]),
-  src : String,
-) -> String {
-  let im : @tt.Import = {
-    pkg_alias: "geo",
-    path: "u/geo",
-    mbti,
-    extensions,
-    meanings: None,
-  }
-  try {
-    @tt.check_package([("geo.mbtpp", lib)], extensions=extensions.unwrap_or([]))
-    im.meanings = Some(@tt.package_meanings(im.path))
-    @tt.check_program("t.mbtpp", src, imports=[im])
-  } catch {
-    @tt.CheckError(msg) => return msg
-  }
-  "ok"
-}
-
-///|
 test "safe: imports" {
   let mbti =
     #|package "u/geo"

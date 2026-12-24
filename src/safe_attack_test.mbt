@@ -4426,55 +4426,6 @@ test "trait methods in statements" {
 }
 
 ///|
-/// Check `src`, which imports the packages `pkgs` (alias, interface, source),
-/// each of which imports those before it; `only`: only these; `rename`: their
-/// aliases in `src`; `exts`: the extensions of a package (`""`: of `src`);
-/// `path`: where they are.
-fn imports(
-  pkgs : Array[(String, String, String)],
-  only~ : Array[String]? = None,
-  rename~ : (String) -> String = a => a,
-  exts~ : (String) -> Array[String] = _ => ["safe"],
-  path~ : (String) -> String = a => {
-    if a == "geo" {
-      "u/geo"
-    } else {
-      "u/geo/" + a
-    }
-  },
-  src : String,
-) -> String {
-  let ims : Array[@tt.Import] = []
-  try {
-    for p in pkgs {
-      let (pkg_alias, mbti, lib) = p
-      let im : @tt.Import = {
-        pkg_alias,
-        path: path(pkg_alias),
-        mbti,
-        extensions: Some(exts(pkg_alias)),
-        meanings: None,
-      }
-      @tt.check_package(
-        [(pkg_alias + ".mbtpp", lib)],
-        imports=ims,
-        extensions=exts(pkg_alias),
-      )
-      im.meanings = Some(@tt.package_meanings(im.path))
-      ims.push(im)
-    }
-    let ims = ims
-      .filter(im => only.unwrap_or([im.pkg_alias]).contains(im.pkg_alias))
-      .map(im => { ..im, pkg_alias: rename(im.pkg_alias), })
-    let src = "#extension(" + exts("").join(", ") + ")\n" + src
-    @tt.check_program("t.mbtpp", src, imports=ims)
-  } catch {
-    @tt.CheckError(msg) => return msg
-  }
-  "ok"
-}
-
-///|
 /// `Pack` is in the second universe, which the interface does not say, or it
 /// does not say what `Pack` is.
 test "safe, attack: interfaces with other universe levels" {
