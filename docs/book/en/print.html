@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-d0c14e5f.js";
+            window.path_to_searchindex_js = "searchindex-bbbecba8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-57fce5d9.js"></script>
@@ -1330,7 +1330,9 @@ lemma upd_other(rho : (String) -&gt; Nat, p : String, q : String, m : Nat, ne : 
 it is <code>false</code>, they may still be equal). <code>ptr_deq(a, b)</code> is a <code>Known[a === b]</code>: <code>Proved(proof)</code> for
 the same object, <code>Unknown</code> otherwise (different objects may still be equal); a fast path before a
 structural comparison. Neither is computed during checking, so they give no
-proofs there.</p>
+proofs there. For floating-point numbers, and in compiled generic code for values whose type is a type
+parameter, <code>ptr_deq</code> is always <code>Unknown</code>: for MoonBit’s <code>physical_equal</code>, <code>-0.0</code> is the same as <code>0.0</code>, but
+they are not equal.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="lemma"><a class="header" href="#lemma">lemma</a></h1>
 <p>A <code>lemma</code> is the same as a <code>fn</code>, except that its result is usually a proposition. There are two forms:</p>
@@ -1664,6 +1666,9 @@ merging two lists are accepted. Local recursive functions, methods and <code>imp
 When a method of an <code>impl</code> passes that <code>impl</code> to a generic function (<code>b</code> calls <code>twice(self)</code>, and <code>twice</code> only
 uses the method <code>a</code>), the checker assumes that all its methods are called, and may reject it; write the calls
 in <code>b</code> itself then.</p>
+<p>All proofs of a proposition are equal, so what is in a proof is usually not smaller than the proof. Only an
+argument whose declared type is the proposition of the recursion, or is made of it (<code>(Nat) -&gt; Acc(..)</code>,
+<code>And(Tr, Tr)</code>), is a part of a proof.</p>
 <p>With <code>cubical</code>, a part must also have a type that is a datatype in the signature of the function, not a type
 variable: a path between types may say that the type of a part is the type of the whole.</p>
 <p>Recursion on numbers (<code>f(n - 1)</code> with <code>n : Int</code>) is not accepted, as an <code>Int</code> has no “parts”. Use <code>Nat</code> or a
@@ -1761,7 +1766,7 @@ package that is not safe.</p>
 </thead>
 <tbody>
 <tr><td><a href="#propositions-and-proofs">Propositions</a></td><td><code>Prop</code> stays impredicative. Proofs cannot be eliminated into data, including proofs inside of data</td></tr>
-<tr><td><a href="#error-handling">Errors</a></td><td>Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught</td></tr>
+<tr><td><a href="#error-handling">Errors</a></td><td>Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught. <code>Nat raise E</code> can only be the result of a function, and cannot stand for a type variable</td></tr>
 <tr><td><a href="#algebraic-effects">Algebraic effects</a></td><td>Allowed, and handlers are computed in types as usual; the results of operations are unknowns</td></tr>
 <tr><td><a href="#async-functions">async</a></td><td>Allowed; the type checker never runs async functions</td></tr>
 <tr><td><a href="#staged-metaprogramming">Staging</a></td><td>Allowed; generators have to pass the checks too</td></tr>
@@ -1816,7 +1821,9 @@ fn main {
 <li><strong>Declaration</strong>: <code>trait Name : Super1 + Super2 { method(param types) -&gt; result }</code>. The first
 parameter of a method is usually <code>Self</code>. Generic methods are written <code>fn[T] m(…)</code>.</li>
 <li><strong>Implementation</strong>: <code>impl Tr for T with m(params) { … }</code>, one per method. Generic instances:
-<code>impl[T : Show] Show for Array[T] with to_string(self) { … }</code>.</li>
+<code>impl[T : Show] Show for Array[T] with to_string(self) { … }</code>. A type implements a trait once, so
+the impls of the Prelude (such as <code>Eq for Int</code>) cannot be written again; for another one, wrap the type
+in a <code>struct</code>.</li>
 <li><strong>Bounds</strong>: <code>fn[T : Tr]</code>; multiple bounds are written <code>[T : Eq + Show]</code>.</li>
 <li><strong>Calls</strong>: <code>x.m()</code> or <code>Tr::m(x)</code>.</li>
 <li><strong>Instance search</strong>: the instances for bounds are filled in by the checker. It first looks at
@@ -2125,7 +2132,7 @@ fn main {
 </code></pre>
 <ul>
 <li><strong><code>defer e</code></strong>: runs <code>e</code> when the enclosing block is left, normally or by <code>return</code>, <code>break</code>,
-<code>continue</code> or an error.</li>
+<code>continue</code> or an error. <code>e</code> itself cannot raise errors (it can catch them with <code>try</code>).</li>
 <li><strong>Arrays</strong> are mutable: <code>xs[i] = v</code>, <code>xs.push(x)</code>.</li>
 </ul>
 <h2 id="interaction-with-type-checking"><a class="header" href="#interaction-with-type-checking">Interaction with type checking</a></h2>
@@ -2247,7 +2254,8 @@ fn main {
 <li><code>e catch { … }</code> is the same as <code>try e catch { … }</code>; <code>catch</code> must be on the same line as <code>e</code>.</li>
 <li><code>noraise { pattern =&gt; … }</code> handles the result when no error was raised. Errors raised in the
 <code>catch</code> and <code>noraise</code> arms are not caught by the same <code>try</code>.</li>
-<li><code>catch</code> arms can use or-patterns, <code>as</code> and guards.</li>
+<li><code>catch</code> arms can use or-patterns, <code>as</code> and guards. In <code>cubical</code>, their patterns cannot look into a value
+of a type with path constructors or indices; catch it as a variable, and <code>match</code> on that in the arm.</li>
 </ul>
 <h2 id="errors-as-values-of-the-logic"><a class="header" href="#errors-as-values-of-the-logic">Errors as values of the logic</a></h2>
 <p>During type checking, a call that raises an error computes to the value <code>raise e</code>. It can be written in
@@ -2298,8 +2306,10 @@ equals <code>e2</code>.</li>
 function, so no error can be built in a proof, and errors do not make the logic inconsistent.</li>
 <li>The parameters of a lemma (implicit ones included) stand for values: when a lemma is used,
 unification does not infer its implicit arguments as terms that may raise, or a lemma about values
-could be applied to errors. The implicit arguments of constructors, of types, and of <code>Id::sym</code>,
-<code>Id::trans</code>, <code>Id::cong</code> and <code>Id::subst</code> have no such restriction: these hold for every term.</li>
+could be applied to errors; the same goes for implicit arguments that are written. A constructor’s own
+implicit arguments (other than the parameters of its datatype) are values too, as a match takes them
+out. The arguments of types, the parameters of the datatype in a constructor, and the implicit arguments
+of <code>Id::sym</code>, <code>Id::trans</code>, <code>Id::cong</code> and <code>Id::subst</code> have no such restriction: these hold for every term.</li>
 <li>A function that returns a proof (a type in <code>Prop</code>) cannot declare <code>raise</code>: proofs are erased at run
 time, and the error would be lost with them.</li>
 <li>The argument of <code>raise</code> is the whole expression: <code>raise Empty === x</code> is <code>raise (Empty === x)</code>; write
@@ -2625,7 +2635,10 @@ search computed during type checking.</p>
 <code>try</code>, say): handlers are lexical, and that one is gone afterwards. Such programs are rejected.</li>
 <li>A <code>try</code> cannot handle errors and <code>ctl</code> operations together; a <code>try … catch</code> (catching errors) and
 <code>defer</code> cannot enclose code that performs <code>ctl</code> operations.</li>
-<li>Functions returning propositions (such as <code>lemma</code>s) have no effects.</li>
+<li>Functions returning propositions (such as <code>lemma</code>s) have no effects. Nor do the arguments of proofs:
+proofs are erased from the compiled program, and the assignments, errors, operations and calls that
+return <code>Unit</code> in them would not run. Give the value a name with <code>let</code> first, and pass that to the proof.</li>
+<li>Types cannot perform operations that they do not handle.</li>
 <li>Async functions cannot declare other effects.</li>
 <li>Effects cannot be used across packages.</li>
 </ul>

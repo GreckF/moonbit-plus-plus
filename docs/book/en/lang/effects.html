@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-d0c14e5f.js";
+            window.path_to_searchindex_js = "../searchindex-bbbecba8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -400,7 +400,10 @@ search computed during type checking.</p>
 <code>try</code>, say): handlers are lexical, and that one is gone afterwards. Such programs are rejected.</li>
 <li>A <code>try</code> cannot handle errors and <code>ctl</code> operations together; a <code>try … catch</code> (catching errors) and
 <code>defer</code> cannot enclose code that performs <code>ctl</code> operations.</li>
-<li>Functions returning propositions (such as <code>lemma</code>s) have no effects.</li>
+<li>Functions returning propositions (such as <code>lemma</code>s) have no effects. Nor do the arguments of proofs:
+proofs are erased from the compiled program, and the assignments, errors, operations and calls that
+return <code>Unit</code> in them would not run. Give the value a name with <code>let</code> first, and pass that to the proof.</li>
+<li>Types cannot perform operations that they do not handle.</li>
 <li>Async functions cannot declare other effects.</li>
 <li>Effects cannot be used across packages.</li>
 </ul>

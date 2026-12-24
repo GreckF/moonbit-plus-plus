@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-d0c14e5f.js";
+            window.path_to_searchindex_js = "../searchindex-bbbecba8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -301,7 +301,9 @@ lemma upd_other(rho : (String) -&gt; Nat, p : String, q : String, m : Nat, ne : 
 it is <code>false</code>, they may still be equal). <code>ptr_deq(a, b)</code> is a <code>Known[a === b]</code>: <code>Proved(proof)</code> for
 the same object, <code>Unknown</code> otherwise (different objects may still be equal); a fast path before a
 structural comparison. Neither is computed during checking, so they give no
-proofs there.</p>
+proofs there. For floating-point numbers, and in compiled generic code for values whose type is a type
+parameter, <code>ptr_deq</code> is always <code>Unknown</code>: for MoonBit’s <code>physical_equal</code>, <code>-0.0</code> is the same as <code>0.0</code>, but
+they are not equal.</p>
 
                     </main>
 

@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-d0c14e5f.js";
+            window.path_to_searchindex_js = "../searchindex-bbbecba8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -257,7 +257,8 @@ fn main {
 <li><code>e catch { … }</code> is the same as <code>try e catch { … }</code>; <code>catch</code> must be on the same line as <code>e</code>.</li>
 <li><code>noraise { pattern =&gt; … }</code> handles the result when no error was raised. Errors raised in the
 <code>catch</code> and <code>noraise</code> arms are not caught by the same <code>try</code>.</li>
-<li><code>catch</code> arms can use or-patterns, <code>as</code> and guards.</li>
+<li><code>catch</code> arms can use or-patterns, <code>as</code> and guards. In <code>cubical</code>, their patterns cannot look into a value
+of a type with path constructors or indices; catch it as a variable, and <code>match</code> on that in the arm.</li>
 </ul>
 <h2 id="errors-as-values-of-the-logic"><a class="header" href="#errors-as-values-of-the-logic">Errors as values of the logic</a></h2>
 <p>During type checking, a call that raises an error computes to the value <code>raise e</code>. It can be written in
@@ -308,8 +309,10 @@ equals <code>e2</code>.</li>
 function, so no error can be built in a proof, and errors do not make the logic inconsistent.</li>
 <li>The parameters of a lemma (implicit ones included) stand for values: when a lemma is used,
 unification does not infer its implicit arguments as terms that may raise, or a lemma about values
-could be applied to errors. The implicit arguments of constructors, of types, and of <code>Id::sym</code>,
-<code>Id::trans</code>, <code>Id::cong</code> and <code>Id::subst</code> have no such restriction: these hold for every term.</li>
+could be applied to errors; the same goes for implicit arguments that are written. A constructor’s own
+implicit arguments (other than the parameters of its datatype) are values too, as a match takes them
+out. The arguments of types, the parameters of the datatype in a constructor, and the implicit arguments
+of <code>Id::sym</code>, <code>Id::trans</code>, <code>Id::cong</code> and <code>Id::subst</code> have no such restriction: these hold for every term.</li>
 <li>A function that returns a proof (a type in <code>Prop</code>) cannot declare <code>raise</code>: proofs are erased at run
 time, and the error would be lost with them.</li>
 <li>The argument of <code>raise</code> is the whole expression: <code>raise Empty === x</code> is <code>raise (Empty === x)</code>; write

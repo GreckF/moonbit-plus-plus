@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1e7436b3.js";
+            window.path_to_searchindex_js = "../searchindex-4cbc3229.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-2f7a5de3.js"></script>
@@ -385,7 +385,9 @@ lemma all_counts_ok() -&gt; all_counts() === Cons(2, Cons(1, Cons(1, Cons(0, Nil
 离开后它已不存在。这种程序会被拒绝。</li>
 <li>一个 <code>try</code> 不能同时处理错误和 <code>ctl</code> 操作；<code>try … catch</code>（捕获错误的）和 <code>defer</code> 不能包住执行
 <code>ctl</code> 操作的代码。</li>
-<li>返回命题的函数（如 <code>lemma</code>）不能有效应。</li>
+<li>返回命题的函数（如 <code>lemma</code>）不能有效应。证明的参数也不能：证明在编译后被擦除，其中的赋值、错误、操作和
+返回 <code>Unit</code> 的调用都不会执行。先用 <code>let</code> 给这个值一个名字，再把名字传给证明。</li>
+<li>类型中不能执行没有处理的操作。</li>
 <li>async 函数不能再声明其他效应。</li>
 <li>效应不能跨包使用。</li>
 </ul>

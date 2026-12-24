@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-d0c14e5f.js";
+            window.path_to_searchindex_js = "../searchindex-bbbecba8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -264,7 +264,7 @@ fn main {
 </code></pre>
 <ul>
 <li><strong><code>defer e</code></strong>: runs <code>e</code> when the enclosing block is left, normally or by <code>return</code>, <code>break</code>,
-<code>continue</code> or an error.</li>
+<code>continue</code> or an error. <code>e</code> itself cannot raise errors (it can catch them with <code>try</code>).</li>
 <li><strong>Arrays</strong> are mutable: <code>xs[i] = v</code>, <code>xs.push(x)</code>.</li>
 </ul>
 <h2 id="interaction-with-type-checking"><a class="header" href="#interaction-with-type-checking">Interaction with type checking</a></h2>

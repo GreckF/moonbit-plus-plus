@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1e7436b3.js";
+            window.path_to_searchindex_js = "../searchindex-4cbc3229.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-2f7a5de3.js"></script>
@@ -255,7 +255,8 @@ fn main {
 <li><code>e catch { … }</code> 等同于 <code>try e catch { … }</code>，<code>catch</code> 要和 <code>e</code> 写在同一行。</li>
 <li><code>noraise { 模式 =&gt; … }</code> 处理没有出错时的结果。<code>catch</code> 和 <code>noraise</code> 分支中抛出的错误不会被同一个
 <code>try</code> 捕获。</li>
-<li><code>catch</code> 的分支可以使用或模式、<code>as</code> 和守卫。</li>
+<li><code>catch</code> 的分支可以使用或模式、<code>as</code> 和守卫。在 <code>cubical</code> 中，分支的模式不能深入带路径构造子或索引的类型的值；
+用变量捕获它，再在分支里 <code>match</code>。</li>
 </ul>
 <h2 id="错误作为逻辑中的值"><a class="header" href="#错误作为逻辑中的值">错误作为逻辑中的值</a></h2>
 <p>类型检查时，会抛出错误的调用计算为值 <code>raise e</code>。它可以写进类型，可以比较，也可以被 <code>try</code> 捕获，
@@ -301,7 +302,8 @@ fn main {
 <li>会抛出的调用和 <code>raise e</code> 只能写在类型中，例如引理的结论 <code>head(Nil) === raise Empty</code>。证明本身
 是纯的项，不能调用会抛出的函数，所以证明中造不出错误，逻辑不会因此不一致。</li>
 <li>引理的参数（包括隐式参数）代表值：调用引理时，隐式参数不会被合一推断为可能抛出的项，否则就能把
-关于值的引理用在错误上。构造子、类型，以及 <code>Id::sym</code>、<code>Id::trans</code>、<code>Id::cong</code>、<code>Id::subst</code> 的
+关于值的引理用在错误上，明确写出的隐式参数也一样。构造子自己的隐式参数（不是数据类型的参数）同样是值，因为
+匹配会取出它。类型、构造子中数据类型的参数，以及 <code>Id::sym</code>、<code>Id::trans</code>、<code>Id::cong</code>、<code>Id::subst</code> 的
 隐式参数没有这个限制，它们对任何项都成立。</li>
 <li>返回证明（<code>Prop</code> 中的类型）的函数不能声明 <code>raise</code>：证明在运行时被擦除，错误会随之丢失。</li>
 <li><code>raise</code> 的参数是整个表达式：<code>raise Empty === x</code> 是 <code>raise (Empty === x)</code>，需要写成

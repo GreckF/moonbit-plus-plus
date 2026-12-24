@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-1e7436b3.js";
+            window.path_to_searchindex_js = "searchindex-4cbc3229.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-2f7a5de3.js"></script>
@@ -1286,7 +1286,8 @@ lemma upd_other(rho : (String) -&gt; Nat, p : String, q : String, m : Nat, ne : 
 <p><code>physical_equal(a, b)</code> 是 MoonBit 的 <code>physical_equal</code>：是否是同一个对象（结果为 <code>false</code> 时两个值仍可能
 相等）。<code>ptr_deq(a, b)</code> 的结果是 <code>Known[a === b]</code>：是同一个对象时为 <code>Proved(证明)</code>，否则为 <code>Unknown</code>
 （不是同一个对象并不说明不相等），可以作为结构比较之前的快速路径。两者在检查时都不计算，所以检查时
-不能借它们得到证明。</p>
+不能借它们得到证明。对于浮点数，以及编译后的泛型代码中类型为类型参数的值，<code>ptr_deq</code> 总是 <code>Unknown</code>：
+MoonBit 的 <code>physical_equal</code> 认为 <code>-0.0</code> 与 <code>0.0</code> 相同，但它们不相等。</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="lemma"><a class="header" href="#lemma">lemma</a></h1>
 <p><code>lemma</code> 与 <code>fn</code> 相同，只是结果通常是命题。有两种写法：</p>
@@ -1605,6 +1606,8 @@ fn main {
 size-change 原理，所以 Ackermann 函数和归并都能通过。局部递归函数、方法和 <code>impl</code> 也在检查范围内。
 <code>impl</code> 的方法把 <code>impl</code> 自己传给泛型函数（在 <code>b</code> 中调用 <code>twice(self)</code>，而 <code>twice</code> 只用到方法 <code>a</code>）时，检查器
 认为所有方法都会被调用，可能因此拒绝；这时把用到的方法直接写在 <code>b</code> 里。</p>
+<p>一个命题的证明都相等，所以证明的一部分通常不比整个证明小。只有声明的类型就是正在递归的命题（或者由它构成，如
+<code>(Nat) -&gt; Acc(..)</code>、<code>And(Tr, Tr)</code>）的参数，才算证明的“一部分”。</p>
 <p>在 <code>cubical</code> 中，“一部分”的类型还必须在函数签名中就是数据类型，不能是类型变量：类型之间的路径可以说明一部分的
 类型就是整体的类型。</p>
 <p>在数上递归（<code>f(n - 1)</code>，<code>n : Int</code>）不会被接受，因为 <code>Int</code> 没有“部分”。可以改用 <code>Nat</code> 或循环，或者写
@@ -1695,7 +1698,7 @@ moonbitlang/core/math is a MoonBit package, which has no such checks
 </thead>
 <tbody>
 <tr><td><a href="#命题与证明">命题</a></td><td><code>Prop</code> 仍是非直谓的。证明不能消去到数据，包括作为数据一部分的证明</td></tr>
-<tr><td><a href="#错误处理">错误</a></td><td>允许。返回证明的函数不能抛出错误，也不能有未捕获的错误</td></tr>
+<tr><td><a href="#错误处理">错误</a></td><td>允许。返回证明的函数不能抛出错误，也不能有未捕获的错误。<code>Nat raise E</code> 只能是函数的结果，不能代入类型变量</td></tr>
 <tr><td><a href="#代数效应">代数效应</a></td><td>允许，处理器在类型里照常计算；操作的结果是未知数</td></tr>
 <tr><td><a href="#async-函数">async</a></td><td>允许；类型检查器从不运行 async 函数</td></tr>
 <tr><td><a href="#分阶段元编程">分阶段元编程</a></td><td>允许；生成器也要通过这些检查</td></tr>
@@ -1749,7 +1752,8 @@ fn main {
 <li><strong>声明</strong>：<code>trait Name : Super1 + Super2 { 方法(参数类型) -&gt; 结果 }</code>，方法的第一个参数通常是
 <code>Self</code>。泛型方法写 <code>fn[T] m(…)</code>。</li>
 <li><strong>实现</strong>：<code>impl Tr for T with m(参数) { … }</code>，每个方法一条。泛型实例：
-<code>impl[T : Show] Show for Array[T] with to_string(self) { … }</code>。</li>
+<code>impl[T : Show] Show for Array[T] with to_string(self) { … }</code>。一个类型只能实现一个 trait 一次，所以不能
+重新实现 Prelude 已有的（如 <code>Eq for Int</code>）；需要另一种实现时，用 <code>struct</code> 包装这个类型。</li>
 <li><strong>约束</strong>：<code>fn[T : Tr]</code>，多个约束 <code>[T : Eq + Show]</code>。</li>
 <li><strong>调用</strong>：<code>x.m()</code> 或 <code>Tr::m(x)</code>。</li>
 <li><strong>实例搜索</strong>：约束对应的实例由检查器自动填充：先找局部约束（以及它们的父 trait），再找全局
@@ -2035,7 +2039,8 @@ fn main {
 }
 </code></pre>
 <ul>
-<li><strong><code>defer e</code></strong>：离开所在的块时执行 <code>e</code>，无论是正常结束、<code>return</code>、<code>break</code>、<code>continue</code> 还是出错。</li>
+<li><strong><code>defer e</code></strong>：离开所在的块时执行 <code>e</code>，无论是正常结束、<code>return</code>、<code>break</code>、<code>continue</code> 还是出错。
+<code>e</code> 本身不能抛出错误（可以在其中用 <code>try</code> 捕获）。</li>
 <li><strong>数组</strong>是可变的：<code>xs[i] = v</code>、<code>xs.push(x)</code>。</li>
 </ul>
 <h2 id="与类型检查的关系"><a class="header" href="#与类型检查的关系">与类型检查的关系</a></h2>
@@ -2151,7 +2156,8 @@ fn main {
 <li><code>e catch { … }</code> 等同于 <code>try e catch { … }</code>，<code>catch</code> 要和 <code>e</code> 写在同一行。</li>
 <li><code>noraise { 模式 =&gt; … }</code> 处理没有出错时的结果。<code>catch</code> 和 <code>noraise</code> 分支中抛出的错误不会被同一个
 <code>try</code> 捕获。</li>
-<li><code>catch</code> 的分支可以使用或模式、<code>as</code> 和守卫。</li>
+<li><code>catch</code> 的分支可以使用或模式、<code>as</code> 和守卫。在 <code>cubical</code> 中，分支的模式不能深入带路径构造子或索引的类型的值；
+用变量捕获它，再在分支里 <code>match</code>。</li>
 </ul>
 <h2 id="错误作为逻辑中的值"><a class="header" href="#错误作为逻辑中的值">错误作为逻辑中的值</a></h2>
 <p>类型检查时，会抛出错误的调用计算为值 <code>raise e</code>。它可以写进类型，可以比较，也可以被 <code>try</code> 捕获，
@@ -2197,7 +2203,8 @@ fn main {
 <li>会抛出的调用和 <code>raise e</code> 只能写在类型中，例如引理的结论 <code>head(Nil) === raise Empty</code>。证明本身
 是纯的项，不能调用会抛出的函数，所以证明中造不出错误，逻辑不会因此不一致。</li>
 <li>引理的参数（包括隐式参数）代表值：调用引理时，隐式参数不会被合一推断为可能抛出的项，否则就能把
-关于值的引理用在错误上。构造子、类型，以及 <code>Id::sym</code>、<code>Id::trans</code>、<code>Id::cong</code>、<code>Id::subst</code> 的
+关于值的引理用在错误上，明确写出的隐式参数也一样。构造子自己的隐式参数（不是数据类型的参数）同样是值，因为
+匹配会取出它。类型、构造子中数据类型的参数，以及 <code>Id::sym</code>、<code>Id::trans</code>、<code>Id::cong</code>、<code>Id::subst</code> 的
 隐式参数没有这个限制，它们对任何项都成立。</li>
 <li>返回证明（<code>Prop</code> 中的类型）的函数不能声明 <code>raise</code>：证明在运行时被擦除，错误会随之丢失。</li>
 <li><code>raise</code> 的参数是整个表达式：<code>raise Empty === x</code> 是 <code>raise (Empty === x)</code>，需要写成
@@ -2502,7 +2509,9 @@ lemma all_counts_ok() -&gt; all_counts() === Cons(2, Cons(1, Cons(1, Cons(0, Nil
 离开后它已不存在。这种程序会被拒绝。</li>
 <li>一个 <code>try</code> 不能同时处理错误和 <code>ctl</code> 操作；<code>try … catch</code>（捕获错误的）和 <code>defer</code> 不能包住执行
 <code>ctl</code> 操作的代码。</li>
-<li>返回命题的函数（如 <code>lemma</code>）不能有效应。</li>
+<li>返回命题的函数（如 <code>lemma</code>）不能有效应。证明的参数也不能：证明在编译后被擦除，其中的赋值、错误、操作和
+返回 <code>Unit</code> 的调用都不会执行。先用 <code>let</code> 给这个值一个名字，再把名字传给证明。</li>
+<li>类型中不能执行没有处理的操作。</li>
 <li>async 函数不能再声明其他效应。</li>
 <li>效应不能跨包使用。</li>
 </ul>

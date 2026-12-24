@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1e7436b3.js";
+            window.path_to_searchindex_js = "../searchindex-4cbc3229.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-2f7a5de3.js"></script>
@@ -216,7 +216,8 @@ fn main {
 <li><strong>声明</strong>：<code>trait Name : Super1 + Super2 { 方法(参数类型) -&gt; 结果 }</code>，方法的第一个参数通常是
 <code>Self</code>。泛型方法写 <code>fn[T] m(…)</code>。</li>
 <li><strong>实现</strong>：<code>impl Tr for T with m(参数) { … }</code>，每个方法一条。泛型实例：
-<code>impl[T : Show] Show for Array[T] with to_string(self) { … }</code>。</li>
+<code>impl[T : Show] Show for Array[T] with to_string(self) { … }</code>。一个类型只能实现一个 trait 一次，所以不能
+重新实现 Prelude 已有的（如 <code>Eq for Int</code>）；需要另一种实现时，用 <code>struct</code> 包装这个类型。</li>
 <li><strong>约束</strong>：<code>fn[T : Tr]</code>，多个约束 <code>[T : Eq + Show]</code>。</li>
 <li><strong>调用</strong>：<code>x.m()</code> 或 <code>Tr::m(x)</code>。</li>
 <li><strong>实例搜索</strong>：约束对应的实例由检查器自动填充：先找局部约束（以及它们的父 trait），再找全局

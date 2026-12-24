@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-d0c14e5f.js";
+            window.path_to_searchindex_js = "../searchindex-bbbecba8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -247,6 +247,9 @@ merging two lists are accepted. Local recursive functions, methods and <code>imp
 When a method of an <code>impl</code> passes that <code>impl</code> to a generic function (<code>b</code> calls <code>twice(self)</code>, and <code>twice</code> only
 uses the method <code>a</code>), the checker assumes that all its methods are called, and may reject it; write the calls
 in <code>b</code> itself then.</p>
+<p>All proofs of a proposition are equal, so what is in a proof is usually not smaller than the proof. Only an
+argument whose declared type is the proposition of the recursion, or is made of it (<code>(Nat) -&gt; Acc(..)</code>,
+<code>And(Tr, Tr)</code>), is a part of a proof.</p>
 <p>With <code>cubical</code>, a part must also have a type that is a datatype in the signature of the function, not a type
 variable: a path between types may say that the type of a part is the type of the whole.</p>
 <p>Recursion on numbers (<code>f(n - 1)</code> with <code>n : Int</code>) is not accepted, as an <code>Int</code> has no “parts”. Use <code>Nat</code> or a
@@ -344,7 +347,7 @@ package that is not safe.</p>
 </thead>
 <tbody>
 <tr><td><a href="proofs.html">Propositions</a></td><td><code>Prop</code> stays impredicative. Proofs cannot be eliminated into data, including proofs inside of data</td></tr>
-<tr><td><a href="errors.html">Errors</a></td><td>Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught</td></tr>
+<tr><td><a href="errors.html">Errors</a></td><td>Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught. <code>Nat raise E</code> can only be the result of a function, and cannot stand for a type variable</td></tr>
 <tr><td><a href="effects.html">Algebraic effects</a></td><td>Allowed, and handlers are computed in types as usual; the results of operations are unknowns</td></tr>
 <tr><td><a href="async.html">async</a></td><td>Allowed; the type checker never runs async functions</td></tr>
 <tr><td><a href="staging.html">Staging</a></td><td>Allowed; generators have to pass the checks too</td></tr>

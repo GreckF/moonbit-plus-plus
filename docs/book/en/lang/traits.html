@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-d0c14e5f.js";
+            window.path_to_searchindex_js = "../searchindex-bbbecba8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -216,7 +216,9 @@ fn main {
 <li><strong>Declaration</strong>: <code>trait Name : Super1 + Super2 { method(param types) -&gt; result }</code>. The first
 parameter of a method is usually <code>Self</code>. Generic methods are written <code>fn[T] m(…)</code>.</li>
 <li><strong>Implementation</strong>: <code>impl Tr for T with m(params) { … }</code>, one per method. Generic instances:
-<code>impl[T : Show] Show for Array[T] with to_string(self) { … }</code>.</li>
+<code>impl[T : Show] Show for Array[T] with to_string(self) { … }</code>. A type implements a trait once, so
+the impls of the Prelude (such as <code>Eq for Int</code>) cannot be written again; for another one, wrap the type
+in a <code>struct</code>.</li>
 <li><strong>Bounds</strong>: <code>fn[T : Tr]</code>; multiple bounds are written <code>[T : Eq + Show]</code>.</li>
 <li><strong>Calls</strong>: <code>x.m()</code> or <code>Tr::m(x)</code>.</li>
 <li><strong>Instance search</strong>: the instances for bounds are filled in by the checker. It first looks at
