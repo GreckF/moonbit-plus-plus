@@ -29,15 +29,18 @@ priv struct Part {
   smaller : Bool
   /// A function whose results are parts too.
   fun : Bool
-  /// Its type, in `cubical` (see termination_types.mbt).
+  /// Its type (see termination_types.mbt).
   ty : Val?
+  /// The datatypes whose values in it are parts, also if they are proofs
+  /// (see termination_proofs.mbt).
+  follow : Map[String, Bool]
 }
 
 ///|
 /// What is known about a variable.
 priv struct SlotInfo {
   part : Part?
-  /// Its type, in `cubical`, also if it is not a part.
+  /// Its type, also if it is not a part.
   ty : Val?
   /// The constructor pattern it is the slot of, and the slots of its explicit
   /// arguments.
@@ -74,6 +77,10 @@ priv struct CallWalk {
   out : Array[CallSite]
   /// The number of unknown values made.
   fresh : Ref[Int32]
+  /// The variables that are propositions, or families of them.
+  props : Map[Int32, Bool]
+  /// What `reach` found.
+  reached : Map[String, Map[String, Bool]]
 }
 
 ///|
@@ -224,6 +231,7 @@ fn CallWalk::part(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Part? {
             Some(p) => {
               let fun = fun_field(d + "::mk", k)
               let ty = self.field_type(p.ty, d + "::mk", k)
+              guard self.inside(p, d, ty) is Some(p) else { return None }
               if args.length() == np + 1 {
                 self.typed({ ..p, smaller: true, fun, }, ty)
               } else if fun {
@@ -277,6 +285,8 @@ fn CallWalk::not_above(
       } else if k > l &&
         k <= env[l].last &&
         explicit_below(env, k, l) &&
+        // (what is in a proof may not be smaller)
+        env[k].part is Some(_) &&
         self.says_same(env[k].ty, env[l].ty) {
         Some(true)
       } else {
@@ -328,6 +338,11 @@ fn struct_field(f : String) -> (String, Int32)? {
 }
 
 ///|
+fn data_of(c : String) -> String {
+  con_info(c).map(ci => ci.data).unwrap_or("")
+}
+
+///|
 /// The slots of a pattern for a value that is `p`; `t` is the value when it
 /// is known.
 fn CallWalk::bind_pat(
@@ -370,7 +385,11 @@ fn CallWalk::bind_pat(
           (Some(args), _) => (self.part(outer, args[k].0), Some(args[k].0))
           (None, Some(p)) =>
             (
-              self.typed({ ..p, smaller: true, fun: fun_field(c, k), }, fty),
+              match self.inside(p, data_of(c), fty) {
+                Some(p) =>
+                  self.typed({ ..p, smaller: true, fun: fun_field(c, k), }, fty)
+                None => None
+              },
               None,
             )
           (None, None) => (None, None)
@@ -556,13 +575,27 @@ fn calls_of(node : String, body : Tm) -> (Int32, Array[CallSite]) {
     n = n + 1
     b = b2
   }
-  let w : CallWalk = { nparams: n, out: [], fresh: Ref(0), }
-  let env = w
-    .param_types(node, n)
-    .mapi((k, ty) => {
-      let p = { param: k, smaller: false, fun: false, ty: None, }
-      slot_info(w.typed(p, ty), ty~)
-    })
+  let w : CallWalk = {
+    nparams: n,
+    out: [],
+    fresh: Ref(0),
+    props: Map([]),
+    reached: Map([]),
+  }
+  let types = w.param_types(node, n)
+  for k = 0; k < types.length(); k = k + 1 {
+    if types[k] is Some(ty) {
+      w.note_prop(k, ty)
+    }
+  }
+  let env = types.mapi((k, ty) => {
+    let follow = match ty {
+      Some(ty) => w.followed(ty, None)
+      None => Map([])
+    }
+    let p = { param: k, smaller: false, fun: false, ty: None, follow, }
+    slot_info(w.typed(p, ty), ty~)
+  })
   w.walk(env, b)
   (env.length(), w.out)
 }

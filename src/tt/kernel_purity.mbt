@@ -181,13 +181,14 @@ fn reads_state(n : String) -> Bool {
   let todo = [n]
   let mut found = false
   while !found && todo.pop() is Some(m) {
-    if mut_fields.contains(m) {
+    if mut_fields.contains(m) || foreign_muts.contains(m) {
       found = true
       break
     }
     match table.get(m) {
       Some({ kind: GPrim(p, _), .. }) =>
-        found = p is ("%array_get" | "%array_length" | "%physical_equal") ||
+        found = p
+          is ("%array_get" | "%array_length" | "%physical_equal" | "%ptr_deq") ||
           (p.has_prefix("@mbt:") && !(global_files.get(m) is Some("<prelude>")))
       // (a constant is computed once)
       Some({ kind: GFunc(Some(b), _, k), .. }) if k > 0 => {

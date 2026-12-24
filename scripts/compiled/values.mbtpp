@@ -1,0 +1,31 @@
+#extension(safe)
+// errors in generators and in `defer`, and what proofs do not run
+suberror Er { Er }
+suberror Boom { Boom(Int) }
+
+fn gen(ok : Bool) -> Code[Int] raise Er { if ok { code { 7 } } else { raise Er } }
+fn code_or_zero(ok : Bool) -> Code[Int] {
+  try { code { 1 + ${ gen(ok) } } } catch { _ => code { 0 } }
+}
+
+
+fn triv(n : Int) -> 0 === 0 { Refl }
+fn counts() -> Int {
+  let mut x = 0
+  let y = { x = 1; x }
+  let p = triv(y)
+  let q : 0 === 0 = { let z = 3; triv(z) }
+  match p { Refl => x + y }
+}
+
+fn cleanup() -> Int raise Boom {
+  defer println("bye")
+  raise Boom(4)
+}
+
+fn main {
+  println(code_or_zero(true).run())
+  println(code_or_zero(false).run())
+  println(counts())
+  println(try { cleanup() } catch { Boom(n) => n })
+}

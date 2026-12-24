@@ -391,7 +391,7 @@ test "safe, attack: a replaced function of the Prelude does not change its axiom
     content=(
       #|t.mbtpp:3:39: error: type mismatch
       #|  expected: Int::op_equal$prelude(0, 1) === true
-      #|  actual:   ?872(_) === ?872(_)
+      #|  actual:   ?864(_) === ?864(_)
     ),
   )
   inspect(
@@ -408,23 +408,7 @@ test "safe, attack: a replaced function of the Prelude does not change its axiom
     content=(
       #|t.mbtpp:3:39: error: type mismatch
       #|  expected: Int::op_equal$prelude(0, 1) === true
-      #|  actual:   ?1136(_) === ?1136(_)
-    ),
-  )
-  inspect(
-    attack(
-      "safe",
-      (
-        #|fn[T] physical_equal(a : T, b : T) -> Bool { true }
-        #|lemma ax() -> 0 === 1 { physical_equal_sound(Refl) }
-        #|lemma no(e : 0 === 1) -> False { match e { } }
-        #|lemma bad() -> False { no(ax()) }
-      ),
-    ),
-    content=(
-      #|t.mbtpp:3:46: error: type mismatch
-      #|  expected: physical_equal$prelude(0, 1) === true
-      #|  actual:   ?874(_) === ?874(_)
+      #|  actual:   ?1128(_) === ?1128(_)
     ),
   )
 }
@@ -1067,7 +1051,7 @@ test "safe, attack: matches with other patterns are not equal" {
     content=(
       #|t.mbtpp:4:39: error: type mismatch
       #|  expected: f(b) === g(b)
-      #|  actual:   ?870(b) === ?870(b)
+      #|  actual:   ?862(b) === ?862(b)
     ),
   )
   inspect(
@@ -1084,7 +1068,7 @@ test "safe, attack: matches with other patterns are not equal" {
     content=(
       #|t.mbtpp:6:38: error: type mismatch
       #|  expected: f(b) === g(b)
-      #|  actual:   ?870(b) === ?870(b)
+      #|  actual:   ?862(b) === ?862(b)
     ),
   )
   inspect(
@@ -1101,7 +1085,7 @@ test "safe, attack: matches with other patterns are not equal" {
     content=(
       #|t.mbtpp:6:38: error: type mismatch
       #|  expected: f(b) === g(b)
-      #|  actual:   ?870(b) === ?870(b)
+      #|  actual:   ?862(b) === ?862(b)
     ),
   )
   inspect(
@@ -1121,7 +1105,7 @@ test "safe, attack: matches with other patterns are not equal" {
     content=(
       #|t.mbtpp:9:39: error: type mismatch
       #|  expected: f(b) === g(b)
-      #|  actual:   ?870(b) === ?870(b)
+      #|  actual:   ?862(b) === ?862(b)
     ),
   )
 }
@@ -1191,7 +1175,7 @@ test "safe, attack: an unknown function may raise" {
     content=(
       #|t.mbtpp:4:32: error: type mismatch
       #|  expected: (try { let _ = u(()); 1 } catch { _ => 0 }) === 1
-      #|  actual:   ?870(u) === ?870(u)
+      #|  actual:   ?862(u) === ?862(u)
     ),
   )
   inspect(
@@ -1209,7 +1193,7 @@ test "safe, attack: an unknown function may raise" {
     content=(
       #|t.mbtpp:5:49: error: type mismatch
       #|  expected: g(u) === 1
-      #|  actual:   ?872(u) === ?872(u)
+      #|  actual:   ?864(u) === ?864(u)
     ),
   )
   inspect(
@@ -1228,7 +1212,7 @@ test "safe, attack: an unknown function may raise" {
     content=(
       #|t.mbtpp:6:33: error: type mismatch
       #|  expected: g(u) === 1
-      #|  actual:   ?870(u) === ?870(u)
+      #|  actual:   ?862(u) === ?862(u)
     ),
   )
   inspect(
@@ -1247,7 +1231,7 @@ test "safe, attack: an unknown function may raise" {
     content=(
       #|t.mbtpp:6:39: error: type mismatch
       #|  expected: g(x) === 1
-      #|  actual:   ?874(A, _inst_A, x) === ?874(A, _inst_A, x)
+      #|  actual:   ?866(A, _inst_A, x) === ?866(A, _inst_A, x)
     ),
   )
   inspect(
@@ -1262,7 +1246,7 @@ test "safe, attack: an unknown function may raise" {
     content=(
       #|t.mbtpp:4:45: error: type mismatch
       #|  expected: g(u) === 1
-      #|  actual:   ?873(e, u) === ?873(e, u)
+      #|  actual:   ?865(e, u) === ?865(e, u)
     ),
   )
   inspect(
@@ -1281,7 +1265,7 @@ test "safe, attack: an unknown function may raise" {
     content=(
       #|t.mbtpp:7:13: error: type mismatch
       #|  expected: (try { let _ = _(()); 1 } catch { _ => 0 }) === 1
-      #|  actual:   ?873(_) === ?873(_)
+      #|  actual:   ?865(_) === ?865(_)
     ),
   )
   inspect(
@@ -1302,7 +1286,7 @@ test "safe, attack: an unknown function may raise" {
     content=(
       #|t.mbtpp:10:49: error: type mismatch
       #|  expected: g(u) === 1
-      #|  actual:   ?872(u) === ?872(u)
+      #|  actual:   ?864(u) === ?864(u)
     ),
   )
   inspect(
@@ -1321,7 +1305,7 @@ test "safe, attack: an unknown function may raise" {
     content=(
       #|t.mbtpp:7:79: error: type mismatch
       #|  expected: g(u, 0) === 1
-      #|  actual:   ?872(u) === ?872(u)
+      #|  actual:   ?864(u) === ?864(u)
     ),
   )
   inspect(
@@ -1348,6 +1332,562 @@ test "safe, attack: an unknown function may raise" {
     ),
     content=(
       #|ok
+    ),
+  )
+}
+
+///|
+/// All proofs of a proposition are equal, so a part of a proof is not smaller than
+/// it, unless its declared type says that it is one of the proofs being followed
+/// (termination_proofs.mbt).
+test "safe, attack: proofs have no size" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Box : (Prop) -> Prop { MkB[P : Prop](x : P) : Box(P) }
+        #|enum Bad : Prop { Mk(f : (P : Prop) -> (P) -> Box(P)) }
+        #|lemma lp(b : Bad) -> False { match b { Mk(f) => match f(Bad)(b) { MkB[_](x) => lp(x) } } }
+        #|lemma bad() -> False { lp(Mk((P) => (x) => MkB(x))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: cannot show that lp terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum G : Type { MkG(f : (P : Prop) -> (P) -> Box(P)) }
+        #|enum Box : (Prop) -> Prop { MkB[P : Prop](x : P) : Box(P) }
+        #|enum Bad : Prop { Mk(g : G) }
+        #|lemma lp(b : Bad) -> False { match b { Mk(MkG(f)) => match f(Bad)(b) { MkB[_](x) => lp(x) } } }
+        #|lemma bad() -> False { lp(Mk(MkG((P) => (x) => MkB(x)))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:1: error: cannot show that lp terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Bad { Mk(f : (P : Prop) -> (P) -> Bad)
+        #| Mk2[P : Prop](x : P) }
+        #|enum Good : (Bad) -> Type(1) { G(f : (P : Prop) -> (P) -> Bad, e : (P : Prop) -> (x : P) -> f(P)(x) === Bad::Mk2[P](x)) : Good(Bad::Mk(f)) }
+        #|enum GB : Prop { MkGB(b : Bad, h : Good(b)) }
+        #|lemma lp(b : Bad, h : Good(b)) -> False {
+        #|  match h { G(f, e) => go(f(GB)(MkGB(b, h)), e(GB)(MkGB(b, h))) }
+        #|}
+        #|lemma go(d : Bad, e : d === Bad::Mk2[GB](MkGB(b0(), h0()))) -> False { match d { Mk(_) => match e { }
+        #| Mk2[p](x) => match e { Refl => match x { MkGB(b, h) => lp(b, h) } } } }
+        #|fn b0() -> Bad { Bad::Mk((P) => (x) => Bad::Mk2[P](x)) }
+        #|fn h0() -> Good(b0()) { G((P) => (x) => Bad::Mk2[P](x), (P) => (x) => Refl) }
+        #|lemma bad() -> False { lp(b0(), h0()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: cannot show that lp, go terminate: when they call each other, it must be on parts of their arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum IsBad : (Prop) -> Prop { Is(P : Prop, k : (P) -> False) : IsBad(P) }
+        #|enum Dyn { D[P : Prop](x : P) }
+        #|enum T : (Prop) -> Type { TI[P : Prop](x : P) : T(P) }
+        #|enum Bad : Prop { Mk(f : (P : Prop) -> (P) -> T(P)) }
+        #|lemma lp(b : Bad) -> False { match b { Mk(f) => match f(Bad)(b) { TI[_](x) => lp(x) } } }
+        #|lemma bad() -> False { lp(Mk((P) => (x) => TI(x))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: cannot show that lp terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Box : (Prop) -> Prop { MkB[P : Prop](x : P) : Box(P) }
+        #|struct Bad0 { f : (P : Prop) -> (P) -> Box(P) }
+        #|enum Bad : Prop { Mk(g : Bad0) }
+        #|lemma lp(b : Bad) -> False { match b { Mk(g) => match (g.f)(Bad)(b) { MkB[_](x) => lp(x) } } }
+        #|lemma bad() -> False { lp(Mk({ f: (P) => (x) => MkB(x) })) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:1: error: cannot show that lp terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Box : (Prop) -> Prop { MkB[P : Prop](x : P) : Box(P) }
+        #|enum And(A : Prop, B : Prop) : Prop { Both(A, B) }
+        #|enum Bad : Prop { Mk(f : (P : Prop) -> (P) -> And(Box(P), Bad))
+        #| Stop }
+        #|lemma lp(b : Bad) -> False { match b { Mk(f) => match f(Bad)(b) { Both(x, _) => match x { MkB[_](y) => lp(y) } }
+        #| Stop => lp(b) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: cannot show that lp terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Box(P : Prop) : Prop { MkB(P) }
+        #|enum And(A : Prop, B : Prop) : Prop { Both(A, B) }
+        #|enum Bad : Prop { Mk(f : (P : Prop) -> (P) -> And(Box(P), Unit0)) }
+        #|enum Unit0 : Prop { U0 }
+        #|lemma lp(b : Bad) -> False { match b { Mk(f) => match f(Bad)(b) { Both(x, _) => match x { MkB(y) => lp(y) } } } }
+        #|lemma bad() -> False { lp(Mk((_) => (x) => Both(MkB(x), U0))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: cannot show that lp terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Ev : (Nat) -> Prop { E0 : Ev(0)
+        #| E2[n : Nat](Ev(n)) : Ev(S(S(n))) }
+        #|lemma ev[n : Nat](e : Ev(n)) -> True0 { match e { E0 => T0
+        #| E2(r) => ev(r) } }
+        #|enum True0 : Prop { T0 }
+        #|enum Ac[A](R : (A) -> (A) -> Prop) : (A) -> Prop { AI[x : A](h : (y : A) -> (R(y)(x)) -> Ac[A](R)(y)) : Ac[A](R)(x) }
+        #|lemma acc_t[A, R : (A) -> (A) -> Prop, x : A](a : Ac[A](R)(x)) -> True0 { T0 }
+        #|enum And(A : Prop, B : Prop) : Prop { Both(A, B) }
+        #|enum Tr : Prop { Nd(And(Tr, And(Tr, Tr)))
+        #| Le }
+        #|lemma tr(t : Tr) -> True0 { match t { Nd(Both(a, Both(b, _))) => match tr(a) { T0 => tr(b) }
+        #| Le => T0 } }
+        #|struct Wr { t : Tr
+        #| n : Nat }
+        #|lemma wr(w : Wr) -> True0 { tr(w.t) }
+        #|enum WW : Prop { WI(f : (Nat) -> WW)
+        #| WE }
+        #|lemma ww(w : WW) -> True0 { match w { WI(f) => ww(f(0))
+        #| WE => T0 } }
+        #|enum Ord { OZ
+        #| OL((Nat) -> Ord) }
+        #|fn oh(o : Ord) -> Nat { match o { OZ => 0
+        #| OL(f) => S(oh(f(0))) } }
+        #|lemma[A, R : (A) -> (A) -> Prop, x : A] acc_ind(a : Ac[A](R)(x), P : (A) -> Prop, st : (z : A) -> ((y : A) -> (R(y)(z)) -> P(y)) -> P(z)) -> P(x) { match a { AI[z](h) => st(z)((y) => (r) => acc_ind(h(y)(r), P, st)) } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// A lemma takes its implicit arguments for values, and so does a match on a
+/// constructor that has one: neither can be `raise e`.
+test "safe, attack: implicit arguments are values" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|enum Ex : (False) -> Prop { Mk[p : False] : Ex(p) }
+        #|lemma bad() -> False { match (Mk : Ex((raise Er : False))) { Mk[p] => p } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:31: error: type mismatch
+      #|  expected: Ex(raise Er)
+      #|  actual:   Ex(?861(_))
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|enum Empty { }
+        #|enum Ex : (Empty) -> Type { Mk[p : Empty] : Ex(p) }
+        #|fn ex() -> Ex((raise Er : Empty)) { Mk }
+        #|fn bad() -> Empty { match ex() { Mk[p] => p } }
+        #|fn main { let _ = bad()
+        #| println("unreachable") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:37: error: type mismatch
+      #|  expected: Ex(raise Er)
+      #|  actual:   Ex(?861(_))
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|fn f(n : Nat) -> Nat raise Er { raise Er }
+        #|lemma no(x : Nat, h : x === f(0)) -> False { match x { Z => match h { }
+        #| S(_) => match h { } } }
+        #|#opaque
+        #|fn[x : Nat] no2(h : x === f(0)) -> False { no(x, h) }
+        #|fn[p : False] getf(h : p === p) -> False { p }
+        #|lemma bad() -> False { getf((Refl : no2[f(0)](Refl) === no2[f(0)](Refl))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:40: error: an implicit argument is a value, but f(0) may raise an error
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|enum Empty { }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|enum Ex { Mk[x : Empty](x === x) }
+        #|fn z() -> Empty raise Er { raise Er }
+        #|fn un(e : Ex) -> Empty { match e { Mk[x](_) => x } }
+        #|fn bad() -> Empty { un(Ex::Mk((Refl : z() === z()))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:37: error: type mismatch
+      #|  expected: ?861(_) === ?861(_)
+      #|  actual:   z(()) === z(())
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|enum Empty { }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|fn z() -> Empty raise Er { raise Er }
+        #|fn[A, x : A] idd(h : x === x) -> x === x { h }
+        #|lemma ok() -> z() === z() { Refl }
+        #|lemma ok2() -> z() === z() { idd(ok()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:36: error: type mismatch
+      #|  expected: ?865(_) === ?865(_)
+      #|  actual:   z(()) === z(())
+    ),
+  )
+}
+
+///|
+/// The value of an operation may not exist: its handler may not resume, or there
+/// may be none.
+test "safe, attack: effects in types and in proofs" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Empty { }
+        #|effect E { ctl Get() -> Empty }
+        #|struct W { p : False }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|fn[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|fn t() -> Option[W] { try { Some({ p: getf((Refl : perform Get() === perform Get())) }) } catch { Get() => None } }
+        #|fn P(o : Option[W]) -> Prop { match o { Some(_) => False
+        #| None => 0 === 0 } }
+        #|lemma get(o : Option[W]) -> P(o) { match o { Some(w) => w.p
+        #| None => Refl } }
+        #|lemma bad() -> False { get(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:52: error: this performs E, which is not handled here and not in the effects of the function (add `!E` to its type)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Empty { }
+        #|effect E { ctl Get() -> Empty }
+        #|struct W { p : False }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|fn[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|fn g(u : () -> Empty!E) -> W { { p: getf((Refl : u() === u())) } }
+        #|fn t() -> Option[W] { try { Some(g(() => perform Get())) } catch { Get() => None } }
+        #|fn P(o : Option[W]) -> Prop { match o { Some(_) => False
+        #| None => 0 === 0 } }
+        #|lemma get(o : Option[W]) -> P(o) { match o { Some(w) => w.p
+        #| None => Refl } }
+        #|lemma bad() -> False { get(t()) }
+        #|fn main { println(match t() { Some(_) => "some"
+        #| None => "none" }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:48: error: type mismatch
+      #|  expected: ?861(u) === ?861(u)
+      #|  actual:   u(()) === u(())
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|enum Empty { }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|effect E { Get() -> Empty }
+        #|fn u() -> Empty!E { perform Get() }
+        #|lemma bad() -> False { getf((Refl : u() === u())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:38: error: this call performs the effect E, which no enclosing `try` handles and the function does not declare
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|enum Empty { }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|effect E { ctl Get() -> Empty }
+        #|fn u() -> Empty!E { perform Get() }
+        #|lemma bad() -> False { getf((Refl : u() === u())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:38: error: this call performs the effect E, which no enclosing `try` handles and the function does not declare
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|enum Empty { }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|effect E { Get() -> Empty }
+        #|fn u(k : Int) -> Empty!E { perform Get() }
+        #|fn v() -> False!E { getf((Refl : u(1) === u(1))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:16: error: a function that returns a proof cannot have effects (proofs are erased at run time)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|enum Empty { }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|effect E { Get() -> Empty }
+        #|fn u() -> Empty!E { perform Get() }
+        #|lemma bad(u : () -> Empty!E) -> False { getf((Refl : u() === u())) }
+        #|lemma c() -> False { bad(u) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:26: error: this call performs the effect E, which no enclosing `try` handles and the function does not declare
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|enum Empty { }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|effect E { Get() -> Empty }
+        #|fn u() -> Empty!E { perform Get() }
+        #|lemma bad(u : () -> Empty!E) -> False { getf((Refl : u() === u())) }
+        #|lemma c() -> False { bad(() => perform Get()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:32: error: perform Get: no enclosing `try` handles the effect E and the function does not declare it
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|enum Empty { }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|effect E { Get() -> Empty }
+        #|fn u() -> Empty!E { perform Get() }
+        #|lemma bad(u : () -> Empty!E) -> False { getf((Refl : u() === u())) }
+        #|struct H { f : () -> Empty!E }
+        #|let h : H = { f: () => u() }
+        #|lemma c() -> False { bad(h.f) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:25: error: this call performs the effect E, which no enclosing `try` handles and the function does not declare
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|enum Empty { }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|effect E { Get() -> Empty }
+        #|fn u() -> Empty!E { perform Get() }
+        #|lemma bad(u : () -> Empty!E) -> False { getf((Refl : u() === u())) }
+        #|fn[e] ap(f : () -> Empty!e) -> False { getf((Refl : f() === f())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:51: error: type mismatch
+      #|  expected: ?865(e, f) === ?865(e, f)
+      #|  actual:   f(()) === f(())
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|enum Empty { }
+        #|fn el(p : Empty) -> False { match p { } }
+        #|lemma[p : Empty] getf(h : p === p) -> False { el(p) }
+        #|effect E { ctl Get() -> Empty }
+        #|lemma bad(u : () -> Empty!E) -> False { getf((Refl : u() === u())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:52: error: type mismatch
+      #|  expected: ?861(u) === ?861(u)
+      #|  actual:   u(()) === u(())
+    ),
+  )
+}
+
+///|
+/// `Nat raise E` cannot stand for a type variable.
+test "safe, attack: a type with errors is not a type of values" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|lemma[R] l(f : () -> R) -> (try { let _ = f()
+        #| 1 } catch { _ => 0 }) === 1 { Refl }
+        #|fn r() -> Nat raise Er { raise Er }
+        #|lemma bad() -> 0 === 1 { l(r) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: in bad: Nat raise Er can only be the result of a function, not a type of values
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|fn r() -> Nat raise Er { raise Er }
+        #|lemma[A] l(c : Code[A]) -> (try { let _ = c.run()
+        #| 1 } catch { _ => 0 }) === 1 { Refl }
+        #|lemma bad() -> 0 === 1 { l((code { r() } : Code[Nat raise Er])) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: in bad: Nat raise Er can only be the result of a function, not a type of values
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// The arms of a `try` are not checked against path constructors, nor without the
+/// K rule.
+test "safe, attack: catch does not look into cubical types" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Iv { Z0; O1; Sg : Path(Iv::Z0, Iv::O1) }
+        #|suberror Er { Er(Iv) }
+        #|fn g(x : Iv) -> Int { try { raise Er(x) } catch { Er(Z0) => 1
+        #| _ => 2 } }
+        #|lemma bad() -> 1 === 2 { Id::cong(g, Path::to_id(Iv::Sg)) }
+        #|fn main { println(g(Z0))
+        #| println(g(O1)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:51: error: a `catch` cannot look into a value of a type with path constructors
+      #|hint: catch it as a variable, and `match` on that in the arm
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Circle { Base; Loop : Path(Circle::Base, Circle::Base) }
+        #|enum Empty { }
+        #|fn neg(b : Bool) -> Bool { match b { true => false
+        #| false => true } }
+        #|fn nn(b : Bool) -> Path(neg(neg(b)), b) { match b { true => Path::refl
+        #| false => Path::refl } }
+        #|let ne : Equiv(Bool, Bool) = Equiv::from_iso({ f: neg, g: neg, right: nn, left: nn })
+        #|fn Cover(c : Circle) -> Type { match c { Base => Bool
+        #| Loop(i) => Equiv::ua(ne)(i) } }
+        #|fn tr(p : Circle::Base === Circle::Base) -> Bool { Id::subst[Circle, Circle::Base, Circle::Base](p, Cover, true) }
+        #|fn TF(b : Bool) -> Type { match b { true => Empty
+        #| false => Unit } }
+        #|fn nope(h : false === true) -> Empty { match h { } }
+        #|fn loop_ne(h : Path::to_id(Circle::Loop) === Refl) -> Empty { nope(Id::cong(tr, h)) }
+        #|suberror Er { Er(x : Circle, p : x === x, nr : (p === Refl) -> Empty) }
+        #|fn t(x : Circle, p : x === x, nr : (p === Refl) -> Empty) -> Empty { try { raise Er(x, p, nr) } catch { Er(_, Refl, nr) => nr(Refl) } }
+        #|fn bad() -> Empty { t(Circle::Base, Path::to_id(Circle::Loop), loop_ne) }
+        #|lemma no() -> False { match bad() { } }
+        #|fn main { match bad() { } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:17:105: error: a `catch` cannot look into a value of a type with indices
+      #|hint: catch it as a variable, and `match` on that in the arm
     ),
   )
 }

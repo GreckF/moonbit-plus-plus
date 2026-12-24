@@ -207,7 +207,7 @@ test "wrong index" {
     content=(
       #|t.mbtpp:5:38: error: type mismatch
       #|  expected: Vector[Int](1)
-      #|  actual:   Vector[?872(_)](0)
+      #|  actual:   Vector[?864(_)](0)
     ),
   )
 }
@@ -265,7 +265,7 @@ test "a run that cannot finish keeps the call folded" {
     content=(
       #|t.mbtpp:2:37: error: type mismatch
       #|  expected: abs(x) === x
-      #|  actual:   ?870(x) === ?870(x)
+      #|  actual:   ?862(x) === ?862(x)
     ),
   )
   // arrays are mutable
@@ -279,7 +279,7 @@ test "a run that cannot finish keeps the call folded" {
     content=(
       #|t.mbtpp:2:31: error: type mismatch
       #|  expected: first(()) === 1
-      #|  actual:   ?871 === ?871
+      #|  actual:   ?863 === ?863
     ),
   )
 }
@@ -405,7 +405,7 @@ test "indexing an empty vector" {
     content=(
       #|t.mbtpp:32:36: error: type mismatch
       #|  expected: Fin(0)
-      #|  actual:   Fin(S(?876(_)))
+      #|  actual:   Fin(S(?868(_)))
     ),
   )
 }
@@ -418,8 +418,8 @@ test "ill-typed object term" {
     ),
     content=(
       #|t.mbtpp:26:40: error: type mismatch
-      #|  expected: Term(Empty, TArr(?871(_), TInt))
-      #|  actual:   Term(?873(_), TInt)
+      #|  expected: Term(Empty, TArr(?863(_), TInt))
+      #|  actual:   Term(?865(_), TInt)
     ),
   )
 }
@@ -431,7 +431,7 @@ test "unbound object variable" {
     content=(
       #|t.mbtpp:26:37: error: type mismatch
       #|  expected: Elem(Empty, TInt)
-      #|  actual:   Elem(Ext(?872(_), ?873(_)), ?873(_))
+      #|  actual:   Elem(Ext(?864(_), ?865(_)), ?865(_))
     ),
   )
 }
@@ -669,7 +669,7 @@ test "file order: a hint when a later file's function is needed" {
     content=(
       #|facts.mbtpp:1:36: error: type mismatch
       #|  expected: Shape::area(Sq(3)) === 9
-      #|  actual:   ?870 === ?870
+      #|  actual:   ?862 === ?862
       #|hint: Shape::area is defined in shapes.mbtpp, which is checked after facts.mbtpp, so its definition could not be used here; the error may come from that. Files are checked in dictionary order; to check shapes.mbtpp first, list it in the package's moon.pkg: options("mbtpp-order": [ "shapes.mbtpp", ... ])
     ),
   )
@@ -980,7 +980,207 @@ test "matches with other patterns are not equal" {
     content=(
       #|t.mbtpp:3:39: error: type mismatch
       #|  expected: f(b) === g(b)
-      #|  actual:   ?870(b) === ?870(b)
+      #|  actual:   ?862(b) === ?862(b)
+    ),
+  )
+}
+
+///|
+/// Proofs are erased from compiled programs, with what is in them.
+test "the arguments of proofs have no effects" {
+  inspect(
+    check(
+      (
+        #|struct W { p : 0 === 0 }
+        #|fn mk(n : Int) -> 0 === 0 { Refl }
+        #|fn t() -> Int { let mut x = 0
+        #| let w = { p : mk({ x = 1
+        #| x }) }
+        #| x }
+        #|lemma tn() -> t() === 1 { Refl }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:18: error: a proof has effects (it assigns a variable, raises an error, performs an operation or calls a function that returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|suberror Er { Er }
+        #|fn mk(n : Int) -> 0 === 0 { Refl }
+        #|fn r(n : Int) -> Int raise Er { raise Er }
+        #|fn t() -> Int { try { let p : 0 === 0 = mk(r(0))
+        #| 5 } catch { _ => 6 } }
+        #|lemma tn() -> t() === 6 { Refl }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:43: error: a proof has effects (it assigns a variable, raises an error, performs an operation or calls a function that returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|fn t() -> Int { let mut x = 0
+        #| let p : 0 === 0 = { x = 1
+        #| Refl }
+        #| x }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:2: error: a proof has effects (it assigns a variable, raises an error, performs an operation or calls a function that returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|fn[n : Int] k(u : Int) -> Int { u }
+        #|fn t() -> Int { let mut x = 0
+        #| let y = k[{ x = 1
+        #| x }](3)
+        #| x + y }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:11: error: an implicit argument has effects, but it may be erased from the program that runs
+      #|hint: give the value a name with `let` first
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|fn t() -> Int { let mut x = 0
+        #| let p : 0 === 0 = if { x = 1
+        #| true } { Refl } else { Refl }
+        #| x }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:2: error: a proof has effects (it assigns a variable, raises an error, performs an operation or calls a function that returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|fn mk(n : Int) -> 0 === 0 { Refl }
+        #|fn t() -> Int { let xs = [1]
+        #| let p = mk({ xs[0] = 5
+        #| 1 })
+        #| let q = mk({ println("hi")
+        #| 1 })
+        #| xs[0] }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:12: error: a proof has effects (it assigns a variable, raises an error, performs an operation or calls a function that returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|fn mk(n : Int) -> 0 === 0 { Refl }
+        #|fn t() -> Int { let mut x = 0
+        #| match ({ x = 1
+        #| (Refl : 0 === 0) }) { Refl => x } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|fn mk(n : Int) -> 0 === 0 { Refl }
+        #|fn t() -> Int { let mut x = 0
+        #| let y = { x = 1
+        #| x }
+        #| let p = mk(y)
+        #| let q : 0 === 0 = { let z = 3
+        #| mk(z) }
+        #| let f = (n : Int) => { x = n
+        #| x }
+        #| let g : ((Int) -> Int) -> 0 === 0 = (h) => Refl
+        #| let r = g(f)
+        #| let r2 = g(n => { x = n
+        #| x })
+        #| x + y }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// (as in MoonBit)
+test "defer does not raise" {
+  inspect(
+    check(
+      (
+        #|suberror Er { Er }
+        #|fn f() -> Int raise Er { raise Er }
+        #|fn g() -> Int { try { defer { let _ = f() }
+        #| 2 } catch { Er => 3 } }
+        #|lemma a() -> g() === 3 { Refl }
+        #|fn main { println(g()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:23: error: the expression of `defer` cannot raise errors
+      #|hint: catch them with `try` in it
+    ),
+  )
+  inspect(
+    check(
+      (
+        #|suberror Er { Er }
+        #|fn f() -> Int raise Er { raise Er }
+        #|fn g() -> Int { let mut n = 0
+        #| { defer { n = n + (try { f() } catch { Er => 5 }) }
+        #| n = 1 }
+        #| n }
+        #|fn h() -> Int raise Er { defer println("bye")
+        #| f() }
+        #|fn main { println(g())
+        #| println(try { h() } catch { Er => 9 }) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// Compiled programs use MoonBit's impls for its types.
+test "one impl for a type" {
+  inspect(
+    check(
+      (
+        #|impl Eq for Int with op_equal(a, b) { true }
+        #|fn[T : Eq] d(a : T, b : T) -> Bool { a == b }
+        #|fn main { println(d(0, 1)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:1:1: error: duplicate impl of Eq for Int: there is one already
+      #|hint: wrap the type in a struct to give it another impl
     ),
   )
 }

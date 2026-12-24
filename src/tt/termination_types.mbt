@@ -19,10 +19,27 @@ fn typed_parts() -> Bool {
 }
 
 ///|
-/// An unknown value, different from the variables of the signatures.
-fn CallWalk::unknown(self : CallWalk) -> Val {
+/// An unknown value of the type `ty`, different from the variables of the
+/// signatures.
+fn CallWalk::unknown(self : CallWalk, ty : Val) -> Val {
   self.fresh.val = self.fresh.val + 1
-  v_var(1000000000 + self.fresh.val)
+  let l = 1000000000 + self.fresh.val
+  self.note_prop(l, ty)
+  v_var(l)
+}
+
+///|
+/// The variable `l` has the type `ty`: is it a proposition, or a family of
+/// them?
+fn CallWalk::note_prop(self : CallWalk, l : Int32, ty : Val) -> Unit {
+  let mut t = force(ty)
+  while t is VPi(_, _, _, _, cl) {
+    self.fresh.val = self.fresh.val + 1
+    t = force(inst(cl, v_var(1000000000 + self.fresh.val)))
+  }
+  if t is VProp {
+    self.props.set(l, true)
+  }
 }
 
 ///|
@@ -30,7 +47,7 @@ fn CallWalk::unknown(self : CallWalk) -> Val {
 fn ends_in_data(ty : Val, w : CallWalk) -> Bool {
   match force(ty) {
     VData(d, _) => !d.has_prefix("%")
-    VPi(_, _, _, _, cl) => ends_in_data(inst(cl, w.unknown()), w)
+    VPi(_, _, _, a, cl) => ends_in_data(inst(cl, w.unknown(a)), w)
     VRaises(a, _) => ends_in_data(a, w)
     _ => false
   }
@@ -38,29 +55,31 @@ fn ends_in_data(ty : Val, w : CallWalk) -> Bool {
 
 ///|
 /// The type of the argument `k` (after the parameters of the type) of the
-/// constructor `c`, for a value of the type `ty`.
+/// constructor `c`, for a value of the type `ty`. (If it is not known to be a
+/// type of `c`, as `x : A` after a `match` that says what `A` is: for some
+/// type of `c`, but in `cubical`.)
 fn CallWalk::field_type(
   self : CallWalk,
   ty : Val?,
   c : String,
   k : Int32,
 ) -> Val? {
-  guard ty is Some(ty) &&
-    force(ty) is VData(d, sp) &&
-    con_info(c) is Some(ci) &&
-    k_base(ci.data) == k_base(d) &&
-    globals.get(c) is Some(g) else {
+  guard con_info(c) is Some(ci) && globals.get(c) is Some(g) else {
     return None
+  }
+  let sp = match ty.map(force) {
+    Some(VData(d, sp)) if k_base(ci.data) == k_base(d) => sp
+    _ => if typed_parts() { return None } else { [] }
   }
   let mut t = g.vty
   for i in 0..<(ci.nparams + k) {
-    guard force(t) is VPi(_, _, _, _, cl) else { return None }
+    guard force(t) is VPi(_, _, _, a, cl) else { return None }
     t = inst(
       cl,
       if i < ci.nparams && i < sp.length() {
         sp[i].0
       } else {
-        self.unknown()
+        self.unknown(a)
       },
     )
   }
@@ -74,8 +93,8 @@ fn CallWalk::field_type(
 ///|
 /// The type of the result of a function of the type `ty`.
 fn CallWalk::result_type(self : CallWalk, ty : Val?) -> Val? {
-  guard ty is Some(ty) && force(ty) is VPi(_, _, _, _, cl) else { return None }
-  match force(inst(cl, self.unknown())) {
+  guard ty is Some(ty) && force(ty) is VPi(_, _, _, a, cl) else { return None }
+  match force(inst(cl, self.unknown(a))) {
     VRaises(a, _) => Some(a)
     t => Some(t)
   }
@@ -85,7 +104,7 @@ fn CallWalk::result_type(self : CallWalk, ty : Val?) -> Val? {
 /// `p`, whose type is `ty`, if that says that it has parts.
 fn CallWalk::typed(self : CallWalk, p : Part, ty : Val?) -> Part? {
   if !typed_parts() {
-    return Some(p)
+    return Some({ ..p, ty, })
   }
   match ty {
     Some(t) if ends_in_data(t, self) => Some({ ..p, ty, })
@@ -117,11 +136,11 @@ fn CallWalk::says_less(self : CallWalk, p : Val, t : Val) -> Bool {
     (VLit(a), VLit(b)) => a == b
     (VPi(_, _, _, _, f), VPi(_, _, _, _, g))
     | (VLam(_, _, _, f), VLam(_, _, _, g)) => {
-      let x = self.unknown()
+      let x = self.unknown(VU(LAny))
       self.says_less(inst(f, x), inst(g, x))
     }
     (VLam(_, i, _, f), g) => {
-      let x = self.unknown()
+      let x = self.unknown(VU(LAny))
       self.says_less(inst(f, x), app_val(g, x, i))
     }
     (VRaises(a, _), VRaises(b, _)) => self.says_less(a, b)
@@ -149,9 +168,6 @@ fn CallWalk::param_types(
   n : Int32,
 ) -> Array[Val?] {
   let out : Array[Val?] = []
-  if !typed_parts() {
-    return Array::make(n, None)
-  }
   let owner = node_owner(node)
   guard globals.get(owner) is Some(g) else { return Array::make(n, None) }
   let mut ty = g.vty

@@ -321,6 +321,9 @@ fn Gen::native_ty_in(self : Gen, ctx : Array[TyCtx], t : @tt.Tm) -> NTy? {
             Some(a) => Some(NForeign("Array", [a]))
             None => None
           }
+        // (the types of MoonBit++ itself, like the interval, have no
+        // MoonBit type)
+        Global(d) if d.has_prefix("%") || d == "Code" => None
         Global(d) if @tt.is_foreign_type(d) => {
           let np = @tt.data_info(d).unwrap().nparams
           if args.length() < np {

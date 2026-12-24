@@ -170,7 +170,7 @@ test "floating-point literals are compared by their bits" {
     content=(
       #|t.mbtpp:2:32: error: type mismatch
       #|  expected: 0 === 0
-      #|  actual:   ?872(_) === ?872(_)
+      #|  actual:   ?864(_) === ?864(_)
     ),
   )
 }
@@ -275,7 +275,7 @@ test "check-time execution: inline lambdas, aborts, attribute order" {
     content=(
       #|t.mbtpp:10:27: error: type mismatch
       #|  expected: k(()) === 5
-      #|  actual:   ?877(_) === ?877(_)
+      #|  actual:   ?869(_) === ?869(_)
     ),
   )
 }

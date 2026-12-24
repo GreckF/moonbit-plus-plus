@@ -758,9 +758,6 @@ fn subst_args(template : String, args : Array[String]) -> String {
 
 ///|
 fn Gen::prim_call(self : Gen, p : String, args : Array[String]) -> String {
-  if args.iter().any(a => a.contains("$")) {
-    return "prim(" + p.escape() + ", [" + args.join(", ") + "])"
-  }
   if p == "%nat_deq" {
     // (proofs are values where transport computes on them)
     let (yes, no) = if kan.val {
@@ -773,6 +770,17 @@ fn Gen::prim_call(self : Gen, p : String, args : Array[String]) -> String {
       " } else { " +
       self.con_code("Dec::No", no) +
       " }"
+  }
+  if p == "%ptr_deq" {
+    let yes = if kan.val { [self.con_code("Id::Refl", [])] } else { [] }
+    return "if physical_equal(\{args[0]}, \{args[1]}) { " +
+      self.con_code("Known::Proved", yes) +
+      " } else { " +
+      self.con_code("Known::Unknown", []) +
+      " }"
+  }
+  if args.iter().any(a => a.contains("$")) {
+    return "prim(" + p.escape() + ", [" + args.join(", ") + "])"
   }
   match (inline_prims.get(p), native_prims.get(p)) {
     (Some(tpl), _) => subst_args(tpl, args)

@@ -273,6 +273,9 @@ fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
     }
     App(_, _, _) => k_infer_app(c, t)
     Pi(x, i, g, a, b) => {
+      if a is Raises(_, _) {
+        k_no_raises(c, a)
+      }
       let (a, s1) = k_sort(c, a)
       let av = c.eval(a)
       if into_pre(c.lvl, av) {
@@ -369,6 +372,9 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
       }
       let ((a, v, ty), run) = k_running(() => {
         if a is Global("?") {
+          if v is Raises(_, _) {
+            k_no_raises(c, v)
+          }
           let (v, ty) = k_infer(c, v)
           (c.quote(ty), v, ty)
         } else {
@@ -418,6 +424,7 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
         }
         let out = k_pat(c, cl.pats[0], ety, true, None, false)
         check_prop_pats(out.cxt, [out.pat], r)
+        check_catch_pat(c, out.pat)
         {
           pats: [out.pat],
           cond: cl.cond.map(g => k_check(out.cxt, g, VData("Bool", []))),
@@ -539,6 +546,24 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
 }
 
 ///|
+/// `Nat raise E` says what a call does; it is not a type of values. A type
+/// variable that stands for it would hide the errors: a call of
+/// `f : () -> R` does not raise for a proof that does not know `R`.
+fn[T] k_no_raises(c : Cxt, t : Tm) -> T raise ElabError {
+  c.fail(
+    show_tm(c.names, t) +
+    " can only be the result of a function, not a type of values",
+  )
+}
+
+///|
+/// Does `t` take the type of code, which may raise when it runs
+/// (`Code[Nat raise E]`)?
+fn is_code_head(t : Tm) -> Bool {
+  t is Global("Code" | "%quote" | "%splice" | "Code::run")
+}
+
+///|
 /// Apply `f`, of type `fty`. `arms`: the arguments that are functions are the
 /// arms of a handler, which only the operations of the effect call.
 /// `proof`: the result is a proof, which says something about what its
@@ -559,9 +584,20 @@ fn k_apply(
         // (types do not run)
         let is_type = force(dom) is (VU(_) | VProp)
         let (x, run) = k_running(
-          () => if arms { k_arm(c, a.0, dom) } else { k_check(c, a.0, dom) },
+          () => {
+            if arms {
+              k_arm(c, a.0, dom)
+            } else if a.0 is Raises(_, _) && is_code_head(t) {
+              k_infer(c, a.0).0
+            } else {
+              k_check(c, a.0, dom)
+            }
+          },
           keep=!(proof || is_type),
         )
+        if a.1 == Impl {
+          check_implicit_value(c, t, x)
+        }
         t = App(t, x, a.1)
         let r = inst(
           cl,
@@ -643,6 +679,8 @@ fn k_check(c : Cxt, t : Tm, ty0 : Val) -> Tm raise ElabError {
         VData("%Any", _) => t
         _ => c.fail("a function against " + c.show(ty))
       }
+    // as a type that a variable can stand for, whose values would be errors
+    Raises(_, _) => k_no_raises(c, t)
     Match(ss, cls) => k_match(c, ss, cls, Some(ty)).0
     Let(_, _, _, _)
     | LetMut(_, _, _, _)

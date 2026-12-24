@@ -74,8 +74,21 @@ fn interface_problem(d : @parser.Decl, x : String) -> String? raise ElabError {
         Some("in its source, its type is " + show_tm([], g.ty))
       }
     }
-    // (nothing is known of the values of an abstract type)
-    DOpaque(_, _, _) => None
+    // nothing is known of the values of an abstract type, but the importer
+    // takes it for a type of this kind, in the first universe
+    DOpaque(_, n, k) => {
+      guard globals.get(n) is Some(g) else { return not_defined }
+      // (the levels are what the kernel found)
+      let ty = match kentries.get(n) {
+        Some(e) => e.ty
+        None => g.ty
+      }
+      if is_plain_type(ty, k) {
+        None
+      } else {
+        Some("in its source, its type is " + show_tm([], ty))
+      }
+    }
     DDef(p, n, bs, ty, body) => {
       guard globals.get(n) is Some(_) else { return not_defined }
       elab_def_sig(p, x, bs, ty, body)
@@ -94,11 +107,15 @@ fn interface_problem(d : @parser.Decl, x : String) -> String? raise ElabError {
       same_data(x, ed.name)
     }
     DStruct(sd) => {
-      elab_struct_decl({
-        ..sd,
-        name: x,
-        fields: sd.fields.map(f => (f.0, f.1, unmark_mut(f.2).0)),
-      })
+      elab_struct_decl({ ..sd, name: x, })
+      if sd.fields
+        .iter()
+        .any(f => {
+          mut_fields.contains(x + "::" + f.1) !=
+          mut_fields.contains(sd.name + "::" + f.1)
+        }) {
+        return Some("its source has other `mut` fields")
+      }
       same_data(x, sd.name)
     }
     DTrait(td) => {
@@ -106,6 +123,32 @@ fn interface_problem(d : @parser.Decl, x : String) -> String? raise ElabError {
       same_data(x, td.name)
     }
     _ => not_defined
+  }
+}
+
+///|
+/// Is `ty` the kind of a type with `k` implicit type parameters, in the first
+/// universe when they are?
+fn is_plain_type(ty : Tm, k : Int32) -> Bool {
+  let mut ty = ty
+  let params : Map[String, Bool] = Map([])
+  for _ in 0..<k {
+    guard ty is Pi(_, Impl, _, U(l), b) else { return false }
+    if l is LMax(_, atoms) {
+      for a in atoms {
+        if a.0 is LParam(x) {
+          params.set(x, true)
+        }
+      }
+    }
+    ty = b
+  }
+  match ty {
+    U(LAny) => true
+    U(LMax(n, atoms)) =>
+      n == 0 &&
+      atoms.iter().all(a => a.1 == 0 && a.0 is LParam(x) && params.contains(x))
+    _ => false
   }
 }
 

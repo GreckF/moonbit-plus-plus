@@ -418,6 +418,12 @@ fn Machine::prim(
     // proofs by axioms are not computed
     ("%axiom", _) => RType
     ("%physical_equal", [a, b]) => RLit(LBool(physical_equal(a, b)))
+    ("%ptr_deq", [a, b]) =>
+      if physical_equal(a, b) {
+        RCon("Known::Proved", [RType])
+      } else {
+        RCon("Known::Unknown", [])
+      }
     ("%nat_deq", [RNat(a), RNat(b)]) =>
       if a == b {
         RCon("Dec::Yes", [RType])

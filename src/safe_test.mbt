@@ -651,7 +651,7 @@ test "safe: types do not depend on what a program reads" {
     content=(
       #|t.mbtpp:7:14: error: type mismatch
       #|  expected: a === b
-      #|  actual:   ?873(xs, a, b) === ?873(xs, a, b)
+      #|  actual:   ?865(xs, a, b) === ?865(xs, a, b)
     ),
   )
   inspect(
@@ -670,7 +670,7 @@ test "safe: types do not depend on what a program reads" {
     content=(
       #|t.mbtpp:7:17: error: type mismatch
       #|  expected: a === x
-      #|  actual:   ?870(_, x, a) === ?870(_, x, a)
+      #|  actual:   ?862(_, x, a) === ?862(_, x, a)
     ),
   )
   inspect(
@@ -690,7 +690,7 @@ test "safe: types do not depend on what a program reads" {
     content=(
       #|t.mbtpp:8:19: error: type mismatch
       #|  expected: a === Array::op_get(R::v(mk([0])), 0)
-      #|  actual:   ?873(_, a) === ?873(_, a)
+      #|  actual:   ?865(_, a) === ?865(_, a)
     ),
   )
   inspect(
@@ -724,7 +724,7 @@ test "safe: types do not depend on what a program reads" {
     content=(
       #|t.mbtpp:7:14: error: type mismatch
       #|  expected: a === b
-      #|  actual:   ?870(%cap:C, _, a, b) === ?870(%cap:C, _, a, b)
+      #|  actual:   ?862(%cap:C, _, a, b) === ?862(%cap:C, _, a, b)
     ),
   )
   inspect(
@@ -799,7 +799,7 @@ test "safe: types do not depend on what a program reads" {
     content=(
       #|t.mbtpp:4:41: error: type mismatch
       #|  expected: c === true
-      #|  actual:   ?870(_, c) === ?870(_, c)
+      #|  actual:   ?862(_, c) === ?862(_, c)
     ),
   )
   inspect(
@@ -815,7 +815,7 @@ test "safe: types do not depend on what a program reads" {
     content=(
       #|t.mbtpp:5:80: error: type mismatch
       #|  expected: Array::op_get(xs, 0) === 0
-      #|  actual:   ?873(xs) === ?873(xs)
+      #|  actual:   ?865(xs) === ?865(xs)
     ),
   )
   inspect(
@@ -1309,6 +1309,79 @@ test "safe: a glued type is as large as its base" {
     ),
     content=(
       #|ok
+    ),
+  )
+}
+
+///|
+/// An abstract type is taken for a type in the first universe, and a `mut`
+/// field may change between two reads.
+test "safe: abstract types and mutable fields of imports" {
+  let big =
+    #|package "u/geo"
+    #|
+    #|type Big
+    #|
+    #|type Box[T]
+    #|
+  let lib = "pub struct Big { t : Type }\npub struct Box[T] { t : T }"
+  inspect(
+    import_from(
+      big, lib, "#extension(safe)\nfn f(b : Array[@geo.Big]) -> Int { 1 }",
+    ),
+    content=(
+      #|t.mbtpp:2:16: error: @geo.Big is not imported: the interface (.mbti) of its package does not say what it is (in its source, its type is Type(1))
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    import_from(
+      big, lib, "#extension(safe)\nfn f(b : Array[@geo.Box[Int]]) -> Int { 1 }",
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  let r =
+    #|package "u/geo"
+    #|
+    #|pub fn set(R) -> Unit
+    #|
+    #|pub struct R {
+    #|  mut x : Int
+    #|}
+    #|
+  let set = "pub fn set(r : R) -> Unit { r.x = 1 }"
+  let lib = "pub struct R { mut x : Int }\n" + set
+  let reads = "#extension(safe)\nfn f(r : @geo.R) -> Int { r.x }"
+  inspect(
+    import_from(r, lib, reads),
+    content=(
+      #|ok
+    ),
+  )
+  let user =
+    #|#extension(safe)
+    #|fn f(r : @geo.R) -> Bool {
+    #|  let a = r.x
+    #|  @geo.set(r)
+    #|  let b = r.x
+    #|  let h : a === b = Refl
+    #|  true
+    #|}
+  inspect(
+    import_from(r, lib, user),
+    content=(
+      #|t.mbtpp:6:21: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?863(r, a, b) === ?863(r, a, b)
+    ),
+  )
+  let r2 = r.replace(old="mut x", new="x")
+  inspect(
+    import_from(r2, lib, reads),
+    content=(
+      #|t.mbtpp:2:29: error: type @geo.R has no field x
     ),
   )
 }

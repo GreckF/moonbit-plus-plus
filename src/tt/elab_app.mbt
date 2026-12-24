@@ -15,7 +15,12 @@ fn check_arg(cxt : Cxt, a : Arg, ty : Val) -> Tm raise ElabError {
     AE(ETagged(p, x, _, _)) =>
       cxt.at(p).fail("this function has no labelled parameter " + x)
     ADefault(_) => cxt.fail("internal error: unexpected default argument")
-    AE(e) => check(cxt, e, ty)
+    AE(e) => {
+      let effects = run_effects.length()
+      let t = check(cxt, e, ty)
+      check_pure_proof(cxt, ty, effects)
+      t
+    }
     AV(t, aty) => {
       let (t, aty) = insert_until(cxt, t, aty, ty)
       cxt.unify(ty, aty)
@@ -117,12 +122,20 @@ fn app_core(
       m
     } else if skip > 0 {
       skip = skip - 1
-      implicit_meta(cxt, head)
+      implicit_meta(cxt, t)
     } else if k < impls.length() {
       k = k + 1
-      check(cxt, impls[k - 1], a)
+      let effects = run_effects.length()
+      let arg = check(cxt, impls[k - 1], a)
+      if has_run_effects(cxt, effects) {
+        cxt.fail(
+          "an implicit argument has effects, but it may be erased from the program that runs\nhint: give the value a name with `let` first",
+        )
+      }
+      check_implicit_value(cxt, t, arg)
+      arg
     } else {
-      implicit_meta(cxt, head)
+      implicit_meta(cxt, t)
     }
     note_prop_arg(cxt, arg, a)
     impl_terms.push((arg, i))
@@ -236,6 +249,7 @@ fn app_core(
       let deferred : Array[(Int32, Tm?, @parser.Expr, Val)] = []
       let expl_terms : Array[(Tm, Icit)] = []
       let t0 = t
+      let effects = run_effects.length()
       for a in args {
         match force(ty) {
           VPi(_, _, _, dom, cl) => {
@@ -281,6 +295,10 @@ fn app_core(
         }
         t = apps(t0, expl_terms)
       }
+      if force(ty) is VData("Unit", _) {
+        note_run_effect(cxt, Acts)
+      }
+      check_pure_proof(cxt, ty, effects)
       match force(ty) {
         VRaises(r, e) => {
           ignore(e)

@@ -37,13 +37,38 @@ fn delayed_app(f : Val, a : Val, i : Icit) -> Val {
 let raises_cache : Map[String, Bool] = @percheck.map()
 
 ///|
-/// Does a saturated call of the global `n` raise errors?
+/// The result type of a function type after `n` arguments.
+fn tm_result(ty : Tm, n : Int32) -> Tm? {
+  let mut t = ty
+  for _ in 0..<n {
+    guard t is Pi(_, _, _, _, b) else { return None }
+    t = b
+  }
+  Some(t)
+}
+
+///|
+/// Does the result type `t` of a function say that a call may not give a
+/// value (calls.mbt), whatever its effect variable is?
+fn has_items(t : Tm) -> Bool {
+  match t {
+    Raises(_, App(App(Global("%Effs"), row, _), _, _)) => tm_row_items(row)
+    _ => false
+  }
+}
+
+///|
+/// Does a saturated call of the global `n` have effects? (Such a call may
+/// not give a value: it may raise an error, or perform an operation whose
+/// handler does not resume.)
 fn global_raises(n : String) -> Bool {
   match raises_cache.get(n) {
     Some(b) => b
     None => {
       let b = match globals.get(n) {
-        Some({ kind: GFunc(_, _, arity), .. }) => fn_raises(n, arity)
+        Some({ kind: GFunc(_, _, arity), ty, .. }) =>
+          fn_raises(n, arity) ||
+          (tm_result(ty, arity) is Some(r) && has_items(r))
         _ => false
       }
       // a global without a body yet may get one: only remember defined ones
@@ -86,6 +111,7 @@ pub fn may_raise(v : Val) -> Bool {
         sp.length() >= global_arity(n) &&
         (global_raises(n) || call_raises(n, sp))
       ) ||
+      is_performed(n, sp.length()) ||
       sp_may_raise(sp)
     // code that is not known yet may raise when it is run (staging.mbt)
     VPrim(n, sp, ..) if splice_may_raise(n, sp) => true
@@ -114,6 +140,7 @@ fn tm_may_raise(t : Tm, env : Env, depth : Int32) -> Bool {
     App(_, _, _) => {
       let (h, args) = flatten_app(t)
       (h is Global(n) && args.length() >= global_arity(n) && global_raises(n)) ||
+      (h is Global(n) && is_performed(n, args.length())) ||
       // a splice of code that raises (staging.mbt)
       (
         h is Global(n) &&

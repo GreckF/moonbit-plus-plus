@@ -1056,6 +1056,7 @@ fn uncaught_errors(
       }
     }
     if cxt.can_raise {
+      note_run_effect(cxt, Performs("%Exn"))
       note_error(cxt, err)
     } else if row_flat(cxt.eff_row).1 is VFlex(_, _) {
       require_effect(cxt, exn_item(err))
@@ -1066,6 +1067,21 @@ fn uncaught_errors(
         ", and the function is not declared with `raise`\nhint: `_ => ..` catches the other errors",
       )
     }
+  }
+}
+
+///|
+/// In cubical type theory, a `match` on a type with path constructors has to
+/// respect them, and one on a type with indices has to do without the K rule
+/// (cubical_tree.mbt). The arms of a `try` are not a case tree, so they leave
+/// the fields of those types to a `match`.
+fn check_catch_pat(cxt : Cxt, p : CPat) -> Unit raise ElabError {
+  if cubical() && (pat_has_path(p) || (!xtt() && pat_has_special(p))) {
+    cxt.fail(
+      "a `catch` cannot look into a value of a type with " +
+      (if pat_has_path(p) { "path constructors" } else { "indices" }) +
+      "\nhint: catch it as a variable, and `match` on that in the arm",
+    )
   }
 }
 
@@ -1081,11 +1097,13 @@ fn elab_try(
     return elab_handle(cxt, cxt.pos, body, arms, goal)
   }
   let raised : Array[Val] = []
+  let effects = run_effects.length()
   let bc = { ..cxt, can_raise: true, raised: Some(raised), }
   let (tb, ty) = match goal {
     Some(g) => (check(bc, body, g), g)
     None => infer_ins(bc, body)
   }
+  forget_effects(effects, e => e is Performs("%Exn"))
   let clauses : Array[Clause] = []
   for arm in expand_arms(cxt, arms) {
     let c = cxt.at(arm.pos)
@@ -1105,6 +1123,7 @@ fn elab_try(
     }
     let out = check_pat(c, arm.pat, ety, true, None, false)
     check_prop_pats(out.cxt, [out.pat], ty)
+    check_catch_pat(c, out.pat)
     let rhs = match arm.rhs {
       Some(x) => x
       None => c.fail("missing handler body")

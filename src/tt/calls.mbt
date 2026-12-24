@@ -1,19 +1,21 @@
 ///|
-/// Calls that may raise an error of a function that is not known: a
+/// Calls that may not give a value, of a function that is not known: a
 /// variable, a field of a struct, a method of a trait, the result of another
 /// call. The value `u(x)` does not say so (values have no types), and
 /// `try { let _ = u(x); 1 } catch { _ => 0 }` is not `1`: it is `0` when `u`
 /// raises. So such a call is marked with its effects:
 /// `%call[row](u, x)` is `u(x)` once `u` is a function that says itself
-/// whether it raises, or once the row has no errors; until then it is an
-/// error that is not computed yet (raise.mbt).
+/// what it does, or once the row says that it gives a value; until then it is
+/// not known to have one (raise.mbt). `ctl` operations are like errors here:
+/// their handler may not resume. The other operations always give a value: a
+/// function that performs them has their handler, which ends with `resume`.
 ///
 /// The type checker needs the marks, the kernel puts its own ones
 /// (kernel_check.mbt), and programs do not have them (`drop_call_marks`).
 
 ///|
-/// Could a function with the effects `row` raise an error? An effect
-/// variable (or a meta) may stand for errors.
+/// Could a call with the effects `row` not give a value? An effect variable
+/// (or a meta) may stand for any effect.
 fn row_may_raise(row : Val) -> Bool {
   let (items, tail) = row_flat(row)
   !(tail is VData("%RowNil", _)) ||
@@ -21,28 +23,57 @@ fn row_may_raise(row : Val) -> Bool {
   .iter()
   .any(it => {
     match force(it) {
-      VData(n, _) => n == "%Exn"
+      VData(n, _) => may_not_resume(n)
       _ => true
     }
   })
 }
 
 ///|
+/// Could an effect of the name `n` leave a call without a value? Errors do,
+/// and the operations of a handler that does not resume; the handler of an
+/// operation that is not `ctl` always ends with `resume`, and cannot raise.
+fn may_not_resume(n : String) -> Bool {
+  n == "%Exn" || is_ctl_effect(n)
+}
+
+///|
+/// Does the row `row` (a term) have such an effect, other than its variable?
+fn tm_row_items(row : Tm) -> Bool {
+  match row {
+    App(App(Global("%Row"), item, _), rest, _) =>
+      (match flatten_app(item).0 {
+        Global(n) => may_not_resume(n)
+        _ => true
+      }) ||
+      tm_row_items(rest)
+    _ => false
+  }
+}
+
+///|
 /// `row_may_raise` of a row that is a term under `depth` binders of `env`.
 fn tm_row_may_raise(row : Tm, env : Env, depth : Int32) -> Bool {
   match row {
-    App(App(Global("%Row"), item, _), rest, _) => {
-      let raises = match flatten_app(item).0 {
-        Global(n) => n == "%Exn"
-        _ => true
-      }
-      raises || tm_row_may_raise(rest, env, depth)
-    }
+    App(App(Global("%Row"), _, _), rest, _) =>
+      tm_row_items(row) || tm_row_may_raise(rest, env, depth)
     Global("%RowNil") => false
     Var(ix) if ix >= depth && ix - depth < env.length() =>
       row_may_raise(env[env.length() - 1 - (ix - depth)])
     _ => true
   }
+}
+
+///|
+/// Is a call of `n` with `nargs` arguments an operation of an effect, whose
+/// handler is not known?
+fn is_performed(n : String, nargs : Int32) -> Bool {
+  is_operation(n) &&
+  (match (con_info(n), effect_ops.get(short_name(n)), globals.get(n)) {
+    (None, Some(op), Some({ kind: GFunc(_, _, arity), .. })) =>
+      op.ctl && nargs >= arity + (if op.nparams == 0 { 1 } else { op.nparams })
+    _ => false
+  })
 }
 
 ///|

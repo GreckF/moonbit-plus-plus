@@ -556,20 +556,13 @@ pub let prelude_src : String =
   #|  }
   #|}
   #|
-  #|// the same object (MoonBit's `physical_equal`); not computed during
-  #|// checking
+  #|// the same object (MoonBit's `physical_equal`), and the proof that it gives;
+  #|// not computed during checking
   #|fn[T] physical_equal(a : T, b : T) -> Bool = "%physical_equal"
+  #|fn[T] ptr_deq(a : T, b : T) -> Known[a === b] = "%ptr_deq"
   #|
   #|// run code made at run time (`code { e }`, see doc/mbtpp/staging.md)
   #|fn[T] Code::run(self : Code[T]) -> T = "%run"
-  #|fn[T, a : T, b : T] physical_equal_sound(h : physical_equal(a, b) === true) -> a === b = "%axiom"
-  #|
-  #|fn[T] ptr_deq(a : T, b : T) -> Known[a === b] {
-  #|  match reflect(physical_equal(a, b)) {
-  #|    IsTrue(h) => Proved(physical_equal_sound(h))
-  #|    IsFalse(_) => Unknown
-  #|  }
-  #|}
   #|
   #|// ---- lists ------------------------------------------------------------
   #|

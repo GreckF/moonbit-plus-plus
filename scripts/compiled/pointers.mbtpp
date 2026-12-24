@@ -1,0 +1,12 @@
+#extension(safe)
+// `ptr_deq`: `-0.0` is not `0.0`, though `physical_equal` says so
+enum Tree { Leaf; Node(Tree, Int, Tree) }
+fn same_tree(x : Tree, y : Tree) -> Bool { match ptr_deq(x, y) { Proved(_) => true; Unknown => false } }
+fn main {
+  let t = Node(Leaf, 1, Leaf)
+  println(same_tree(t, t))
+  println(same_tree(t, Node(Leaf, 1, Leaf)))
+  println(same(-0.0, 0.0))
+  println(same(Some(-0.0), Some(0.0)))
+}
+fn[T] same(x : T, y : T) -> Bool { match ptr_deq(x, y) { Proved(_) => true; Unknown => false } }

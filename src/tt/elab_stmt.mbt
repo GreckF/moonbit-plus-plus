@@ -41,6 +41,7 @@ fn check_block(
             PVar(_, x) => x
             _ => "_"
           }
+          let effects = run_effects.length()
           let (t, a) = match ty {
             Some(ty) => {
               let a = c.eval(check_type(c, ty))
@@ -48,6 +49,7 @@ fn check_block(
             }
             None => infer_ins(c, e)
           }
+          check_pure_proof(c, a, effects)
           let c2 = if runs_unknown(cxt, t) {
             cxt.bind(x, a)
           } else {
@@ -128,6 +130,7 @@ fn check_block(
           match cxt.lookup(x) {
             Some(l) if cxt.muts[l] => {
               check_stage(c, x, l)
+              note_run_effect(c, Assigns(l))
               Assign(cxt.lvl - 1 - l, check(c, rhs, cxt.types[l]))
             }
             _ => c.fail(x + " is not a mutable variable")
@@ -166,7 +169,26 @@ fn check_block(
       check_block(cxt, [SExpr(p, rewrite_loop(p, None, s, None)), ..rest], goal)
     // `defer e; rest`
     SDefer(p, e) => {
-      let td = check(cxt.at(p), e, unit_ty())
+      let (items, tail) = row_flat(cxt.eff_row)
+      let mut row = if tail is VRigid(_, _) { row_nil() } else { tail }
+      for it in items.rev() {
+        if item_effect(it) != Some("%Exn") {
+          row = row_cons(it, row)
+        }
+      }
+      let raised : Array[Val] = []
+      let c = {
+        ..cxt.at(p),
+        can_raise: true,
+        raised: Some(raised),
+        eff_row: row,
+      }
+      let td = check(c, e, unit_ty())
+      if !raised.is_empty() {
+        c.fail(
+          "the expression of `defer` cannot raise errors\nhint: catch them with `try` in it",
+        )
+      }
       let (r, rty) = check_block(cxt, rest, goal)
       (Defer(td, r), rty)
     }

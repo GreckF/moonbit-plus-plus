@@ -1,0 +1,10 @@
+#extension(safe, cubical)
+// an error that carries a value of a type with path constructors
+enum Iv { Z0; O1; Sg : Path(Iv::Z0, Iv::O1) }
+suberror Er { Er(Iv) }
+fn f(x : Iv) -> Int { match x { Z0 => 3; O1 => 3; Sg(_) => 3 } }
+fn g(x : Iv) -> Int { try { raise Er(x) } catch { Er(y) => f(y) } }
+fn main {
+  println(g(Z0))
+  println(g(O1))
+}

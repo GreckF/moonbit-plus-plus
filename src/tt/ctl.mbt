@@ -825,16 +825,7 @@ fn m_tr(t : Tm, vars : Bool, muts : Array[Int32]) -> Tm {
         })
         Match(vs, cls2)
       })
-    App(_, _, _) => {
-      let (h, args) = flatten_app(t)
-      seq_tr([h, ..args.map(a => a.0)], vars, muts, (vs, _) => {
-        let mut r = vs[0]
-        for k = 0; k < args.length(); k = k + 1 {
-          r = App(r, vs[k + 1], args[k].1)
-        }
-        pure_tm(r)
-      })
-    }
+    App(_, _, _) => seq_call(t, vars, muts, h => h, pure_tm)
     Raise(v) =>
       bind_tm(m_tr(v, vars, muts), Lam("v", Expl, true, Raise(Var(0))), muts)
     Try(_, _) | Defer(_, _) => {
@@ -851,17 +842,52 @@ fn m_tr(t : Tm, vars : Bool, muts : Array[Int32]) -> Tm {
 /// A call that returns a computation: its arguments are evaluated first; a
 /// function with an effect variable is replaced by its translated version.
 fn call_tr(c : Tm, vars : Bool, muts : Array[Int32]) -> Tm {
-  let (h, args) = flatten_app(c)
-  let h2 = match h {
-    Global(n) if global_row_has_var(n) => Global(ensure_m(n))
-    _ => h
+  seq_call(
+    c,
+    vars,
+    muts,
+    h => {
+      match h {
+        Global(n) if global_row_has_var(n) => Global(ensure_m(n))
+        _ => h
+      }
+    },
+    r => r,
+  )
+}
+
+///|
+/// `build` of the call `c`, whose function and arguments are evaluated from
+/// left to right. The mark `%call[row](f, a)` stays on the call (calls.mbt).
+fn seq_call(
+  c : Tm,
+  vars : Bool,
+  muts : Array[Int32],
+  head : (Tm) -> Tm,
+  build : (Tm) -> Tm,
+) -> Tm {
+  let (row, c) = match c {
+    App(App(App(Global("%call"), row, _), f, _), a, i) =>
+      (Some(row), App(f, a, i))
+    _ => (None, c)
   }
-  seq_tr([h2, ..args.map(a => a.0)], vars, muts, (vs, _) => {
+  let (h, args) = flatten_app(c)
+  seq_tr([head(h), ..args.map(a => a.0)], vars, muts, (vs, d) => {
     let mut r = vs[0]
     for k = 0; k < args.length(); k = k + 1 {
       r = App(r, vs[k + 1], args[k].1)
     }
-    r
+    match (row, r) {
+      (Some(row), App(f, a, _)) =>
+        build(
+          App(
+            App(App(Global("%call"), shift_tm(row, d, 0), Impl), f, Expl),
+            a,
+            Expl,
+          ),
+        )
+      _ => build(r)
+    }
   })
 }
 

@@ -353,10 +353,12 @@ fn elab_handle(
   } else {
     body
   }
+  let effects = run_effects.length()
   let (tb, ty) = match goal {
     Some(g) => (check(bc, inner, g), g)
     None => infer_ins(bc, inner)
   }
+  forget_effects(effects, e => e is Performs(n) && effs.contains(n))
   // handlers are lexical: a function performing a handled effect cannot
   // leave the `try` (it would use this handler after it is gone)
   let rty = bc.quote(ty)
@@ -664,6 +666,7 @@ fn require_effect(cxt : Cxt, item : Val) -> Unit raise ElabError {
     return
   }
   let name = item_effect(item)
+  note_run_effect(cxt, Performs(name.unwrap_or("")))
   match name {
     Some(n) if cxt.handled.contains(n) => return
     Some("%Exn") if cxt.can_raise => {

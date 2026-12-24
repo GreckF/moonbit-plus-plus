@@ -294,19 +294,39 @@ let lax_lemmas : Array[String] = [
 ]
 
 ///|
-/// A meta for an implicit argument of `head`. A lemma assumes its implicit
-/// arguments are values; a constructor or a datatype does not (see
-/// raise.mbt).
-fn implicit_meta(cxt : Cxt, head : Tm) -> Tm {
-  let m = cxt.fresh_meta()
-  let lax = match flatten_app(head).0 {
+/// Can the next implicit argument of `head` be an error? A lemma assumes that
+/// its implicit arguments are values, and so does a match on a constructor
+/// that takes one; a datatype, and the parameters of a constructor, do not
+/// (see raise.mbt).
+fn takes_errors(head : Tm) -> Bool {
+  let (h, args) = flatten_app(head)
+  match h {
     Global(n) =>
-      con_info(n) is Some(_) ||
-      data_info(n) is Some(_) ||
-      lax_lemmas.contains(n)
+      match con_info(n) {
+        Some(ci) => args.length() < ci.nparams
+        None => data_info(n) is Some(_) || lax_lemmas.contains(k_base(n))
+      }
     _ => false
   }
-  if lax && m is InsertedMeta(k, _) {
+}
+
+///|
+/// The argument `t`, written or found, of `head`, which is implicit.
+fn check_implicit_value(cxt : Cxt, head : Tm, t : Tm) -> Unit raise ElabError {
+  if !takes_errors(head) && may_raise(cxt.eval(t)) {
+    cxt.fail(
+      "an implicit argument is a value, but " +
+      show_tm(cxt.names, t) +
+      " may raise an error",
+    )
+  }
+}
+
+///|
+/// A meta for an implicit argument of `head`.
+fn implicit_meta(cxt : Cxt, head : Tm) -> Tm {
+  let m = cxt.fresh_meta()
+  if takes_errors(head) && m is InsertedMeta(k, _) {
     metas[k].lax = true
   }
   m
@@ -346,7 +366,7 @@ fn check_type(cxt : Cxt, e : @parser.Expr) -> Tm raise ElabError {
 ///|
 /// Elaborate a type, returning whether it is a proposition.
 fn check_type_sort(cxt : Cxt, e : @parser.Expr) -> (Tm, Bool) raise ElabError {
-  let cxt = { ..cxt.at(e.pos()), in_type: true, }
+  let cxt = cxt.at(e.pos()).type_scope()
   // names in type position prefer types over constructors
   let (t, a) = match e {
     EVar(_, _) => {
@@ -595,8 +615,13 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
   let cxt = cxt0.at(e.pos())
   let ty = force(ty0)
   match (e, ty) {
-    (ELam(_, impls, ps, ret, body), _) =>
-      check_lam(cxt, impls, ps, ret, body, ty)
+    (ELam(_, impls, ps, ret, body), _) => {
+      // (making a function has no effects)
+      let effects = run_effects.length()
+      let t = check_lam(cxt, impls, ps, ret, body, ty)
+      run_effects.truncate(effects)
+      t
+    }
     (EHole(_), _) => cxt.fresh_meta()
     // cubical type theory (elab_cubical.mbt)
     (EBin(_, "&&" | "||" as op, a, b), VData("%I", _)) =>
@@ -1200,6 +1225,7 @@ fn elab_raise(cxt : Cxt, x : @parser.Expr) -> Tm raise ElabError {
     _ => cxt.fail("only errors can be raised, not " + cxt.show(ty))
   }
   // a lambda whose type is inferred gets the errors in its row
+  note_run_effect(cxt, Performs("%Exn"))
   if cxt.can_raise {
     if !cxt.in_type {
       note_error(cxt, ty)

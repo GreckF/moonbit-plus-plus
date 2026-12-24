@@ -334,7 +334,9 @@ fn elab_fn_body(fd : @parser.FnDecl) -> Unit raise ElabError {
     eff_row: codomain_row(rty),
     handled: [],
   }
+  let effects = run_effects.length()
   let t = mark_body(bc, check(bc, body, body_ty), codomain_row(rty))
+  check_pure_proof(bc, body_ty, effects)
   let res = finish(cxt, fd.name, [wrap_lams(bs, t), g.ty])
   set_global(fd.name, {
     name: fd.name,
@@ -607,6 +609,9 @@ fn elab_struct_decl(sd : @parser.StructDecl) -> Unit raise ElabError {
   for f in sd.fields {
     // a `mut` field is a box, unless the struct is MoonBit's
     let (fty0, is_mut) = unmark_mut(f.2)
+    if is_mut && mbt_types.contains(d) {
+      foreign_muts.set(d + "::" + f.1, true)
+    }
     let fty0 = if is_mut && !mbt_types.contains(d) {
       mut_fields.set(d + "::" + f.1, true)
       @parser.EApp(f.0, EVar(f.0, "Array"), Some([fty0]), None)
@@ -1105,6 +1110,17 @@ pub fn check_decls(
             g.push(id)
           }
           None => {
+            // MoonBit's own impls, which compiled programs use
+            if !lenient && kept_fns.contains(key) {
+              raise ElabError(
+                id.pos,
+                "duplicate impl of " +
+                id.trait_name +
+                " for " +
+                h +
+                ": there is one already\nhint: wrap the type in a struct to give it another impl",
+              )
+            }
             impl_groups.set(key, [id])
             if !lenient {
               impl_pos.set(key, id.pos)

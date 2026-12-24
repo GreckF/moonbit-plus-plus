@@ -11,6 +11,11 @@
 pub let mut_fields : Map[String, Bool] = @percheck.map()
 
 ///|
+/// The `mut` fields of imported MoonBit structs: they are not boxes, and
+/// MoonBit++ does not assign them, but the functions of their package may.
+let foreign_muts : Map[String, Bool] = @percheck.map()
+
+///|
 /// The tuple structs.
 pub let tuple_structs : Map[String, Bool] = @percheck.map()
 

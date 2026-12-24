@@ -346,6 +346,33 @@ fn Gen::typed_global_app(
       let cb = self.typed_check(env, args[2], ta)
       ("physical_equal(" + ca + ", " + cb + ")", NBool)
     }
+    GPrim("%ptr_deq", 3) if args.length() == 3 && self.enum_ok("Known") => {
+      let (ca, ta) = self.typed(env, args[1])
+      let cb = self.typed_check(env, args[2], ta)
+      self.need_enum("Known")
+      // `physical_equal(-0.0, 0.0)`, though they are not equal: only for the
+      // types that cannot be `Double` for MoonBit
+      let same = if ta
+        is (NEnum(_, _)
+        | NNat(_)
+        | NString
+        | NForeign("Array", _)
+        | NForeign("Json", _)
+        | NFun(_, _)
+        | NAsyncFun(_, _)) {
+        "physical_equal(" + ca + ", " + cb + ")"
+      } else {
+        "{ let _ = \{ca}; let _ = \{cb}; false }"
+      }
+      (
+        "(if \{same} { " +
+        self.con_expr("Known", "Known::Proved", []) +
+        " } else { " +
+        self.con_expr("Known", "Known::Unknown", []) +
+        " })",
+        NEnum("Known", []),
+      )
+    }
     GPrim(p, k) if args.length() == k && p.has_prefix("%array_") =>
       self.typed_array(env, p, args)
     GPrim(p, k) if args.length() == k => {
