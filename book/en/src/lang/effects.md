@@ -235,7 +235,10 @@ search computed during type checking.
 
 - The arm of a tail-resumptive operation cannot perform `ctl` operations, raise errors that it does not
   handle itself, or call async functions; nor can it call functions with an effect variable, which may
-  stand for these. A callback without a written effect is pure when such an arm uses it.
+  stand for these. A callback without a written effect is pure when such an arm uses it. Nor can it use
+  `return`: the arm ends with `resume`. To leave early, declare the operation with `ctl`.
+- An effect is not a type: it can only be written in an effect row (`!E`) and in the `try` that handles it,
+  not as the type of a parameter or a field, nor in an `impl`.
 - A function performing an effect cannot leave the `try` that handles it: handlers are lexical, and that
   one is gone afterwards. It cannot be the result of the `try`; with `ctl` operations, neither can a value
   that may contain it, nor can it be assigned to a variable outside. An array or another handler can still

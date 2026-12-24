@@ -191,7 +191,9 @@ moonbitlang/core/math is a MoonBit package, which has no such checks
 The interface of the imported package (`.mbti`) is compared with its source, and only what is the same in both
 is imported. If you use something else, the error says why: the interface may be old, or it lacks a parameter
 that is a proof, as proofs are erased in it. A function with such a parameter cannot be used by other safe
-packages yet.
+packages yet. The universe levels must be the same as well. Items that mention private types or functions of
+the package are not imported. If they mention a type of another package, import that package too, unless the
+type is in `Type`: then it is an abstract type.
 
 When you need a MoonBit package, put the proofs and algorithms in a safe package, and import that from another
 package that is not safe.
