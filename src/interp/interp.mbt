@@ -419,7 +419,8 @@ fn Machine::prim(
     ("%axiom", _) => RType
     ("%physical_equal", [a, b]) => RLit(LBool(physical_equal(a, b)))
     ("%ptr_deq", [a, b]) =>
-      if physical_equal(a, b) {
+      // (all types are the same value)
+      if physical_equal(a, b) && !(a is RType) {
         RCon("Known::Proved", [RType])
       } else {
         RCon("Known::Unknown", [])
@@ -448,7 +449,7 @@ fn Machine::prim(
     ("%nat_mod", [RNat(a), RNat(b)]) => RNat(if b == 0N { a } else { a % b })
     ("%nat_gcd", [RNat(a), RNat(b)]) => RNat(big_gcd(a, b))
     ("%nat_pow", [RNat(a), RNat(b)]) => RNat(a.pow(b))
-    ("%nat_shl", [RNat(a), RNat(b)]) => RNat(a << b.to_int())
+    ("%nat_shl", [RNat(a), RNat(b)]) => RNat(nat_shl(a, b))
     ("%nat_shr", [RNat(a), RNat(b)]) =>
       RNat(if b.bit_length() > 31 { 0N } else { a >> b.to_int() })
     ("%nat_log2", [RNat(a)]) =>
@@ -507,6 +508,17 @@ fn Machine::prim(
           }
       }
     }
+  }
+}
+
+///|
+fn nat_shl(a : BigInt, n : BigInt) -> BigInt raise Ctl {
+  if a == 0N {
+    0N
+  } else if n.bit_length() > 31 {
+    raise CAbort("this number is too large to compute")
+  } else {
+    a << n.to_int()
   }
 }
 

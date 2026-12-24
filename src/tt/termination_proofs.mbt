@@ -15,26 +15,15 @@
 /// a proof of a variable `P`, whatever `P` is here.
 
 ///|
-/// Is `ty` the type of propositions, or of families of them?
-fn CallWalk::ends_in_prop(self : CallWalk, ty : Val) -> Bool {
-  match force(ty) {
-    VProp => true
-    VPi(_, _, _, a, cl) => self.ends_in_prop(inst(cl, self.unknown(a)))
-    _ => false
-  }
-}
-
-///|
-/// Could the values of the type `ty` be proofs, or functions to proofs?
+/// Could the values of the type `ty` be proofs, or functions to proofs? A
+/// type that is not known may be a proposition, also if it is in `Type`.
 fn CallWalk::is_proof(self : CallWalk, ty : Val) -> Bool {
   match force(ty) {
     VData(d, _) => data_info(d) is Some({ is_prop: true, .. })
-    VPi(_, _, _, a, cl) => self.is_proof(inst(cl, self.unknown(a)))
+    VPi(_, _, _, _, cl) => self.is_proof(inst(cl, self.unknown()))
     VRaises(a, _) => self.is_proof(a)
-    VRigid(l, _) => self.props.contains(l)
-    VGlobal(n, _, ..) => globals.get(n) is Some(g) && self.ends_in_prop(g.vty)
-    VMatch(_, _, _, _, ..) | VStuck(_, _, _) | VFlex(_, _) => true
-    _ => false
+    VU(_) | VProp | VLit(_) => false
+    _ => true
   }
 }
 
@@ -54,8 +43,8 @@ fn CallWalk::made_of(
         self.made_of(x.0, out)
       }
     }
-    VPi(_, _, _, a, cl) => self.made_of(inst(cl, self.unknown(a)), out)
-    VLam(_, _, _, cl) => self.made_of(inst(cl, self.unknown(VU(LAny))), out)
+    VPi(_, _, _, _, cl) => self.made_of(inst(cl, self.unknown()), out)
+    VLam(_, _, _, cl) => self.made_of(inst(cl, self.unknown()), out)
     VRaises(a, _) => self.made_of(a, out)
     _ => ()
   }
@@ -83,7 +72,7 @@ fn CallWalk::reach(self : CallWalk, d : String) -> Map[String, Bool] {
       let mut t = g.vty
       while force(t) is VPi(_, _, _, a, cl) {
         self.made_of(a, used)
-        t = inst(cl, self.unknown(a))
+        t = inst(cl, self.unknown())
       }
     }
     for u, _ in used {

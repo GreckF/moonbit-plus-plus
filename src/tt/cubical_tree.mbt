@@ -87,7 +87,7 @@ fn pat_has_special(p : CPat) -> Bool {
 fn pat_has_path(p : CPat) -> Bool {
   match p {
     CPCon(c, ps) =>
-      (con_info(c) is Some(ci) && hits.contains(ci.data)) ||
+      (con_info(c) is Some(ci) && is_hit(ci.data)) ||
       ps.iter().any(pat_has_path)
     _ => false
   }
@@ -679,7 +679,7 @@ fn split_special(
         let node3 = node2.bind(c2, ls)
         // the branches of path constructors agree with the match on their
         // boundaries
-        let bs = match path_cons.get(c) {
+        let bs = match path_con(c) {
           Some(pc) => concat(bs, [{ node, con: cv, faces: pc.faces, whole, }])
           None => bs
         }

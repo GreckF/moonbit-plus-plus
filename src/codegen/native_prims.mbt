@@ -10,7 +10,7 @@ let native_prims : Map[String, (String, Array[NTy], NTy)] = {
   "%nat_mod": ("nat_mod($0, $1)", [NNat("Nat"), NNat("Nat")], NNat("Nat")),
   "%nat_gcd": ("nat_gcd($0, $1)", [NNat("Nat"), NNat("Nat")], NNat("Nat")),
   "%nat_pow": ("$0.pow($1)", [NNat("Nat"), NNat("Nat")], NNat("Nat")),
-  "%nat_shl": ("($0 << $1.to_int())", [NNat("Nat"), NNat("Nat")], NNat("Nat")),
+  "%nat_shl": ("nat_shl($0, $1)", [NNat("Nat"), NNat("Nat")], NNat("Nat")),
   "%nat_shr": ("nat_shr($0, $1)", [NNat("Nat"), NNat("Nat")], NNat("Nat")),
   "%nat_log2": ("nat_log2($0)", [NNat("Nat")], NNat("Nat")),
   "%nat_land": ("($0 & $1)", [NNat("Nat"), NNat("Nat")], NNat("Nat")),

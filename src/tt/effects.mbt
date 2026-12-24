@@ -1145,7 +1145,7 @@ fn ctl_arm(
     body: Raises(quote(c.lvl + 1, ans), resume_row),
   })
   let c2 = {
-    ..c.bind("resume", rty),
+    ..c.loose_from(cxt.lvl).bind("resume", rty),
     handled: [..cxt.handled, "%Resume"],
     arm_lams: false,
     in_fun_arm: false,

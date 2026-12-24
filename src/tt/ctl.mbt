@@ -372,6 +372,26 @@ pub fn shift_tm(t : Tm, d : Int32, c : Int32) -> Tm {
     Seq(a, b) => Seq(go(a), go(b))
     Defer(a, b) => Defer(go(a), go(b))
     ArrayLit(es) => ArrayLit(es.map(go))
+    // its arguments are the variables of the mask, the last one being
+    // variable 0
+    InsertedMeta(m, mask) => {
+      let n = mask.length()
+      let at = if c < n { n - c } else { 0 }
+      if d > 0 {
+        InsertedMeta(
+          m,
+          mask[0:at].to_owned() + Array::make(d, false) + mask[at:].to_owned(),
+        )
+      } else {
+        let mut u = Meta(m)
+        for i = 0; i < n; i = i + 1 {
+          if mask[i] {
+            u = App(u, go(Var(n - 1 - i)), Expl)
+          }
+        }
+        u
+      }
+    }
     _ => t
   }
 }

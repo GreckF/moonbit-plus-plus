@@ -183,7 +183,18 @@ fn k_unknown_call() -> Unit {
 /// The variables of a pattern, from level `from` on, whose scrutinee is
 /// `scrut`: the closures in it are as unknown as it is.
 fn k_loose_vars(c : Cxt, from : Int32, scrut : Val) -> Cxt {
-  if !k_loose(c, c.quote(scrut)) {
+  if k_loose(c, c.quote(scrut)) {
+    k_unknown_vars(c, from)
+  } else {
+    c
+  }
+}
+
+///|
+/// The variables from level `from` on stand for what comes from elsewhere (an
+/// error, the argument of an operation): the closures in it are unknown.
+fn k_unknown_vars(c : Cxt, from : Int32) -> Cxt {
+  if !checks.val.purity {
     return c
   }
   let mut c = c
@@ -297,6 +308,9 @@ fn k_note_use(n : String, nargs : Int32) -> Unit {
 
 ///|
 fn k_arity(n : String) -> Int32 {
+  if !kernel_on.val {
+    return run_arity(n)
+  }
   match elab_globals.get(k_base(n)) {
     Some({ kind: GFunc(_, _, k) | GPrim(_, k), .. }) => k
     _ => 1
@@ -351,10 +365,20 @@ fn reads_state(n : String) -> Bool {
     match table.get(m) {
       Some({ kind: GPrim(p, _), .. }) =>
         found = p
-          is ("%array_get" | "%array_length" | "%physical_equal" | "%ptr_deq") ||
+          is ("%array_get"
+          | "%array_length"
+          | "%physical_equal"
+          | "%ptr_deq"
+          | "%error_to_string") ||
           (p.has_prefix("@mbt:") && !(global_files.get(m) is Some("<prelude>")))
-      // (a constant is computed once)
-      Some({ kind: GFunc(Some(b), _, k), .. }) if k > 0 => {
+      // a constant that has a closure with its own `let mut` variable
+      Some({ kind: GFunc(_, _, 0), .. }) if (
+          kcaptures.contains(m) || shares_variable(m)
+        ) &&
+        gives_closure(m) => found = true
+      // (another constant is computed once, but the closures in it read when
+      // they are called)
+      Some({ kind: GFunc(Some(b), _, k), .. }) if k > 0 || gives_closure(m) => {
         let used : Map[String, Bool] = Map([])
         collect_globals(b, used)
         for k in used.keys() {
@@ -382,7 +406,74 @@ fn runs_unknown_code(c : Cxt, t : Tm) -> Bool {
     !(flatten_app(t).0 is Global(n) && splice_arity(n) is Some(_)) {
     return false
   }
-  spliced_code(force(c.eval(t))) is Some(_)
+  // also a part of it: the code may have splices of unknown code
+  letrec unknown = (t : Tm, k : Int32) => {
+    guard flatten_app(t).0 is Global(n) && splice_arity(n) is Some(_) else {
+      return tm_any(t, k, unknown)
+    }
+    let env = c.env.copy()
+    for l in 0..<k {
+      env.push(v_var(c.lvl + l))
+    }
+    let v = force(eval(env, t))
+    // (blocked, if it has all its arguments)
+    if v is VPrim(n, sp, ..) && splice_arity(n) is Some(arity) {
+      return sp.length() >= arity
+    }
+    unknown(quote(c.lvl + k, v), k)
+  }
+  unknown(t, 0)
+}
+
+///|
+/// Is the instance `v` not known: a trait bound of the function being
+/// checked, or that of a trait object? Its methods may read arrays, or share
+/// variables. (In the elaborator, an instance still to be found is taken to
+/// be known: the kernel looks again.)
+fn open_instance(v : Val) -> Bool {
+  // (the instances of a trait object use the one inside)
+  if force_meta(v) is VGlobal(n, _, ..) && n.contains("$&") {
+    return true
+  }
+  match force(v) {
+    VRigid(_, _) | VMatch(_, _, _, _, ..) | VStuck(_, _, _) => true
+    VGlobal(n, sp, ..) =>
+      n.has_suffix("::%inst") ||
+      sp.iter().any(a => a.1 == Inst && open_instance(a.0))
+    VCon(_, sp) => sp.iter().any(a => a.1 == Inst && open_instance(a.0))
+    _ => false
+  }
+}
+
+///|
+/// Is it a call, of something that runs, that uses the methods of an unknown
+/// instance? `value` gives the values of the arguments.
+fn calls_open_instance(
+  n : String,
+  args : Array[(Tm, Icit)],
+  value : (Tm) -> Val,
+) -> Bool {
+  let mut open = false
+  let mut call = false
+  for a in args {
+    match a.1 {
+      Inst => open = open || open_instance(value(a.0))
+      Expl => call = call || open
+      Impl => ()
+    }
+  }
+  // (types and constructors do not call them)
+  call &&
+  globals.get(n) is Some({ kind: GFunc(_, _, _), .. } as g) &&
+  ({
+    let mut ty = force(strip_raises(g.vty))
+    let mut lvl = 2000000
+    while ty is VPi(_, _, _, _, cl) {
+      ty = force(strip_raises(inst(cl, v_var(lvl))))
+      lvl = lvl + 1
+    }
+    !(ty is (VU(_) | VProp))
+  })
 }
 
 ///|
@@ -417,6 +508,7 @@ fn runs_unknown(cxt : Cxt, t : Tm) -> Bool {
             (
               is_operation(n) ||
               reads_state(n) ||
+              calls_open_instance(n, args, under(d)) ||
               calls_effect(globals.get(n).map(g => g.vty), args, under(d)) ||
               makes_loose(n)
             )

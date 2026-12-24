@@ -546,6 +546,10 @@ fn var_exists(t : Tm, d : Int32, p : (Int32) -> Bool) -> Bool {
   }
   match t {
     Var(ix) => ix < 0 || (ix >= d && p(ix - d))
+    InsertedMeta(_, mask) => {
+      let n = mask.length()
+      (0).until(n - d).any(i => mask[i] && p(n - 1 - i - d))
+    }
     Assign(ix, v) => ix < 0 || (ix >= d && p(ix - d)) || go(v)
     Lam(_, _, _, b) => under(b, 1)
     Pi(_, _, _, a, b) => go(a) || under(b, 1)
@@ -558,7 +562,6 @@ fn var_exists(t : Tm, d : Int32, p : (Int32) -> Bool) -> Bool {
     ArrayLit(es) => es.iter().any(go)
     Global(_)
     | Meta(_)
-    | InsertedMeta(_, _)
     | U(_)
     | PropU
     | Lit(_)

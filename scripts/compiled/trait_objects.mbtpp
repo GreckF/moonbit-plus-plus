@@ -1,0 +1,16 @@
+#extension(safe)
+// methods with the names of the parts of a trait object
+trait Val { val(Self) -> Nat; ty(Self) -> String; inst(Self, Int) -> Int }
+impl Val for Bool with val(b) { if b { 1 } else { 0 } }
+impl Val for Bool with ty(_) { "Bool" }
+impl Val for Bool with inst(_, n) { n + 1 }
+impl Val for Int with val(_) { 7 }
+impl Val for Int with ty(_) { "Int" }
+impl Val for Int with inst(m, n) { m * n }
+fn h(x : &Val) -> String { x.ty() + " " + x.val().to_string() + " " + x.inst(5).to_string() }
+fn main {
+  println(h((true : &Val)))
+  println(h((3 : &Val)))
+  let xs : Array[&Val] = [(false : &Val), (4 : &Val)]
+  for x in xs { println(h(x)) }
+}

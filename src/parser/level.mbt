@@ -7,10 +7,7 @@ fn Parser::level(self : Parser) -> LevelExpr raise ParseError {
   let mut l = self.level_atom()
   while self.accept("+") {
     match self.peek().tok {
-      TInt(n) if n >= 0 => {
-        ignore(self.advance())
-        l = LvSucc(l, n)
-      }
+      TInt(n) if n >= 0 => l = LvSucc(l, self.level_number(n))
       _ => self.fail("a universe level can only be increased by a number")
     }
   }
@@ -18,13 +15,21 @@ fn Parser::level(self : Parser) -> LevelExpr raise ParseError {
 }
 
 ///|
+/// The number `n` in a universe level. Levels are computed with `Int32`: a
+/// limit keeps them from overflowing.
+fn Parser::level_number(self : Parser, n : Int32) -> Int32 raise ParseError {
+  if n > 1000 {
+    self.fail("a universe level cannot be greater than 1000")
+  }
+  ignore(self.advance())
+  n
+}
+
+///|
 fn Parser::level_atom(self : Parser) -> LevelExpr raise ParseError {
   let pos = self.pos()
   match self.peek().tok {
-    TInt(n) if n >= 0 => {
-      ignore(self.advance())
-      LvNum(n)
-    }
+    TInt(n) if n >= 0 => LvNum(self.level_number(n))
     TSym("_") => {
       ignore(self.advance())
       LvHole

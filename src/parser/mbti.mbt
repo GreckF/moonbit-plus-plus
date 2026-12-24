@@ -133,28 +133,185 @@ fn binder_names(bs : Array[Binder]) -> Array[String] {
 }
 
 ///|
-/// Apply `f` to every name in a type expression.
-fn map_names(e : Expr, f : (Pos, String) -> Expr) -> Expr {
-  let go = (x : Expr) => map_names(x, f)
-  let gob = (b : Binder) => { ..b, ty: b.ty.map(go), }
+/// Apply `f` to every name of an expression in a type that is not in `bound`
+/// (nor bound in the expression): it gets the number of implicit arguments
+/// of the name, or -1 for the trait of `&Tr`.
+fn map_free_names(
+  e : Expr,
+  bound : Array[String],
+  f : (Pos, String, Int32) -> Expr,
+) -> Expr {
+  let go = (x : Expr) => map_free_names(x, bound, f)
+  let opt = (x : Expr?) => x.map(go)
+  let all = (xs : Array[Expr]) => xs.map(go)
   match e {
-    EVar(p, n) => f(p, n)
-    EApp(p, h, i, x) =>
-      EApp(p, go(h), i.map(xs => xs.map(go)), x.map(xs => xs.map(go)))
-    EPi(p, impls, expl, cod, raises) =>
+    EVar(p, n) => if bound.contains(n) { e } else { f(p, n, 0) }
+    EApp(p, EVar(q, n), Some(i), x) if !bound.contains(n) =>
+      EApp(p, f(q, n, i.length()), Some(all(i)), x.map(all))
+    EApp(p, h, i, x) => EApp(p, go(h), i.map(all), x.map(all))
+    ELevels(p, h, ls) => ELevels(p, go(h), ls)
+    EPi(p, impls, expl, cod, raises) => {
+      let (impls, bound) = map_binders(impls, bound, f)
+      let (expl, bound) = match expl {
+        Some(bs) => {
+          let (bs, bound) = map_binders(bs, bound, f)
+          (Some(bs), bound)
+        }
+        None => (None, bound)
+      }
       EPi(
         p,
-        impls.map(gob),
-        expl.map(bs => bs.map(gob)),
-        go(cod),
-        raises.map(go),
+        impls,
+        expl,
+        map_free_names(cod, bound, f),
+        raises.map(x => map_free_names(x, bound, f)),
       )
-    ETuple(p, es) => ETuple(p, es.map(go))
-    EBin(p, op, a, b) => EBin(p, op, go(a), go(b))
+    }
+    ELam(p, impls, expl, ret, body) => {
+      let (impls, bound) = map_binders(impls, bound, f)
+      let (expl, bound) = map_binders(expl, bound, f)
+      ELam(
+        p,
+        impls,
+        expl,
+        ret.map(x => map_free_names(x, bound, f)),
+        map_free_names(body, bound, f),
+      )
+    }
+    EIf(p, c, a, b) => EIf(p, go(c), go(a), opt(b))
+    EMatch(p, x, ret, arms) => {
+      let ret = ret.map(r => {
+        // (`as x in T return R`: `T` binds variables)
+        let bound = match r.as_name {
+          Some(x) => [..bound, x]
+          None => bound
+        }
+        let bound = match r.in_ty {
+          Some(t) => {
+            let bound = bound.copy()
+            pattern_like_names(t, bound)
+            bound
+          }
+          None => bound
+        }
+        {
+          ..r,
+          in_ty: r.in_ty.map(x => map_free_names(x, bound, f)),
+          ret: r.ret.map(x => map_free_names(x, bound, f)),
+        }
+      })
+      EMatch(
+        p,
+        go(x),
+        ret,
+        arms.map(a => {
+          let bound = bound.copy()
+          let pat = map_pat_names(a.pat, bound, f)
+          {
+            ..a,
+            pat,
+            cond: a.cond.map(x => map_free_names(x, bound, f)),
+            rhs: a.rhs.map(x => map_free_names(x, bound, f)),
+          }
+        }),
+      )
+    }
     EAnn(p, a, b) => EAnn(p, go(a), go(b))
+    EField(p, a, x) => EField(p, go(a), x)
+    EMethod(p, a, m, i, x) => EMethod(p, go(a), m, i.map(all), all(x))
+    EBin(p, op, a, b) => EBin(p, op, go(a), go(b))
+    EUn(p, "&", EVar(q, n)) => EUn(p, "&", f(q, n, -1))
     EUn(p, op, a) => EUn(p, op, go(a))
+    ETuple(p, es) => ETuple(p, all(es))
+    EArray(p, es) => EArray(p, all(es))
+    ESys(p, xs) => ESys(p, xs.map(x => (go(x.0), go(x.1))))
+    EStruct(p, xs) => EStruct(p, xs.map(x => (x.0, go(x.1))))
+    ETagged(p, l, x, o) => ETagged(p, l, go(x), o)
+    EIs(p, x, pat) => EIs(p, go(x), map_pat_names(pat, bound.copy(), f))
+    EEff(p, a, b) => EEff(p, go(a), go(b))
+    // (these are not in types; safe packages compare what the names mean in
+    // the end, see `check_meanings` in tt/interface.mbt)
     _ => e
   }
+}
+
+///|
+/// `map_free_names` in the types of binders, and `bound` with these.
+fn map_binders(
+  bs : Array[Binder],
+  bound : Array[String],
+  f : (Pos, String, Int32) -> Expr,
+) -> (Array[Binder], Array[String]) {
+  let bound = bound.copy()
+  let bs = bs.map(b => {
+    let b2 = {
+      ..b,
+      ty: b.ty.map(t => map_free_names(t, bound, f)),
+      kind: match b.kind {
+        Labelled(Some(d)) => Labelled(Some(map_free_names(d, bound, f)))
+        k => k
+      },
+    }
+    bound.push(b.name)
+    b2
+  })
+  (bs, bound)
+}
+
+///|
+/// The names of constructors in a pattern; its variables go to `bound`.
+fn map_pat_names(
+  p : Pat,
+  bound : Array[String],
+  f : (Pos, String, Int32) -> Expr,
+) -> Pat {
+  let go = (q : Pat) => map_pat_names(q, bound, f)
+  match p {
+    PVar(_, x) => {
+      bound.push(x)
+      p
+    }
+    PCon(q, c, i, x) => {
+      let c = match f(q, c, 0) {
+        EVar(_, n) => n
+        _ => c
+      }
+      PCon(q, c, i.map(ps => ps.map(go)), x.map(go))
+    }
+    PTuple(q, ps) => PTuple(q, ps.map(go))
+    POr(q, a, b) => POr(q, go(a), go(b))
+    PAs(q, a, x) => {
+      bound.push(x)
+      PAs(q, go(a), x)
+    }
+    PArray(q, a, r, b) => {
+      if r is Some(Some(x)) {
+        bound.push(x)
+      }
+      PArray(q, a.map(go), r, b.map(go))
+    }
+    PStruct(q, fs, o) => PStruct(q, fs.map(x => (x.0, go(x.1))), o)
+    PLabel(q, l, a) => PLabel(q, l, go(a))
+    PWild(_) | PLit(_, _) | PRange(_, _, _, _) => p
+  }
+}
+
+///|
+/// The variables of the type `T` in `match e as x in T return R`.
+fn pattern_like_names(t : Expr, out : Array[String]) -> Unit {
+  ignore(
+    map_free_names(t, [], (p, n, _) => {
+      if !is_type_name(n) && !n.has_prefix("@") {
+        out.push(n)
+      }
+      EVar(p, n)
+    }),
+  )
+}
+
+///|
+fn map_names(e : Expr, f : (Pos, String) -> Expr) -> Expr {
+  map_free_names(e, [], (p, n, _) => f(p, n))
 }
 
 ///|
@@ -165,47 +322,16 @@ fn collect_names(
   bound : Array[String],
   out : Map[String, Int32],
 ) -> Unit {
-  let go = (x : Expr) => collect_names(x, bound, out)
-  match e {
-    // the effects of async functions (`%Async[E]`)
-    EVar(_, n) if n.has_prefix("%") => ()
-    EApp(_, EVar(_, n), Some(args), _) if n.has_prefix("%") => args.each(go)
-    EVar(_, n) => if !bound.contains(n) && !out.contains(n) { out.set(n, 0) }
-    EApp(_, EVar(_, n), Some(args), x) => {
-      if !bound.contains(n) {
-        let k = out.get(n).unwrap_or(0)
-        out.set(n, if args.length() > k { args.length() } else { k })
+  ignore(
+    map_free_names(e, bound, (p, n, k) => {
+      // not the effects of async functions (`%Async[E]`), nor the trait of
+      // `&Tr`
+      if !n.has_prefix("%") && k >= 0 && out.get(n).unwrap_or(-1) < k {
+        out.set(n, k)
       }
-      args.each(go)
-      x.map(xs => xs.each(go)) |> ignore
-    }
-    EApp(_, h, i, x) => {
-      go(h)
-      i.map(xs => xs.each(go)) |> ignore
-      x.map(xs => xs.each(go)) |> ignore
-    }
-    EPi(_, impls, expl, cod, raises) => {
-      let b2 = bound.copy()
-      for b in [..impls, ..expl.unwrap_or([])] {
-        b.ty.map(t => collect_names(t, b2, out)) |> ignore
-        b2.push(b.name)
-      }
-      collect_names(cod, b2, out)
-      raises.map(go) |> ignore
-    }
-    ETuple(_, es) => es.each(go)
-    EBin(_, _, a, b) => {
-      go(a)
-      go(b)
-    }
-    EAnn(_, a, b) => {
-      go(a)
-      go(b)
-    }
-    // `&Tr`: a trait, not a type
-    EUn(_, "&", _) => ()
-    _ => ()
-  }
+      EVar(p, n)
+    }),
+  )
 }
 
 ///|
@@ -265,9 +391,15 @@ pub fn decl_type_names(d : Decl) -> Map[String, Int32] {
       fd.ret.map(t => collect_names(t, bound, out)) |> ignore
       fd.raises.map(t => collect_names(t, bound, out)) |> ignore
     }
-    DDef(_, _, bs, _, body) => collect_names(body, binder_names(bs), out)
+    DDef(_, _, bs, _, body) => {
+      let bound : Array[String] = []
+      tys(bs, bound)
+      collect_names(body, bound, out)
+    }
     DEnum(ed) => {
       let bound = binder_names(ed.impl_params)
+      tys(ed.params.unwrap_or([]), bound)
+      ed.sig.map(t => collect_names(t, bound, out)) |> ignore
       for c in ed.cons {
         let b2 = bound + binder_names(c.impl_params)
         tys(c.params, b2)
@@ -276,17 +408,20 @@ pub fn decl_type_names(d : Decl) -> Map[String, Int32] {
     }
     DStruct(sd) => {
       let bound = binder_names(sd.impl_params)
+      tys(sd.params.unwrap_or([]), bound)
       for f in sd.fields {
         collect_names(f.2, bound, out)
         bound.push(f.1)
       }
     }
-    DTrait(td) =>
+    DTrait(td) => {
+      td.self_kind.map(t => collect_names(t, [], out)) |> ignore
       for m in td.methods {
         let bound = ["Self", ..binder_names(m.impl_params)]
         tys(m.params, bound)
         collect_names(m.ret, bound, out)
       }
+    }
     _ => ()
   }
   out
@@ -450,15 +585,23 @@ pub fn parse_mbti(
           }
           None => (prefix + fd.name, None)
         }
-        let f = qualify(self_ty)
-        let qb = (b : Binder) => { ..b, ty: b.ty.map(t => map_names(t, f)), }
+        let q = qualify(self_ty)
+        let f = (p, n, _) => q(p, n)
+        let (impl_params, bound) = map_binders(fd.impl_params, [], f)
+        let (params, bound) = match fd.params {
+          Some(ps) => {
+            let (ps, bound) = map_binders(ps, bound, f)
+            (Some(ps), bound)
+          }
+          None => (None, bound)
+        }
         let fd2 = {
           ..fd,
           name,
-          impl_params: fd.impl_params.map(qb),
-          params: fd.params.map(ps => ps.map(qb)),
-          ret: fd.ret.map(t => map_names(t, f)),
-          raises: fd.raises.map(t => map_names(t, f)),
+          impl_params,
+          params,
+          ret: fd.ret.map(t => map_free_names(t, bound, f)),
+          raises: fd.raises.map(t => map_free_names(t, bound, f)),
         }
         decls.push(DFn(fd2))
         // `#as_free_fn`: the method can also be called as `@pkg.name`
@@ -483,72 +626,106 @@ pub fn parse_mbti(
           }
         }
       }
-      DDef(p, n, bs, ty, body) =>
-        decls.push(DDef(p, prefix + n, bs, ty, map_names(body, qualify(None))))
+      DDef(p, n, bs, ty, body) => {
+        let q = qualify(None)
+        let f = (p, n, _) => q(p, n)
+        let (bs, bound) = map_binders(bs, [], f)
+        decls.push(DDef(p, prefix + n, bs, ty, map_free_names(body, bound, f)))
+      }
       // a type that is MoonBit++'s: `@bigint.BigInt` names it
       DOpaque(p, n, _) if builtin_alias(pkg_path, n) is Some(b) =>
         decls.push(DDef(p, prefix + n, [], Some(EType(p)), EVar(p, b)))
       DOpaque(p, n, k) => decls.push(DOpaque(p, prefix + n, k))
       DEnum(ed) => {
-        let f = qualify(None)
-        let qb = (b : Binder) => { ..b, ty: b.ty.map(t => map_names(t, f)), }
+        let q = qualify(None)
+        let f = (p, n, _) => q(p, n)
+        let (impl_params, bound) = map_binders(ed.impl_params, [], f)
+        let (params, bound) = match ed.params {
+          Some(ps) => {
+            let (ps, bound) = map_binders(ps, bound, f)
+            (Some(ps), bound)
+          }
+          None => (None, bound)
+        }
         decls.push(
           DEnum({
             ..ed,
             name: prefix + ed.name,
+            impl_params,
+            params,
+            sig: ed.sig.map(t => map_free_names(t, bound, f)),
             cons: ed.cons.map(c => {
-              ..c,
-              impl_params: c.impl_params.map(qb),
-              params: c.params.map(qb),
-              ret: c.ret.map(t => map_names(t, f)),
+              let (impl_params, bound) = map_binders(c.impl_params, bound, f)
+              let (params, bound) = map_binders(c.params, bound, f)
+              {
+                ..c,
+                impl_params,
+                params,
+                ret: c.ret.map(t => map_free_names(t, bound, f)),
+              }
             }),
           }),
         )
       }
       DStruct(sd) => {
-        let f = qualify(None)
+        let q = qualify(None)
+        let f = (p, n, _) => q(p, n)
+        let (impl_params, bound) = map_binders(sd.impl_params, [], f)
+        let (params, bound) = match sd.params {
+          Some(ps) => {
+            let (ps, bound) = map_binders(ps, bound, f)
+            (Some(ps), bound)
+          }
+          None => (None, bound)
+        }
+        let bound = bound.copy()
         decls.push(
           DStruct({
             ..sd,
             name: prefix + sd.name,
-            fields: sd.fields.map(x => (x.0, x.1, map_names(x.2, f))),
+            impl_params,
+            params,
+            // (a field can use the ones before it)
+            fields: sd.fields.map(x => {
+              let t = map_free_names(x.2, bound, f)
+              bound.push(x.1)
+              (x.0, x.1, t)
+            }),
           }),
         )
       }
       DTrait(td) => {
-        let f = qualify(None)
-        let qb = (b : Binder) => { ..b, ty: b.ty.map(t => map_names(t, f)), }
+        let q = qualify(None)
+        let f = (p, n, _) => q(p, n)
         decls.push(
           DTrait({
             ..td,
             name: prefix + td.name,
-            supers: td.supers.map(s => {
-              if locals.contains(s) {
-                prefix + s
-              } else {
-                s
-              }
-            }),
+            self_kind: td.self_kind.map(t => map_free_names(t, [], f)),
+            supers: td.supers.map(qualify_trait),
             methods: td.methods.map(m => {
-              ..m,
-              impl_params: m.impl_params.map(qb),
-              params: m.params.map(qb),
-              ret: map_names(m.ret, f),
-              raises: m.raises.map(t => map_names(t, f)),
+              let (impl_params, bound) = map_binders(m.impl_params, [], f)
+              let (params, bound) = map_binders(m.params, bound, f)
+              {
+                ..m,
+                impl_params,
+                params,
+                ret: map_free_names(m.ret, bound, f),
+                raises: m.raises.map(t => map_free_names(t, bound, f)),
+              }
             }),
           }),
         )
       }
       DImpl(id) => {
-        let f = qualify(None)
+        let q = qualify(None)
+        let f = (p, n, _) => q(p, n)
+        let (params, bound) = map_binders(id.impl_params, [], f)
         impls.push({
           pos: id.pos,
-          params: id.impl_params.map(b => {
-            ..b,
-            ty: b.ty.map(t => map_names(t, f)),
-          }),
+          params,
           trait_name: qualify_trait(id.trait_name),
-          for_ty: map_names(id.for_ty, f),
+          for_ty: map_free_names(id.for_ty, bound, f),
           text: "impl " + id.trait_name + " for ...",
         })
       }
@@ -683,10 +860,7 @@ fn mbti_item(p : Parser, pkg_path : String) -> Array[Decl] raise ParseError {
     TSym("impl") => {
       ignore(p.advance())
       let bs = p.impl_binders()
-      let mut tr = p.ident()
-      while p.accept(".") {
-        tr = tr + "." + p.ident()
-      }
+      let tr = p.qual_ident()
       p.expect("for")
       let ty = p.expr()
       [

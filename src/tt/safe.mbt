@@ -184,6 +184,9 @@ let impl_pos : Map[String, Pos] = @percheck.map()
 ///|
 /// Where a definition is, for the errors of the checks.
 fn def_pos(name : String) -> Pos {
+  if name.strip_prefix("%path:") is Some(c) {
+    return def_pos(c.to_owned())
+  }
   match (decl_pos.get(name), impl_pos.get(name)) {
     (Some(p), _) | (_, Some(p)) => p
     _ => {
@@ -242,6 +245,7 @@ pub fn has_checks(extensions : Array[String]) -> Bool {
 /// with them, see `check_files` in moonpp).
 fn check_imports(
   on : Checks,
+  level : Int32,
   exts : Array[(Pos, String, Bool)],
   imports : Array[Import],
 ) -> Unit raise ElabError {
@@ -264,10 +268,22 @@ fn check_imports(
         " is a MoonBit package, which has no such checks",
       )
     }
-    let (_, theirs) = read_extensions(listed_extensions(l)) catch {
+    let (their_level, theirs) = read_extensions(listed_extensions(l)) catch {
       ElabError(_, msg) | CheckError(msg) =>
         raise ElabError(pos, "in " + im.path + ": " + msg)
       _ => raise ElabError(pos, "in " + im.path + ": bad extensions")
+    }
+    // `cubical` has univalence, the other modes have the K rule (or lemmas
+    // proved with it): together they are inconsistent
+    if (their_level == 1) != (level == 1) {
+      raise ElabError(
+        pos,
+        "this package and " +
+        im.path +
+        " cannot be used together: " +
+        (if their_level == 1 { im.path + " is" } else { "this one is" }) +
+        " checked with cubical, which has univalence, and the other one is not, so it may use the K rule",
+      )
     }
     let missing = on.missing_in(theirs)
     if !missing.is_empty() {

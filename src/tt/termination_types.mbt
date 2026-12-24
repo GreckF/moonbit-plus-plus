@@ -19,27 +19,11 @@ fn typed_parts() -> Bool {
 }
 
 ///|
-/// An unknown value of the type `ty`, different from the variables of the
+/// An unknown value, different from the variables of the
 /// signatures.
-fn CallWalk::unknown(self : CallWalk, ty : Val) -> Val {
+fn CallWalk::unknown(self : CallWalk) -> Val {
   self.fresh.val = self.fresh.val + 1
-  let l = 1000000000 + self.fresh.val
-  self.note_prop(l, ty)
-  v_var(l)
-}
-
-///|
-/// The variable `l` has the type `ty`: is it a proposition, or a family of
-/// them?
-fn CallWalk::note_prop(self : CallWalk, l : Int32, ty : Val) -> Unit {
-  let mut t = force(ty)
-  while t is VPi(_, _, _, _, cl) {
-    self.fresh.val = self.fresh.val + 1
-    t = force(inst(cl, v_var(1000000000 + self.fresh.val)))
-  }
-  if t is VProp {
-    self.props.set(l, true)
-  }
+  v_var(1000000000 + self.fresh.val)
 }
 
 ///|
@@ -47,7 +31,7 @@ fn CallWalk::note_prop(self : CallWalk, l : Int32, ty : Val) -> Unit {
 fn ends_in_data(ty : Val, w : CallWalk) -> Bool {
   match force(ty) {
     VData(d, _) => !d.has_prefix("%")
-    VPi(_, _, _, a, cl) => ends_in_data(inst(cl, w.unknown(a)), w)
+    VPi(_, _, _, _, cl) => ends_in_data(inst(cl, w.unknown()), w)
     VRaises(a, _) => ends_in_data(a, w)
     _ => false
   }
@@ -73,13 +57,13 @@ fn CallWalk::field_type(
   }
   let mut t = g.vty
   for i in 0..<(ci.nparams + k) {
-    guard force(t) is VPi(_, _, _, a, cl) else { return None }
+    guard force(t) is VPi(_, _, _, _, cl) else { return None }
     t = inst(
       cl,
       if i < ci.nparams && i < sp.length() {
         sp[i].0
       } else {
-        self.unknown(a)
+        self.unknown()
       },
     )
   }
@@ -93,8 +77,8 @@ fn CallWalk::field_type(
 ///|
 /// The type of the result of a function of the type `ty`.
 fn CallWalk::result_type(self : CallWalk, ty : Val?) -> Val? {
-  guard ty is Some(ty) && force(ty) is VPi(_, _, _, a, cl) else { return None }
-  match force(inst(cl, self.unknown(a))) {
+  guard ty is Some(ty) && force(ty) is VPi(_, _, _, _, cl) else { return None }
+  match force(inst(cl, self.unknown())) {
     VRaises(a, _) => Some(a)
     t => Some(t)
   }
@@ -136,11 +120,11 @@ fn CallWalk::says_less(self : CallWalk, p : Val, t : Val) -> Bool {
     (VLit(a), VLit(b)) => a == b
     (VPi(_, _, _, _, f), VPi(_, _, _, _, g))
     | (VLam(_, _, _, f), VLam(_, _, _, g)) => {
-      let x = self.unknown(VU(LAny))
+      let x = self.unknown()
       self.says_less(inst(f, x), inst(g, x))
     }
     (VLam(_, i, _, f), g) => {
-      let x = self.unknown(VU(LAny))
+      let x = self.unknown()
       self.says_less(inst(f, x), app_val(g, x, i))
     }
     (VRaises(a, _), VRaises(b, _)) => self.says_less(a, b)

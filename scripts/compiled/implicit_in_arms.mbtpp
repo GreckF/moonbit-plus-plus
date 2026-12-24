@@ -1,0 +1,22 @@
+#extension(safe)
+// implicit arguments found by unification, in the arms of handlers
+effect T { ctl Send(Int, List[Int]) -> Int }
+effect U { Ask() -> Int }
+effect V { Tell(Int, Int) -> Int }
+struct B { a : Int; b : Int; p : a === a }
+effect W { ctl Make(Int) -> B }
+fn[x : List[Int]] first(p : x === x) -> Int { match x { Nil => 1; Cons(a, _) => a } }
+fn[x : Int] val(p : x === x) -> Int { x }
+fn one() -> Int { try { perform Send(30, Cons(40, Nil)) } catch { Send(a, b) => first((Refl : b === b)) } }
+fn two() -> Int {
+  try { perform Tell(30, 40) + perform Ask() } catch {
+    Ask() => resume(1)
+    Tell(a, b) => resume(val((Refl : b === b)))
+  }
+}
+fn three(n : Int) -> B { try { perform Make(1) } catch { Make(f) => { a: f, b: n, p: Refl } } }
+fn main {
+  println(one())
+  println(two())
+  println(three(1).b)
+}

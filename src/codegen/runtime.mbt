@@ -543,6 +543,16 @@ let runtime_src : String =
   #|  x
   #|}
   #|
+  #|fn nat_shl(a : BigInt, n : BigInt) -> BigInt {
+  #|  if a == 0N {
+  #|    0N
+  #|  } else if n.bit_length() > 31 {
+  #|    abort("this number is too large to compute")
+  #|  } else {
+  #|    a << n.to_int()
+  #|  }
+  #|}
+  #|
   #|fn nat_shr(a : BigInt, n : BigInt) -> BigInt {
   #|  if n.bit_length() > 31 { 0N } else { a >> n.to_int() }
   #|}
@@ -778,7 +788,7 @@ let runtime_src : String =
   #|    ("%nat_mod", [VNat(a), VNat(b)]) => VNat(nat_mod(a, b))
   #|    ("%nat_gcd", [VNat(a), VNat(b)]) => VNat(nat_gcd(a, b))
   #|    ("%nat_pow", [VNat(a), VNat(b)]) => VNat(a.pow(b))
-  #|    ("%nat_shl", [VNat(a), VNat(b)]) => VNat(a << b.to_int())
+  #|    ("%nat_shl", [VNat(a), VNat(b)]) => VNat(nat_shl(a, b))
   #|    ("%nat_shr", [VNat(a), VNat(b)]) => VNat(nat_shr(a, b))
   #|    ("%nat_log2", [VNat(a)]) => VNat(nat_log2(a))
   #|    ("%nat_land", [VNat(a), VNat(b)]) => VNat(a & b)

@@ -167,7 +167,10 @@ fn mbt_data_problem(d : String) -> String? {
     }
   }
   for c in di.cons {
-    let ci = con_info(c).unwrap()
+    // (a type of an interface that could not be imported)
+    guard con_info(c) is Some(ci) else {
+      return Some("its constructor " + c + " is not known")
+    }
     if ci.nimpl > 0 {
       return Some("constructor " + c + " has implicit fields")
     }

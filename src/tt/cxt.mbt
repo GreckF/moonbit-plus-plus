@@ -119,6 +119,13 @@ pub fn Cxt::bind_mut(self : Cxt, x : String, ty : Val) -> Cxt {
 }
 
 ///|
+/// The closures in the variables from level `l` on may give another value at
+/// each call.
+fn Cxt::loose_from(self : Cxt, l : Int32) -> Cxt {
+  { ..self, loose: concat(self.loose, Array::makei(self.lvl - l, k => l + k)), }
+}
+
+///|
 /// Bind `x` to a value that is only known when the program runs.
 fn Cxt::bind_loose(self : Cxt, x : String, ty : Val) -> Cxt {
   { ..self.bind(x, ty), loose: push1(self.loose, self.lvl), }
@@ -308,8 +315,16 @@ fn con_data(c : String) -> String {
 /// proposition), nor for higher inductive types, which have paths between
 /// them.
 fn free_con(c : String) -> Bool {
-  let d = con_data(c)
-  !(data_info(d) is Some({ is_prop: true, .. })) && !hits.contains(d)
+  !(con_data_info(c) is Some({ is_prop: true, .. })) && !is_hit(con_data(c))
+}
+
+///|
+/// The datatype of the constructor `c` (at the levels of `c`).
+fn con_data_info(c : String) -> DataInfo? {
+  match con_info(c) {
+    Some(ci) => data_info(ci.data)
+    None => None
+  }
 }
 
 ///|
@@ -322,6 +337,33 @@ fn rigid_below(x : Int32, v : Val) -> Bool {
       sp[nparams_of(c):].iter().any(a => rigid_below(x, a.0))
     _ => false
   }
+}
+
+///|
+/// Does the type of a variable of `v` mention the variable `x` (or a variable
+/// whose type does)? Then `x` cannot be defined to be `v`: for `y : B(x)`,
+/// the type of `y` in `x := f(y)` would be `B(f(y))`.
+fn Cxt::type_mentions(self : Cxt, x : Int32, v : Val) -> Bool {
+  let seen : Map[Int32, Bool] = Map([])
+  let todo : Array[Int32] = []
+  let mut found = false
+  let look = (v : Val) => {
+    ignore(
+      tm_uses(self.quote(self.subst(v)), self.lvl, l => {
+        if l >= 0 && l < self.lvl && !seen.contains(l) {
+          seen.set(l, true)
+          todo.push(l)
+        }
+        false
+      }),
+    )
+  }
+  look(v)
+  while !found && todo.pop() is Some(y) {
+    look(self.types[y])
+    found = seen.contains(x)
+  }
+  found
 }
 
 ///|
@@ -355,6 +397,10 @@ pub fn Cxt::refine(self : Cxt, eqs0 : Array[(Val, Val)]) -> Refined {
             continue
           }
           return RStuck("cyclic equation")
+        } else if cur.type_mentions(x, other) {
+          // the types of the variables of `other` would mention what they
+          // are part of
+          return RStuck(cur.show(a) + " = " + cur.show(b))
         } else {
           cur = cur.define_var(x, other)
         }
@@ -369,7 +415,7 @@ pub fn Cxt::refine(self : Cxt, eqs0 : Array[(Val, Val)]) -> Refined {
         }
         // what proofs are made of can be compared if it is proofs too
         let ts = cur.ltypes()
-        if hits.contains(con_data(c1)) ||
+        if is_hit(con_data(c1)) ||
           !same_con(c1, c2) ||
           sp1.length() != sp2.length() ||
           !sp1

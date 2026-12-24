@@ -16,9 +16,14 @@
 pub(all) struct Checked {
   decls : Array[String?]
   impls : Array[String?]
-  /// For each declaration, and each name of `mentioned_types`: may one who
-  /// does not know its definition take it for an abstract type?
-  abstract_ok : Array[Array[Bool]]
+  /// For the types that each declaration mentions: may one who does not know
+  /// its definition take it for an abstract type?
+  abstract_ok : Array[Map[String, Bool]]
+  /// What the declarations and the impls mean in the source: their types, and
+  /// those of their constructors, where the names of definitions say in which
+  /// package these are (`full_name`).
+  decl_types : Array[Array[Tm]]
+  impl_types : Array[Array[Tm]]
 }
 
 ///|
@@ -28,11 +33,11 @@ let unchecked_items : Map[String, String] = Map([])
 
 ///|
 /// Compare the interface `im` with the package just checked, which is its
-/// source; `imports` are the imports of that package.
-pub fn check_interface(im : Import, imports : Array[Import]) -> Checked {
+/// source.
+pub fn check_interface(im : Import) -> Checked {
   let aliases : Map[String, String] = Map([])
-  for i in imports {
-    aliases.set(i.path, i.pkg_alias)
+  for a, path in import_paths {
+    aliases.set(path, a)
   }
   let r = @parser.parse_mbti(im.mbti, im.pkg_alias, im.path, aliases, prefix="")
   // the names that the interface gives to types
@@ -46,7 +51,7 @@ pub fn check_interface(im : Import, imports : Array[Import]) -> Checked {
       }
     }
   }
-  // the types of the interface
+  // the types and the functions of the interface
   let types : Map[String, Bool] = Map([])
   for d in r.decls {
     match d.inner() {
@@ -54,7 +59,8 @@ pub fn check_interface(im : Import, imports : Array[Import]) -> Checked {
       | DStruct({ name, .. })
       | DTrait({ name, .. })
       | DOpaque(_, name, _)
-      | DDef(_, name, _, _, _) => types.set(name, true)
+      | DDef(_, name, _, _, _)
+      | DFn({ name, .. }) => types.set(name, true)
       _ => ()
     }
   }
@@ -65,7 +71,7 @@ pub fn check_interface(im : Import, imports : Array[Import]) -> Checked {
   }
   let decls = r.decls.mapi((k, d) => {
     why(() => {
-      let x = "%i" + k.to_string()
+      let x = item_name(k)
       match interface_problem(d.inner(), x) {
         None => private_name(x, types)
         w => w
@@ -86,7 +92,7 @@ pub fn check_interface(im : Import, imports : Array[Import]) -> Checked {
     in_kernel(() => {
       for k, d in r.decls {
         if decls[k] is None {
-          decls[k] = why(() => level_problem(d.inner(), "%i" + k.to_string()))
+          decls[k] = why(() => level_problem(d.inner(), item_name(k)))
         }
       }
       for k, i in r.impls {
@@ -108,22 +114,331 @@ pub fn check_interface(im : Import, imports : Array[Import]) -> Checked {
   }
   let abstract_ok = r.decls.map(d => {
     let arities = @parser.decl_type_names(d)
-    mentioned_types(d).map(n => {
-      match (arities.get(n), globals.get(n)) {
-        (Some(k), Some(g)) => k == type_arity(n) && is_plain_type(g, k)
-        // a trait
-        _ => false
-      }
-    })
+    let ok : Map[String, Bool] = Map([])
+    for n in mentioned_types(d) {
+      ok.set(
+        n,
+        match (arities.get(n), globals.get(n)) {
+          (Some(k), Some(g)) => k == type_arity(n) && is_plain_type(g, k)
+          // a trait
+          _ => false
+        },
+      )
+    }
+    ok
   })
-  { decls, impls, abstract_ok, }
+  let decl_types = r.decls.mapi((k, d) => {
+    guard decls[k] is None else { return [] }
+    let (ts, problem) = item_types(item_name(k), declared_name(d), im.path)
+    decls[k] = problem
+    ts
+  })
+  let impl_types = r.impls.mapi((k, i) => {
+    guard impls[k] is None else { return [] }
+    let n = "impl$" + i.trait_name + "$" + impl_head(i.for_ty)
+    let (ts, problem) = item_types("%impl" + k.to_string(), n, im.path)
+    impls[k] = problem
+    ts
+  })
+  // (the importer has these names otherwise)
+  let abstract_ok = abstract_ok.map(ok => {
+    let out : Map[String, Bool] = Map([])
+    for n, b in ok {
+      out.set(full_name(n, im.path, is_user_def), b)
+    }
+    out
+  })
+  { decls, impls, abstract_ok, decl_types, impl_types, }
+}
+
+///|
+/// The name under which the declaration `k` of an interface is elaborated.
+fn item_name(k : Int32) -> String {
+  "%item" + k.to_string()
+}
+
+///|
+fn declared_name(d : @parser.Decl) -> String {
+  match decl_global_names(d) {
+    [n, ..] => n
+    [] => ""
+  }
+}
+
+///|
+/// The path of the package that an import alias means (also for the packages
+/// that the interfaces mention). Cleared by `load_imports`.
+let import_paths : Map[String, String] = Map([])
+
+///|
+/// Which package the imported globals come from whose names do not say it:
+/// the instances, and the methods of the types of other packages. Cleared by
+/// `load_imports`.
+let imported_from : Map[String, String] = Map([])
+
+///|
+/// `n` is imported from the package `path`. (`""`: it is not known which one
+/// a use of `n` means.)
+fn imported_name(n : String, path : String) -> Unit {
+  if !n.has_prefix("@") {
+    let twice = imported_from.contains(n) ||
+      globals.contains(n) ||
+      st.thunks.contains(n)
+    imported_from.set(n, if twice { "" } else { path })
+  }
+}
+
+///|
+/// The name `n` of a global, as used in the package `path` (`own` says which
+/// names are its own), with the path of the package that defines it:
+/// `@u/lib.T::f`. An instance `impl$Tr$T` has the full names of its trait and
+/// of its type, and the path. The names of the Prelude are as they are.
+fn full_name(n : String, path : String, own : (String) -> Bool) -> String {
+  if n.contains("$") {
+    let parts = n.split("$").map(p => full_name(p.to_owned(), path, own))
+    let m = parts.join("$")
+    guard n.has_prefix("impl$") else { return m }
+    return match imported_from.get(n) {
+      Some(p) => m + "$" + p
+      None => if own(n) { m + "$" + path } else { m }
+    }
+  }
+  if n.strip_prefix("&") is Some(tr) {
+    return "&" + full_name(tr.to_owned(), path, own)
+  }
+  if n.has_prefix("@") {
+    guard n.rev_find(".") is Some(k) else { return n }
+    let a = n.unsafe_substring(start=1, end=k)
+    return "@" +
+      import_paths.get(a).unwrap_or(a) +
+      n.unsafe_substring(start=k, end=n.length())
+  }
+  let base = match n.find("::") {
+    Some(k) => n.unsafe_substring(start=0, end=k)
+    None => n
+  }
+  match imported_from.get(n) {
+    Some(p) => "@" + p + "." + n
+    None => if own(base) || own(n) { "@" + path + "." + n } else { n }
+  }
+}
+
+///|
+/// The converse of `full_name`, here.
+fn name_here(n : String, aliases : Map[String, String]) -> String {
+  if n.contains("$") {
+    let parts = n
+      .split("$")
+      .map(p => name_here(p.to_owned(), aliases))
+      .to_array()
+    guard parts is ["impl", _, _, ..] else { return parts.join("$") }
+    // with the path, or an instance of the Prelude
+    let origin = parts[parts.length() - 1]
+    let short = parts[:parts.length() - 1].join("$")
+    let whole = parts.join("$")
+    return if imported_from.get(short) == Some(origin) {
+      short
+    } else if imported_from.contains(whole) {
+      // (not the one of the Prelude)
+      whole + "$"
+    } else {
+      whole
+    }
+  }
+  if n.strip_prefix("&") is Some(tr) {
+    return "&" + name_here(tr.to_owned(), aliases)
+  }
+  guard n.has_prefix("@") && n.rev_find(".") is Some(k) else { return n }
+  let p = n.unsafe_substring(start=1, end=k)
+  let short = n.unsafe_substring(start=k + 1, end=n.length())
+  if imported_from.get(short) == Some(p) {
+    short
+  } else {
+    "@" + aliases.get(p).unwrap_or(p) + "." + short
+  }
+}
+
+///|
+/// The types of the global `x` (which is the item `n` of an interface), of
+/// its constructors, and what it is if it is an alias; or why another package
+/// cannot use it.
+fn item_types(x : String, n : String, path : String) -> (Array[Tm], String?) {
+  guard globals.get(x) is Some(g) else { return ([], None) }
+  let out : Array[Tm] = [g.ty]
+  match g.kind {
+    GData(di) => {
+      let boxes = di.fields
+        .unwrap_or([])
+        .map(f => mut_fields.contains(x + "::" + f))
+      for c in di.cons {
+        guard globals.get(c) is Some(g) else { continue }
+        match unboxed(g.ty, di.nparams, boxes) {
+          Some(t) => out.push(t)
+          None =>
+            return (
+              [],
+              Some("the type of one of its fields mentions a `mut` field"),
+            )
+        }
+      }
+    }
+    GFunc(Some(b), _, _) => out.push(b)
+    _ => ()
+  }
+  let full = (m : String) => {
+    if m == x {
+      full_name(n, path, is_user_def)
+    } else if m.strip_prefix(x + "::") is Some(f) {
+      full_name(n + "::" + f.to_owned(), path, is_user_def)
+    } else {
+      full_name(m, path, is_user_def)
+    }
+  }
+  letrec rename = (t : Tm) => {
+    match t {
+      Global(m) => Global(full(m))
+      _ => tm_map(t, rename)
+    }
+  }
+  let ts = out.map(t => zonk(0, t))
+  if ts.iter().any(has_metas) {
+    return ([], Some("its type is not completely known"))
+  }
+  (ts.map(rename), None)
+}
+
+///|
+/// The type of the constructor of a struct, where a `mut` field `x : T`,
+/// which is `x : Array[T]` in the package of the struct (`boxes`), has the
+/// type `T` that the other packages give it; `None` if another type mentions
+/// it.
+fn unboxed(t : Tm, nparams : Int32, boxes : Array[Bool]) -> Tm? {
+  guard boxes.contains(true) else { return Some(t) }
+  letrec go = (t : Tm, k : Int32) => {
+    match t {
+      Pi(x, i, g, a, b) => {
+        let mut a = a
+        if k >= nparams && boxes.get(k - nparams) is Some(true) {
+          if a is App(Global("Array"), e, _) {
+            a = e
+          }
+          if tm_occurs(b, 0) {
+            return None
+          }
+        }
+        go(b, k + 1).map(b => Pi(x, i, g, a, b))
+      }
+      _ => Some(t)
+    }
+  }
+  go(t, 0)
+}
+
+///|
+/// The items of the imported interfaces that do not mean here what they mean
+/// in their package, and why. Cleared by `load_imports`.
+let other_meaning : Map[String, String] = Map([])
+
+///|
+/// An interface is a text, and what a name in it means depends on where it is
+/// read: a method, an instance or a trait object of the source may be
+/// another one for the importer, or one of the Prelude, if the interface does
+/// not mention the first one. So what the item `x` was elaborated to is
+/// compared with what the source says (`types`, see `item_types`); `aliases`
+/// are the import aliases of the packages.
+fn check_meaning(
+  x : String,
+  types : Array[Tm],
+  aliases : Map[String, String],
+) -> Unit {
+  guard globals.get(x) is Some(g) && !types.is_empty() else { return }
+  letrec rename = (t : Tm) => {
+    match t {
+      Global(m) => Global(name_here(m, aliases))
+      _ => tm_map(t, rename)
+    }
+  }
+  let here : Array[Tm] = [g.ty]
+  match g.kind {
+    GData(di) =>
+      for c in di.cons {
+        if globals.get(c) is Some(g) {
+          here.push(g.ty)
+        }
+      }
+    // (an alias; the methods of an instance are external functions here)
+    GFunc(Some(b), _, _) if types.length() > 1 => here.push(b)
+    _ => ()
+  }
+  let same = here.length() == types.length() &&
+    here
+    .iter()
+    .zip(types.iter())
+    .all(p => same_type(eval([], p.0), eval([], rename(p.1))))
+  if !same {
+    let there = rename(types[0])
+    other_meaning.set(
+      x,
+      "its interface does not say what it means in its package" +
+      (if here.length() == 1 {
+        ": its type there is " + show_tm([], there)
+      } else {
+        ""
+      }),
+    )
+  }
+}
+
+///|
+/// The definitions of the package must not use, not even through what they
+/// use, an imported item that means something else (`other_meaning`).
+fn check_uses_of_imports() -> Unit raise ElabError {
+  guard !other_meaning.is_empty() else { return }
+  for n, _ in globals {
+    if !is_user_def(n) {
+      continue
+    }
+    let seen : Map[String, Bool] = Map([(n, true)])
+    let todo = [n]
+    while todo.pop() is Some(m) {
+      if other_meaning.get(m) is Some(why) {
+        raise ElabError(
+          def_pos(n),
+          show_def(n) +
+          " uses " +
+          m +
+          ", which cannot be imported: " +
+          why +
+          safe_hint("safe"),
+        )
+      }
+      guard globals.get(m) is Some(g) else { continue }
+      let used : Map[String, Bool] = Map([])
+      collect_globals(g.ty, used)
+      match g.kind {
+        GFunc(Some(b), _, _) => collect_globals(b, used)
+        GData(di) =>
+          for c in di.cons {
+            used.set(c, true)
+          }
+        GCon(ci) => used.set(ci.data, true)
+        _ => ()
+      }
+      for u in used.keys() {
+        if !seen.contains(u) {
+          seen.set(u, true)
+          todo.push(u)
+        }
+      }
+    }
+  }
 }
 
 ///|
 /// The item `x` of the interface was elaborated with the names of the source.
 /// If it mentions one that is not in `types`, those that the interface
-/// declares, then the importer does not know it, or takes it for another (of
-/// the Prelude).
+/// declares, then the importer does not know it. (`check_meaning` finds what
+/// it takes for something else.)
 fn private_name(x : String, types : Map[String, Bool]) -> String? {
   let found : Map[String, Bool] = Map([])
   fn go(t : Tm) -> Unit {
@@ -135,8 +450,10 @@ fn private_name(x : String, types : Map[String, Bool]) -> String? {
       // (an instance is searched for by its type)
       if is_user_def(n) &&
         !n.has_prefix("impl$") &&
-        !n.has_prefix("%i") &&
-        !types.contains(base) {
+        !n.has_prefix("%item") &&
+        !n.has_prefix("%impl") &&
+        !types.contains(base) &&
+        !types.contains(n) {
         found.set(n, true)
       }
     } else {
@@ -163,8 +480,7 @@ fn private_name(x : String, types : Map[String, Bool]) -> String? {
   }
   match found.keys().to_array() {
     [] => None
-    [n, ..] =>
-      Some("it mentions " + n + ", which is not a type of the interface")
+    [n, ..] => Some("it mentions " + n + ", which is not in the interface")
   }
 }
 
@@ -282,7 +598,12 @@ fn interface_problem(d : @parser.Decl, x : String) -> String? raise ElabError {
     DFn(fd) => {
       guard globals.get(fd.name) is Some(g) else { return not_defined }
       elab_fn_sig({ ..fd, name: x, })
-      if same_type(globals[x].vty, g.vty) {
+      let labels = (n : String) => {
+        param_labels(n).unwrap_or([]).map(l => l.map(l => l.0))
+      }
+      if labels(x) != labels(fd.name) {
+        Some("its source has other labelled parameters")
+      } else if same_type(globals[x].vty, g.vty) {
         None
       } else {
         Some("in its source, its type is " + show_tm([], g.ty))
@@ -311,6 +632,7 @@ fn interface_problem(d : @parser.Decl, x : String) -> String? raise ElabError {
     DEnum(ed) => {
       elab_enum({ ..ed, name: x, })
       for c in ed.cons {
+        let c = { ..c, ret: c.ret.map(t => with_head(t, ed.name, x)), }
         elab_con(x, c, ed.is_error)
       }
       same_data(x, ed.name)
@@ -336,6 +658,17 @@ fn interface_problem(d : @parser.Decl, x : String) -> String? raise ElabError {
 }
 
 ///|
+/// The type `from[..](..)`, for the datatype `to`.
+fn with_head(t : @parser.Expr, from : String, to : String) -> @parser.Expr {
+  match t {
+    EVar(p, n) if n == from => EVar(p, to)
+    EApp(p, h, i, e) => EApp(p, with_head(h, from, to), i, e)
+    ELevels(p, h, ls) => ELevels(p, with_head(h, from, to), ls)
+    _ => t
+  }
+}
+
+///|
 /// The type of `g`, with the levels that the kernel found.
 fn kernel_type(g : GEntry) -> Tm {
   match kentries.get(g.name) {
@@ -345,19 +678,23 @@ fn kernel_type(g : GEntry) -> Tm {
 }
 
 ///|
-/// Is `g` a type with `k` implicit type parameters, in the first universe
-/// when they are?
+/// Is `g` a type with `k` implicit type parameters, of any universe levels,
+/// in the first universe when they are?
 fn is_plain_type(g : GEntry, k : Int32) -> Bool {
   let mut ty = kernel_type(g)
   let params : Map[String, Bool] = Map([])
+  // (the importer takes its uses to be the same at all levels)
+  if k > 0 && kentries.get(g.name) is Some({ plain: false, .. }) {
+    return false
+  }
   for _ in 0..<k {
     guard ty is Pi(_, Impl, _, U(l), b) else { return false }
-    if l is LMax(_, atoms) {
-      for a in atoms {
-        if a.0 is LParam(x) {
-          params.set(x, true)
-        }
+    if l is LMax(_, _) {
+      // each at its own level, whatever it is
+      guard l is LMax(0, [(LParam(x), 0)]) && !params.contains(x) else {
+        return false
       }
+      params.set(x, true)
     }
     ty = b
   }
@@ -438,7 +775,8 @@ fn same_data(a : String, b : String) -> String? {
 }
 
 ///|
-/// Do the first `n` binders of two types have the same types?
+/// Do the first `n` binders of two types of constructors have the same types,
+/// and do the constructors give elements with the same indices?
 fn same_fields(a : Val, b : Val, n : Int32) -> Bool {
   let mut ts : LTypes = []
   let mut a = a
@@ -454,6 +792,16 @@ fn same_fields(a : Val, b : Val, n : Int32) -> Bool {
     ts = types_push(ts, Some(s))
     a = inst(f, v_var(k))
     b = inst(g, v_var(k))
+  }
+  // (of the item and of its source, which have other names)
+  guard (force(a), force(b)) is (VData(_, xs), VData(_, ys)) &&
+    xs.length() == ys.length() else {
+    return false
+  }
+  for k = 0; k < xs.length(); k = k + 1 {
+    unify(ts, xs[k].0, ys[k].0) catch {
+      _ => return false
+    }
   }
   true
 }

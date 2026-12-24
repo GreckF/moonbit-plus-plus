@@ -82,6 +82,13 @@ fn level_var(x : LVar) -> Level {
 
 ///|
 fn Level::succ(self : Level, k : Int32) -> Level {
+  let limit = 1000000000
+  // (the parser only takes small numbers, but a function can use itself at
+  // ever higher levels)
+  if self is LMax(n, atoms) &&
+    (n > limit || k > limit || atoms.iter().any(a => a.1 > limit)) {
+    abort("a universe level is too high")
+  }
   match self {
     LAny => self
     LPre | LPreType => LPreType

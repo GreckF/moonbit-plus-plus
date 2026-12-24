@@ -35,7 +35,7 @@ pub fn needs_evaluator(name : String) -> Bool {
   let seen : Map[String, Bool] = Map([(name, true)])
   let todo = [name]
   while todo.pop() is Some(n) {
-    if is_kan_prim(n) || path_cons.contains(n) {
+    if is_kan_prim(n) || is_path_con(n) {
       return true
     }
     if globals.get(n) is Some({ kind: GFunc(Some(b), _, _), .. }) {

@@ -356,14 +356,13 @@ fn Gen::typed_global_app(
       self.need_enum("Known")
       // `physical_equal(-0.0, 0.0)`, though they are not equal: only for the
       // types that cannot be `Double` for MoonBit
-      let same = if ta
+      let same = if self.ptr_deq_known(args) &&
+        ta
         is (NEnum(_, _)
         | NNat(_)
         | NString
         | NForeign("Array", _)
-        | NForeign("Json", _)
-        | NFun(_, _)
-        | NAsyncFun(_, _)) {
+        | NForeign("Json", _)) {
         "physical_equal(" + ca + ", " + cb + ")"
       } else {
         "{ let _ = \{ca}; let _ = \{cb}; false }"

@@ -346,6 +346,71 @@ test "config: a safe package imports safe packages" {
 }
 
 ///|
+/// `u/one` is another package for `u/lib` than for the main one: a proof
+/// about the types of the first would be one about those of the second.
+test "config: a safe package and its imports use the same packages" {
+  let dir = scratch("versions")
+  let cs = (cs : String) => "#extension(safe)\npub(all) enum T { " + cs + " }\n"
+  let mbti = (cs : String) => {
+    "package \"u/one\"\n\npub(all) enum T {\n" + cs + "}\n"
+  }
+  let deps = dir + "/.mooncakes/u"
+  write_files(dir, [
+    ("moon.mod", "name = \"u/app\"\n"),
+    ("main/moon.pkg", "import {\n  \"u/one\",\n  \"u/lib\",\n}\n"),
+    (
+      "main/a.mbtpp", "#extension(safe)\nstruct B { p : @one.T::A === @one.T::B }\nlet bad : Option[B] = match @lib.f { Some(w) => Some({ p: (w.g)(@one.T::A, @one.T::B) }); None => None }\n",
+    ),
+    (".mooncakes/u/one/moon.mod", "name = \"u/one\"\n"),
+    (".mooncakes/u/one/moon.pkg", ""),
+    (".mooncakes/u/one/a.mbtpp", cs("A; B")),
+    (".mooncakes/u/one/pkg.generated.mbti", mbti("  A\n  B\n")),
+    (".mooncakes/u/lib/moon.mod", "name = \"u/lib\"\n"),
+    (".mooncakes/u/lib/moon.pkg", "import {\n  \"u/one\",\n}\n"),
+    (
+      ".mooncakes/u/lib/a.mbtpp", "#extension(safe)\npub struct W { g : (x : @one.T, y : @one.T) -> x === y }\npub let f : Option[W] = Some({ g: (x, y) => match x { @one.T::A => match y { @one.T::A => Refl } } })\n",
+    ),
+    (
+      ".mooncakes/u/lib/pkg.generated.mbti", "package \"u/lib\"\n\nimport {\n  \"u/one\",\n}\n\npub struct W {\n  g : (x : @one.T, y : @one.T) -> x === y\n}\n\npub let f : Option[W]\n",
+    ),
+  ])
+  let opts : Options = {
+    prelude: true,
+    verbose: false,
+    compiled: false,
+    output: None,
+    args: [],
+  }
+  let main = dir + "/main"
+  let check = () => {
+    ignore(check_files(opts, main, package_files(main))) catch {
+      Failure(msg) => return msg.replace_all(old=dir, new="..")
+    }
+    "ok"
+  }
+  // one version: the proof about `u/one` is wrong
+  inspect(
+    check(),
+    content=(
+      #|in the package u/lib: ../.mooncakes/u/lib/a.mbtpp:3:68: error: match is not exhaustive; missing case(s):
+      #|  B
+    ),
+  )
+  write_files(deps + "/lib", [
+    (".mooncakes/u/one/moon.mod", "name = \"u/one\"\n"),
+    (".mooncakes/u/one/moon.pkg", ""),
+    (".mooncakes/u/one/a.mbtpp", cs("A")),
+    (".mooncakes/u/one/pkg.generated.mbti", mbti("  A\n")),
+  ])
+  inspect(
+    check(),
+    content=(
+      #|the package u/one is two directories, ../.mooncakes/u/one and ../.mooncakes/u/lib/.mooncakes/u/one: a package with checks and its imports must use the same one
+    ),
+  )
+}
+
+///|
 test "the directories above a relative path" {
   let here = normalize_path(current_dir())
   assert_eq(parent_dir("a/b"), Some("a"))

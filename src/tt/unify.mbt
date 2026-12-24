@@ -520,3 +520,10 @@ pub fn lit_same(a : Lit, b : Lit) -> Bool {
     _ => a == b
   }
 }
+
+///|
+/// The pattern `0.0` also matches `-0.0` (it is compared with `==`, as in
+/// MoonBit), so what it matches is not the literal.
+fn is_float(l : Lit) -> Bool {
+  l is (LDouble(_) | LFloat(_))
+}

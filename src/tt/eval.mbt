@@ -265,7 +265,7 @@ fn compute(v : Val) -> Val? {
     // (the result may be another primitive: `glue`, a path, ...)
     VPrim(n, sp, ..) if is_cubical_prim(n) => cub_step(n, sp, false).map(force)
     // a path constructor whose dimensions are known now
-    VCon(n, sp) if path_cons.contains(n) =>
+    VCon(n, sp) if is_path_con(n) =>
       match con_val(n, sp) {
         VCon(m, _) if m == n => None
         w => Some(force(w))
@@ -303,7 +303,7 @@ pub fn force_meta(v : Val) -> Val {
         Some(w) => force_meta(w)
         None => v
       }
-    VCon(n, sp) if path_cons.contains(n) =>
+    VCon(n, sp) if is_path_con(n) =>
       match con_val(n, sp) {
         VCon(m, _) if m == n => v
         w => force_meta(w)

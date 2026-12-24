@@ -70,13 +70,13 @@ fn ensure_dyn(cxt : Cxt, tr : String) -> Unit raise ElabError {
     impl_params: [],
     params: None,
     fields: [
-      (p, "ty", EType(p)),
-      (p, "inst", EApp(p, EVar(p, tr), None, Some([EVar(p, "ty")]))),
-      (p, "val", EVar(p, "ty")),
+      (p, "%ty", EType(p)),
+      (p, "%inst", EApp(p, EVar(p, tr), None, Some([EVar(p, "%ty")]))),
+      (p, "%val", EVar(p, "%ty")),
     ],
   })
   // the instances of `tr` and of its supertraits
-  let top = (a0 : Tm) => App(Global(d + "::inst"), a0, Expl)
+  let top = (a0 : Tm) => App(Global(d + "::%inst"), a0, Expl)
   dyn_instances(d, tr, top)
 }
 
@@ -110,7 +110,7 @@ fn super_inst(
 ) -> (Tm) -> Tm {
   a0 => {
     App(
-      App(Global(tr + "::super$" + s), App(Global(d + "::ty"), a0, Expl), Impl),
+      App(Global(tr + "::super$" + s), App(Global(d + "::%ty"), a0, Expl), Impl),
       get_inst(a0),
       Inst,
     )
@@ -137,11 +137,11 @@ fn dyn_dict(d : String, tr : String, get_inst : (Tm) -> Tm) -> Tm {
     }
     let a0 = Var(n - 1)
     let mut call = App(
-      App(Global(tr + "::" + f), App(Global(d + "::ty"), a0, Expl), Impl),
+      App(Global(tr + "::" + f), App(Global(d + "::%ty"), a0, Expl), Impl),
       get_inst(a0),
       Inst,
     )
-    call = App(call, App(Global(d + "::val"), a0, Expl), Expl)
+    call = App(call, App(Global(d + "::%val"), a0, Expl), Expl)
     for i = 1; i < n; i = i + 1 {
       call = App(call, Var(n - 1 - i), Expl)
     }

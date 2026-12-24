@@ -2194,11 +2194,10 @@ test "safe, attack: closures that read arrays and fields" {
       ),
     ),
     content=(
-      #|t.mbtpp:9:1: error: in bad: type mismatch
+      #|t.mbtpp:12:13: error: type mismatch
       #|  expected: a === b
-      #|  actual:   g(()) === g(())
+      #|  actual:   ?864(_, a, b) === ?864(_, a, b)
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
-      #|hint: this is an error because of #extension(safe)
     ),
   )
   inspect(
@@ -4444,15 +4443,15 @@ test "trait methods in statements" {
 ///|
 /// Check `src`, which imports the packages `pkgs` (alias, interface, source),
 /// each of which imports those before it; `only`: only these; `rename`: their
-/// aliases in `src`.
+/// aliases in `src`; `exts`: the extensions of a package (`""`: of `src`).
 fn imports(
   pkgs : Array[(String, String, String)],
   only~ : Array[String]? = None,
   rename~ : (String) -> String = a => a,
+  exts~ : (String) -> Array[String] = _ => ["safe"],
   src : String,
 ) -> String {
   let ims : Array[@tt.Import] = []
-  let safe = ["safe"]
   try {
     for p in pkgs {
       let (pkg_alias, mbti, lib) = p
@@ -4461,21 +4460,22 @@ fn imports(
         pkg_alias,
         path,
         mbti,
-        extensions: Some(safe),
+        extensions: Some(exts(pkg_alias)),
         checked: None,
       }
       @tt.check_package(
         [(pkg_alias + ".mbtpp", lib)],
         imports=ims,
-        extensions=safe,
+        extensions=exts(pkg_alias),
       )
-      im.checked = Some(@tt.check_interface(im, ims))
+      im.checked = Some(@tt.check_interface(im))
       ims.push(im)
     }
     let ims = ims
       .filter(im => only.unwrap_or([im.pkg_alias]).contains(im.pkg_alias))
       .map(im => { ..im, pkg_alias: rename(im.pkg_alias), })
-    @tt.check_program("t.mbtpp", "#extension(safe)\n" + src, imports=ims)
+    let src = "#extension(" + exts("").join(", ") + ")\n" + src
+    @tt.check_program("t.mbtpp", src, imports=ims)
   } catch {
     @tt.CheckError(msg) => return msg
   }
@@ -4655,7 +4655,7 @@ test "safe, attack: interfaces with other universe levels" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:41: error: @geo.up is not imported: the interface (.mbti) of its package does not say what it is (it mentions Pack, which is not a type of the interface)
+      #|t.mbtpp:3:41: error: @geo.up is not imported: the interface (.mbti) of its package does not say what it is (it mentions Pack, which is not in the interface)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -4962,6 +4962,852 @@ test "safe, attack: re-exports in interfaces" {
     content=(
       #|t.mbtpp:2:30: error: @lib.k is not imported: the interface (.mbti) of its package does not say what it is (its source does not define it)
       #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// The type of `y` mentions the variable that `Refl` replaces by `f(y)`; a
+/// case whose indices cannot be compared stays.
+test "safe, attack: equations about the types of variables" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Box[n : Nat] { v : Nat }
+        #|lemma bad0(x : Nat, f : (Box[x]) -> Nat, y : Box[x], h : x === f(y)) -> False {
+        #|  match h { Refl => match y { } }
+        #|}
+        #|lemma bad() -> False {
+        #|  bad0(0, (_) => 0, Box::mk(0), Refl)
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:13: error: cannot decide whether Refl matches x === f(y) (f(y) = x); use `match e as x in T return R`
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|struct Box[n : Nat] { v : Nat }
+        #|lemma bad0(x : Nat, f : (Box[x]) -> Nat, y : Box[x], h : x === f(y)) -> False {
+        #|  match h { Refl => match y { } }
+        #|}
+        #|lemma bad() -> False {
+        #|  bad0(0, (_) => 0, Box::mk(0), Refl)
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:13: error: cannot decide whether Refl matches x === f(y) (f(y) = x); use `match e as x in T return R`
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Box[n : Nat] { v : Nat }
+        #|lemma bad0(x : Nat, f : (Box[x]) -> Nat, y : Box[x], h : x === f(y)) -> False {
+        #|  match y { }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:3: error: match is not exhaustive; missing case(s):
+      #|  y
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Box[n : Nat] { v : Nat }
+        #|fn get2(x : Nat, y : Box[x]) -> Nat { y.v }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// Without the K rule, `D(Bool, false)` has the element that `Mk` is
+/// transported to; `N(Z)` still has none.
+test "safe, attack: empty types without the K rule" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum D : (X : Type, x : X) -> Type(1) { Mk : D(Bool, true) }
+        #|fn flip(b : Bool) -> Bool { match b { true => false
+        #| false => true } }
+        #|let flip_iso : Iso(Bool, Bool) = {
+        #|  f: flip, g: flip,
+        #|  right: (x) => match x { true => Path::refl
+        #|    false => Path::refl },
+        #|  left: (x) => match x { true => Path::refl
+        #|    false => Path::refl },
+        #|}
+        #|let line : Path(Bool, Bool) = Equiv::ua(Equiv::from_iso(flip_iso))
+        #|fn d() -> D(Bool, false) {
+        #|  transp((i) => D(line(i), transp((j) => line(i && j), !i, true)), i0, Mk)
+        #|}
+        #|fn bad0(b : Bool, d : D(Bool, false)) -> False { match b { } }
+        #|fn bad() -> False { bad0(true, d()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:16:50: error: match is not exhaustive; missing case(s):
+      #|  b
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum D : (X : Type, x : X) -> Type(1) { Mk : D(Bool, true) }
+        #|fn f(b : Bool, d : D(Bool, false)) -> Int { match b { true => 1 } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:45: error: match is not exhaustive; missing case(s):
+      #|  false
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|enum D : (X : Type, x : X) -> Type(1) { Mk : D(Bool, true) }
+        #|fn f(b : Bool, d : D(Bool, false)) -> False { match b { } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum V : Nat -> Type { Cons[n : Nat](Int) : V(S(n)) }
+        #|fn f(b : Bool, v : V(Z)) -> False { match b { } }
+        #|suberror Er
+        #|fn g(p : (raise Er) === 0) -> False { match p { } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// A datatype that has the level of a parameter in its fields is not the same
+/// at all levels, though its type parameter does not say its level.
+test "safe, attack: levels in the fields of a datatype" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Triv : Prop { Tt }
+        #|enum Hide.{u}[A : Type(u)] : Type(u + 1) { MkHide(A, Type(u)) }
+        #|fn[A : Type] unhide(h : Hide[A]) -> Type { match h { MkHide(_, x) => x } }
+        #|fn Small() -> Type { unhide(MkHide(Tt, Type)) } // is `Type`, in `Type`
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:1: error: in Small: type mismatch
+      #|  expected: Hide.{0}[Triv]
+      #|  actual:   Hide.{?2}[Triv]
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Triv : Prop { Tt }
+        #|enum Hide.{u}[A : Type(u)] : Type(u + 1) { MkHide(A, Type(u)) }
+        #|fn[A : Type(1)] unhide(h : Hide[A]) -> Type(1) { match h { MkHide(_, x) => x } }
+        #|fn Small() -> Type(1) { unhide(MkHide(Tt, Type(1))) } // is `Type`, in `Type`
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:1: error: in Small: type mismatch
+      #|  expected: Hide.{1}[Triv]
+      #|  actual:   Hide.{?2}[Triv]
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Triv : Prop { Tt }
+        #|enum Fam.{u}[F : (Nat) -> Type(u)] : Type(u + 1) { MkF(F(Z), Type(u)) }
+        #|fn[A : Type(u)] K.{u}(_ : Nat) -> Type(u) { A }
+        #|fn[A : Type(1)] mk(a : A) -> Fam[K[A]] { Fam::MkF(a, Type) }
+        #|fn[A : Type] un(h : Fam[K[A]]) -> Type { match h { MkF(_, t) => t } }
+        #|fn Small() -> Type { un(mk(Tt)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:1: error: in Small: type mismatch
+      #|  expected: Fam.{0}[K]
+      #|  actual:   Fam.{1}[K]
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Hide.{u}[A : Type(u)] : Type(u + 1) { MkHide(A, Type(u)) }
+        #|fn[A : Type] unhide(h : Hide[A]) -> Type { match h { MkHide(_, x) => x } }
+        #|fn small() -> Type { unhide(MkHide((1 : Nat), Nat)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// `A : Type` may be a proposition.
+test "safe, attack: proofs of an unknown type in termination" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Pt : Type(1) { P[A : Type](x : A) }
+        #|enum Bad : Prop { Mk(f : (p : Pt) -> Ix(p)) }
+        #|enum Ix : (p : Pt) -> Type(1) {
+        #|  I[A : Type](x : A) : Ix(P(x))
+        #|  J(b : Bad, p : Pt) : Ix(p)
+        #|}
+        #|lemma lp(b : Bad) -> False {
+        #|  match b { Mk(f) => match f(P(b)) { I(x) => lp(x)
+        #|    J(c, _) => lp(c) } }
+        #|}
+        #|lemma bad() -> False { lp(Mk((p) => match p { P(x) => Ix::I(x) })) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:1: error: cannot show that lp terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Pt : Type(1) { P[A : Prop](x : A) }
+        #|enum Bad : Prop { Mk(f : (p : Pt) -> Ix(p)) }
+        #|enum Ix : (p : Pt) -> Type(1) {
+        #|  I[A : Prop](x : A) : Ix(P(x))
+        #|  J(b : Bad, p : Pt) : Ix(p)
+        #|}
+        #|lemma lp(b : Bad) -> False {
+        #|  match b { Mk(f) => match f(P(b)) { I(x) => lp(x)
+        #|    J(c, _) => lp(c) } }
+        #|}
+        #|lemma bad() -> False { lp(Mk((p) => match p { P(x) => Ix::I(x) })) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:1: error: cannot show that lp terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Tree[A : Type] { Leaf(A); Node(Tree[A], Tree[A]) }
+        #|fn[A : Type] size(t : Tree[A]) -> Nat { match t { Leaf(_) => 1; Node(l, r) => size(l) + size(r) } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The constructors of `D` are not all declared yet.
+test "safe, attack: a match in the type of a constructor" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum D { A
+        #|  B(x : D, p : (match x { A => Unit }))
+        #|  C }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:17: error: cannot match on a value of D: its constructors are still being declared
+    ),
+  )
+}
+
+///|
+/// The ends of a path constructor at the levels of its datatype.
+test "safe, attack: path constructors at a universe level" {
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|enum H.{u} : Type(u + 1) {
+        #|  B(Type(u))
+        #|  L : Path[H.{u}](H::B(Unit), H::B(Unit))
+        #|}
+        #|fn f(h : H.{0}) -> Type(2) { match h { B(_) => (Type(1)) -> Type
+        #|  L(i) => (Type(1)) -> Type(1) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: in f: the case of L.{0}(i) does not agree with its boundary when i = i0:
+      #|  expected: (Type(1)) -> Type
+      #|  actual:   (Type(1)) -> Type(1)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|enum H : Type(1) {
+        #|  B(Type)
+        #|  L : Path[H](H::B(Unit), H::B(Unit))
+        #|}
+        #|fn f(h : H) -> Type(2) { match h { B(_) => (Type(1)) -> Type
+        #|  L(i) => (Type(1)) -> Type(1) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: in f: the case of L(i) does not agree with its boundary when i = i0:
+      #|  expected: (Type(1)) -> Type
+      #|  actual:   (Type(1)) -> Type(1)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|enum H : Type(1) {
+        #|  B(Type)
+        #|  N
+        #|  L : Path[H](H::N, H::B(Type))
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:3: error: in H::L: type mismatch
+      #|  expected: Type
+      #|  actual:   Type(1)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|enum H.{u} : Type(u + 1) {
+        #|  B(Type(u))
+        #|  N(Nat)
+        #|  L(x : Type(u)) : Path[H.{u}](H::B(x), H::N(0))
+        #|}
+        #|fn f(h : H.{1}) -> Nat { match h { B(_) => 0
+        #|  N(x) => x
+        #|  L(_, i) => 0 } }
+        #|fn p() -> Path[H.{0}](H::B(Unit), H::N(0)) { H::L(Unit) }
+        #|fn q() -> Path[H.{1}](H::B(Type), H::N(0)) { (i) => H::L(Type, i) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The eta rule and written functions as parameters, at a universe level.
+test "safe: datatypes at a universe level" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|struct Pointed.{u} {
+        #|  carrier : Type(u)
+        #|  pt : carrier
+        #|}
+        #|fn eta(m : Pointed.{0}) -> Path[Pointed.{0}](m, { carrier: m.carrier, pt: m.pt }) { (_) => m }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Fam.{u}[F : (Nat) -> Type(u)] : Type(u) { MkF(F(Z)) }
+        #|fn un(h : Fam[(_ : Nat) => Nat]) -> Nat { match h { MkF(x) => x } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// Levels are small numbers.
+test "safe, attack: large universe levels" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum D : Type { C(Type(2147483647)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:24: parse error: a universe level cannot be greater than 1000, found number 2147483647
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn f() -> Type(1001) { Type(1000) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:16: parse error: a universe level cannot be greater than 1000, found number 1001
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum D.{u} : Type { C(Type(u + 2147483647)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:32: parse error: a universe level cannot be greater than 1000, found number 2147483647
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn f() -> Type(1000) { Type(999) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// A `match` on a stuck expression replaces it in the goal, where `Type` is not
+/// `Type(1)` and `0.0` is not `-0.0`.
+test "safe, attack: what a match replaces in the goal" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum W { MkW(Prop) }
+        #|lemma q(f : (Prop) -> W) ->
+        #|  f((Q : Prop) -> ((S : Type(1)) -> (c : (Type) -> S) -> (d : (S) -> Type) -> ((A : Type) -> d(c(A)) === A) -> Q) -> Q) ===
+        #|  f((Q : Prop) -> ((S : Type(1)) -> (c : (Type(1)) -> S) -> (d : (S) -> Type(1)) -> ((A : Type(1)) -> d(c(A)) === A) -> Q) -> Q) {
+        #|  match f((Q : Prop) -> ((S : Type(1)) -> (c : (Type) -> S) -> (d : (S) -> Type) -> ((A : Type) -> d(c(A)) === A) -> Q) -> Q) { MkW(_) => Refl }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in q: type mismatch
+      #|  expected: MkW(_) === f((Q : Prop) -> ((S : Type(1)) -> (c : (Type(1)) -> S) -> (d : (S) -> Type(1)) -> ((A : Type(1)) -> d(c(A)) === A) -> Q) -> Q)
+      #|  actual:   MkW(_) === MkW(_)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|lemma q(f : (Double) -> Bool) -> f(0.0) === f(-0.0) {
+        #|  match f(0.0) { true => Refl
+        #|    false => Refl }
+        #|}
+        #|fn pos(x : Double) -> Bool { 1.0 / x > 0.0 }
+        #|lemma bad() -> false === true { Id::sym(q((x) => pos(x))) }
+        #|lemma no(h : false === true) -> False { match h { } }
+        #|lemma worse() -> False { no(bad()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:26: error: type mismatch
+      #|  expected: true === f(0)
+      #|  actual:   ?862(f) === ?862(f)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn w(b : Bool) -> Bool { b }
+        #|lemma q(f : (Double) -> Bool) -> f(0.0) === w(f(0.0)) {
+        #|  match f(0.0) { true => Refl; false => Refl }
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The pattern `0.0F` matches `-0.0F`.
+test "safe, attack: patterns of the type Float" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct B { v : Float; p : v === 0.0F }
+        #|fn f(x : Float) -> B {
+        #|  match x {
+        #|    0.0F => { v: x, p: Refl }
+        #|    _ => { v: 0.0F, p: Refl }
+        #|  }
+        #|}
+        #|fn neg0() -> Float { -(0.0F) }
+        #|lemma z() -> neg0() === 0.0F { f(neg0()).p }
+        #|fn pos(x : Float) -> Bool { 1.0F / x > 0.0F }
+        #|lemma ft(h : false === true) -> False { match h { } }
+        #|lemma l1() -> pos(neg0()) === false { Refl }
+        #|lemma l2() -> pos(0.0F) === true { Refl }
+        #|lemma bad() -> False { ft(Id::cong(pos, z())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:24: error: type mismatch
+      #|  expected: x === 0F
+      #|  actual:   ?862(x) === ?862(x)
+    ),
+  )
+}
+
+///|
+/// What the methods of an unknown instance give may depend on a state.
+test "safe, attack: methods of unknown instances" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : String; b : String; p : a === b }
+        #|fn[T : Show] two(x : T, xs : Array[Int]) -> Two {
+        #|  let a = x.to_string()
+        #|  xs.push(2)
+        #|  let b = x.to_string()
+        #|  { a, b, p: Refl }
+        #|}
+        #|fn check(t : Two) -> Int {
+        #|  match String::deq(t.a, t.b) {
+        #|    Yes(_) => 0
+        #|    No(n) => match n(t.p) { }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in two: type mismatch
+      #|  expected: a === b
+      #|  actual:   Show::to_string(x) === Show::to_string(x)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check(t : Two) -> Int {
+        #|  match Int::deq(t.a, t.b) {
+        #|    Yes(_) => 0
+        #|    No(n) => match n(t.p) { }
+        #|  }
+        #|}
+        #|struct M { mut v : Int }
+        #|trait Get { get(Self) -> Int }
+        #|impl Get for M with get(self) { self.v }
+        #|fn two(m : &Get, r : M) -> Two {
+        #|  let a = m.get()
+        #|  r.v = 7
+        #|  let b = m.get()
+        #|  { a, b, p: Refl }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:1: error: in two: type mismatch
+      #|  expected: a === b
+      #|  actual:   Get::get(m) === Get::get(m)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|let c : Array[Nat] = [0]
+        #|trait Val { val(Self) -> Nat }
+        #|impl Val for Bool with val(_) { c.push(0)
+        #| c.size() }
+        #|fn[X : Val] h(x : X) -> Unit {
+        #|  let a = Val::val(x)
+        #|  let b = Val::val(x)
+        #|  let p : a === b = Refl
+        #|  match Nat::deq(a, b) { Yes(_) => println("equal"); No(n) => match n(p) { } }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: in h: type mismatch
+      #|  expected: a === b
+      #|  actual:   Val::val(x) === Val::val(x)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|trait Val { val(Self) -> Nat }
+        #|impl Val for Bool with val(b) { if b { 1 } else { 0 } }
+        #|let p : Val::val(true) === 1 = Refl
+        #|fn[T : Val] f(x : T) -> Nat { x.val() + x.val() }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// Values that depend on a state: the text of an error, code with a splice,
+/// and closures with a state in constants, errors and operations.
+test "safe, attack: more values that depend on a state" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er(Array[Int]) }
+        #|struct Two { a : String; b : String; p : a === b }
+        #|fn two(xs : Array[Int], e : Error) -> Two {
+        #|  let a = e.to_string()
+        #|  xs.push(2)
+        #|  let b = e.to_string()
+        #|  { a, b, p: Refl }
+        #|}
+        #|fn check(t : Two) -> Int {
+        #|  match String::deq(t.a, t.b) {
+        #|    Yes(_) => 0
+        #|    No(n) => match n(t.p) { }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?863(xs, e, a, b) === ?863(xs, e, a, b)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check(t : Two) -> Int {
+        #|  match Int::deq(t.a, t.b) {
+        #|    Yes(_) => 0
+        #|    No(n) => match n(t.p) { }
+        #|  }
+        #|}
+        #|fn two(c : Code[Int], xs : Array[Int]) -> Two {
+        #|  let d = code { ${c} + 0 }
+        #|  let a = d.run()
+        #|  xs[0] = 5
+        #|  let b = d.run()
+        #|  { a, b, p: Refl }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:14:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?868(c, xs, a, b) === ?868(c, xs, a, b)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check(t : Two) -> Int {
+        #|  match Int::deq(t.a, t.b) {
+        #|    Yes(_) => 0
+        #|    No(n) => match n(t.p) { }
+        #|  }
+        #|}
+        #|let cnt : () -> Int = { let mut n = 0; () => { n = n + 1; n } }
+        #|fn g() -> Int { cnt() }
+        #|fn two() -> Two {
+        #|  let a = g()
+        #|  let b = g()
+        #|  { a, b, p: Refl }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:14:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?862(_, a, b) === ?862(_, a, b)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check(t : Two) -> Int {
+        #|  match Int::deq(t.a, t.b) {
+        #|    Yes(_) => 0
+        #|    No(n) => match n(t.p) { }
+        #|  }
+        #|}
+        #|suberror Er { Er(() -> Int) }
+        #|fn two() -> Two {
+        #|  let mut n = 0
+        #|  try { raise Er(() => { n = n + 1; n }) } catch {
+        #|    Er(f) => { let a = f(); let b = f(); { a, b, p: Refl } }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:13:53: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?862(_, n, f, a, b) === ?862(_, n, f, a, b)
+      #|hint: `f`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check(t : Two) -> Int {
+        #|  match Int::deq(t.a, t.b) {
+        #|    Yes(_) => 0
+        #|    No(n) => match n(t.p) { }
+        #|  }
+        #|}
+        #|effect S { Send(() -> Int) -> Unit }
+        #|fn two() -> Two {
+        #|  let mut n = 0
+        #|  let mut r : Two = { a: 0, b: 0, p: Refl }
+        #|  try { perform Send(() => { n = n + 1; n }) } catch {
+        #|    Send(f) => { let a = f(); let b = f(); r = { a, b, p: Refl }; resume() }
+        #|  }
+        #|  r
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:1: error: in two: type mismatch
+      #|  expected: a === b
+      #|  actual:   <unknown %arg0>(()) === <unknown %arg0>(())
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// The implicit arguments that are found in the arm of a handler.
+test "implicit arguments in the arms of handlers" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect E0 { ctl Nop() -> Unit }
+        #|effect D { ctl Down(Type(1)) -> Type }
+        #|fn[A : Type] low(p : Id[Type](A)(A)) -> Type { A }
+        #|fn shrink(X : Type(1)) -> Type {
+        #|  try { perform Down(X) } catch { Nop() => resume(()); Down(x) => { let g = (y : Type(1)) => low((Refl : Id[Type](y)(y))); g(x) } }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:1: error: in shrink: type mismatch
+      #|  expected: Type
+      #|  actual:   Type(1)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct B { a : Int; b : Int; p : a === a }
+        #|effect T { ctl Send(Int) -> B }
+        #|fn two(n : Int) -> B { try { perform Send(1) } catch { Send(f) => { a: f, b: n, p: Refl } } }
+        #|fn main { println(two(1).b) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The names of the methods are not those of the parts of a trait object.
+test "trait objects with a method `val`" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|trait Val { val(Self) -> Nat }
+        #|impl Val for Bool with val(_) { 1 }
+        #|fn h(x : &Val) -> Nat { x.val() }
+        #|fn main { println(h((true : &Val)).to_string()) }
+      ),
+    ),
+    content=(
+      #|ok
     ),
   )
 }

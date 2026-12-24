@@ -773,7 +773,13 @@ fn Gen::prim_call(self : Gen, p : String, args : Array[String]) -> String {
       self.con_code("Dec::No", no) +
       " }"
   }
+  // the values may differ in what is erased (see ptr_deq.mbt)
   if p == "%ptr_deq" {
+    return "{ let _ = \{args[0]}; let _ = \{args[1]}; " +
+      self.con_code("Known::Unknown", []) +
+      " }"
+  }
+  if p == "%ptr_deq_known" {
     let yes = if kan.val { [self.con_code("Id::Refl", [])] } else { [] }
     return "if physical_equal(\{args[0]}, \{args[1]}) { " +
       self.con_code("Known::Proved", yes) +
@@ -905,6 +911,11 @@ fn Gen::app(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
                 }
               }
               let rest = args[k:].to_owned().map(a => self.tm(env, a))
+              let p = if p == "%ptr_deq" && self.ptr_deq_known(args) {
+                "%ptr_deq_known"
+              } else {
+                p
+              }
               return apply_rest(self.prim_call(p, expl), rest)
             }
             _ => ()

@@ -1,0 +1,13 @@
+#extension(safe)
+// `ptr_deq` says nothing about values with parts that programs do not have:
+// types, and implicit fields
+enum Empty {}
+enum Tag { MkTag[n : Nat] }
+enum Ty { MkTy(Type) }
+fn main {
+  println(match ptr_deq(Unit, Empty) { Proved(_) => "proved"; Unknown => "unknown" })
+  println(match ptr_deq(MkTag[1], MkTag[2]) { Proved(_) => "proved"; Unknown => "unknown" })
+  println(match ptr_deq(MkTy(Nat), MkTy(Unit)) { Proved(_) => "proved"; Unknown => "unknown" })
+  println(match ptr_deq("a", "a") { Proved(_) => "proved"; Unknown => "unknown" })
+  println((1 : Nat) << (100 : Nat))
+}

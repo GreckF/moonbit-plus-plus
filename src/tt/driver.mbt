@@ -210,7 +210,7 @@ pub fn check_package(
       raise CheckError(package_pos(files, p) + ": error: " + msg)
     }
   }
-  check_imports(on, exts, imports) catch {
+  check_imports(on, level, exts, imports) catch {
     ElabError(p, msg) => {
       last_error.push((p, msg))
       raise CheckError(package_pos(files, p) + ": error: " + msg)
@@ -263,6 +263,7 @@ pub fn check_package(
       keep_prelude_fns(decls)
     }
     check_decls(decls)
+    check_uses_of_imports()
     drop_call_marks()
   } catch {
     ElabError(p, msg) => {
@@ -385,12 +386,27 @@ fn checked_items(
 
 ///|
 fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
+  other_meaning.clear()
+  import_paths.clear()
+  imported_from.clear()
   if imports.length() == 0 {
     return
   }
   let aliases : Map[String, String] = Map([])
   for im in imports {
+    if import_paths.get(im.pkg_alias) is Some(p) && p != im.path {
+      raise CheckError(
+        "error: the packages " +
+        p +
+        " and " +
+        im.path +
+        " are both imported as @" +
+        im.pkg_alias +
+        "; give one of them another alias",
+      )
+    }
     aliases.set(im.path, im.pkg_alias)
+    import_paths.set(im.pkg_alias, im.path)
   }
   // the packages that the interfaces mention and that are not imported: by
   // their last path segment, if it does not mean another package
@@ -398,7 +414,9 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
     for path in @parser.mbti_imports(im.mbti) {
       if !aliases.contains(path) {
         let a = @parser.last_segment(path)
-        aliases.set(path, if aliases.values().contains(a) { path } else { a })
+        let a = if aliases.values().contains(a) { path } else { a }
+        aliases.set(path, a)
+        import_paths.set(a, path)
       }
     }
   }
@@ -423,6 +441,8 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
       _ => ()
     }
   }
+  // the items to compare with what they mean in their packages
+  let meanings : Array[(String, Array[Tm])] = []
   let impls : Array[@parser.MbtiImpl] = []
   let usings : Array[@parser.MbtiUsing] = []
   for im in imports {
@@ -430,8 +450,9 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
     let (decl_ok, impl_ok) = checked_items(im, r)
     for k, d in r.decls {
       if im.checked is Some(ck) && k < ck.abstract_ok.length() {
-        for j, n in mentioned_types(d) {
-          let ok = ck.abstract_ok[k][j]
+        for n in mentioned_types(d) {
+          let m = full_name(n, im.path, _ => false)
+          let ok = ck.abstract_ok[k].get(m).unwrap_or(false)
           abstract_ok.set(n, ok && abstract_ok.get(n).unwrap_or(true))
         }
       }
@@ -439,6 +460,10 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
         continue
       }
       decls.push(d)
+      if im.checked is Some(ck) {
+        meanings.push((declared_name(d), ck.decl_types[k]))
+        imported_name(declared_name(d), im.path)
+      }
       // `@bigint.BigInt` is `BigInt`: `@bigint.BigInt::m` is `BigInt::m`
       if d is DDef(_, n, [], Some(EType(_)), EVar(_, t)) {
         import_type_aliases.set(n, t)
@@ -450,6 +475,11 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
     for k, i in r.impls {
       if impl_ok(k) {
         impls.push(i)
+        if im.checked is Some(ck) {
+          let n = "impl$" + i.trait_name + "$" + impl_head(i.for_ty)
+          meanings.push((n, ck.impl_types[k]))
+          imported_name(n, im.path)
+        }
       }
     }
     for u in r.usings {
@@ -525,9 +555,13 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
     st.opaque_traits.push(n)
   }
   let needed : Map[String, Int32] = Map([])
+  let is_con = constructor_names(decls)
   for d in decls {
     for n, k in @parser.decl_type_names(d) {
-      if is_type_like(n) && !declared.contains(n) && !globals.contains(n) {
+      if is_type_like(n) &&
+        !declared.contains(n) &&
+        !globals.contains(n) &&
+        !is_con(n) {
         let k0 = needed.get(n).unwrap_or(0)
         needed.set(n, if k > k0 { k } else { k0 })
       }
@@ -544,6 +578,9 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
   ) catch {
     ElabError(p, msg) =>
       raise CheckError("<import>:" + p.to_string() + ": error: " + msg)
+  }
+  for m in meanings {
+    check_meaning(m.0, m.1, aliases)
   }
   for d in ext_decls {
     if d is DImpl(id) {
@@ -566,6 +603,25 @@ fn mentioned_types(d : @parser.Decl) -> Array[String] {
 }
 
 ///|
+/// Is a name that a type mentions one of a constructor (`p : n === S(m)`)?
+fn constructor_names(decls : Array[@parser.Decl]) -> (String) -> Bool {
+  let out : Map[String, Bool] = Map([])
+  for n, g in globals {
+    if g.kind is GCon(_) {
+      out.set(short_name(n), true)
+    }
+  }
+  for d in decls {
+    if d.inner() is DEnum(ed) {
+      for c in ed.cons {
+        out.set(c.name, true)
+      }
+    }
+  }
+  n => out.contains(n)
+}
+
+///|
 /// Types that an interface mentions, and that nobody defines, become abstract
 /// types in the first universe (see `load_imports`). In safe mode, only those
 /// that are (`abstract_ok`, by `check_interface`): what mentions another one
@@ -577,6 +633,7 @@ fn drop_unknown_types(
   let mut again = true
   while again {
     again = false
+    let is_con = constructor_names(decls)
     let declared : Map[String, Bool] = Map([])
     for d in decls {
       match d.inner() {
@@ -595,6 +652,7 @@ fn drop_unknown_types(
           is_type_like(n) &&
           !declared.contains(n) &&
           !globals.contains(n) &&
+          !is_con(n) &&
           !abstract_ok.get(n).unwrap_or(false)
         })
       guard unknown is Some(n) else { return true }

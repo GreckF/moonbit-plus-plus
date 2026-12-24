@@ -62,7 +62,9 @@ fn cmd_ide(
     Failure(msg) => ([], Some(msg))
   } noraise {
     imports =>
-      try check_dependencies(opts, dir, srcs.map(s => s.1), imports, []) catch {
+      try
+        check_dependencies(opts, dir, srcs.map(s => s.1), imports, [], Map([]))
+      catch {
         Failure(msg) => (imports, Some(msg))
       } noraise {
         _ => (imports, None)

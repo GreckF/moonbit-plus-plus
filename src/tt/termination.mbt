@@ -77,8 +77,6 @@ priv struct CallWalk {
   out : Array[CallSite]
   /// The number of unknown values made.
   fresh : Ref[Int32]
-  /// The variables that are propositions, or families of them.
-  props : Map[Int32, Bool]
   /// What `reach` found.
   reached : Map[String, Map[String, Bool]]
 }
@@ -646,19 +644,8 @@ fn calls_of(node : String, body : Tm) -> (Int32, Array[CallSite]) {
     n = n + 1
     b = b2
   }
-  let w : CallWalk = {
-    nparams: n,
-    out: [],
-    fresh: Ref(0),
-    props: Map([]),
-    reached: Map([]),
-  }
+  let w : CallWalk = { nparams: n, out: [], fresh: Ref(0), reached: Map([]), }
   let types = w.param_types(node, n)
-  for k = 0; k < types.length(); k = k + 1 {
-    if types[k] is Some(ty) {
-      w.note_prop(k, ty)
-    }
-  }
   let env = types.mapi((k, ty) => {
     let follow = match ty {
       Some(ty) => w.followed(ty, None)
@@ -898,6 +885,7 @@ fn diverges(nodes : Array[String]) -> Unit raise ElabError {
 /// A definition as the user wrote it: `impl Tr for T`, the local function
 /// `go`.
 fn show_def(n : String) -> String {
+  let n = n.strip_prefix("%path:").map(c => c.to_owned()).unwrap_or(n)
   let parts = n.split("$").map(s => s.to_owned()).to_array()
   match parts {
     ["impl", tr, .. rest] => "impl " + tr + " for " + rest.join("$")

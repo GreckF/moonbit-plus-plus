@@ -103,13 +103,13 @@ fn check_pat(
         None => Some(v_var(out.slot))
       }
       match v {
-        Some(v) =>
+        Some(v) if !is_float(l) =>
           match out.cxt.refine([(v, VLit(l))]) {
             ROk(c2) => { ..out, cxt: c2, }
             RConflict => { ..out, pat: CPWild, conflict: true, }
             RStuck(_) => out
           }
-        None => out
+        _ => out
       }
     }
     PTuple(q, ps) =>
@@ -314,8 +314,22 @@ fn check_pat(
 }
 
 ///|
+/// Are the constructors of the datatype declared? Not when a `match` on it is
+/// in the type of one of them.
+fn known_cons(cxt : Cxt, di : DataInfo) -> Unit raise ElabError {
+  if di.cons.iter().any(c => con_info(c) is None) {
+    cxt.fail(
+      "cannot match on a value of " +
+      short_name(di.name) +
+      ": its constructors are still being declared",
+    )
+  }
+}
+
+///|
 fn is_subsingleton(cxt : Cxt, d : String) -> Bool raise ElabError {
   let di = data_info(d).unwrap()
+  known_cons(cxt, di)
   if di.cons.length() > 1 {
     return false
   }
@@ -591,13 +605,7 @@ fn elab_match(
           }
           if unknown[i] {
             // (closures in it are as unknown)
-            cur = {
-              ..cur,
-              loose: concat(
-                cur.loose,
-                Array::makei(cur.lvl - from, k => from + k),
-              ),
-            }
+            cur = cur.loose_from(from)
           }
           cps.push(out.pat)
         }
@@ -879,6 +887,7 @@ fn split_var(cxt : Cxt, l : Int32) -> Array[Cxt]? raise ElabError {
       match data_info(d) {
         Some(di) if !di.builtin => {
           let out : Array[Cxt] = []
+          known_cons(cxt, di)
           for c in di.cons {
             let ci = con_info(c).unwrap()
             let mut cty = global_entry(cxt, c).vty
@@ -913,10 +922,11 @@ fn split_var(cxt : Cxt, l : Int32) -> Array[Cxt]? raise ElabError {
             match cur.refine(eqs) {
               ROk(c2) => out.push(c2)
               RConflict => ()
+              // the case may be possible: it stays, whatever its indices are
               RStuck(_) =>
                 match cur.refine([(v_var(l), cv)]) {
                   ROk(c2) => out.push(c2)
-                  _ => ()
+                  _ => return None
                 }
             }
           }
@@ -991,9 +1001,10 @@ fn has_empty_var(cxt : Cxt) -> Bool raise ElabError {
   for l = 0; l < cxt.lvl; l = l + 1 {
     if cxt.bound[l] {
       match force(cxt.subst(cxt.types[l])) {
-        VData(d, _) if d != "Bool" =>
+        VData(d, sp) if d != "Bool" =>
           match split_var(cxt, l) {
-            Some([]) => return true
+            Some([]) if !cubical() || xtt() || empty_without_k(cxt, d, sp) =>
+              return true
             _ => ()
           }
         _ => ()
@@ -1001,6 +1012,81 @@ fn has_empty_var(cxt : Cxt) -> Bool raise ElabError {
     }
   }
   false
+}
+
+///|
+/// The type `d(sp)` has no constructors; is it so without the K rule?
+/// `D(Bool, false)`, for `Mk : D(Bool, true)`, has the element that `Mk` is
+/// transported to along the path from `Bool` to itself that exchanges `true`
+/// and `false`. An index says that it is empty if its type does not depend on
+/// the indices before it.
+fn empty_without_k(cxt : Cxt, d : String, sp : Spine) -> Bool raise ElabError {
+  guard data_info(d) is Some(di) else { return false }
+  let own = global_entry(cxt, d).ty
+  di.cons
+  .iter()
+  .all(c => {
+    let mut cty = global_entry(cxt, c).vty
+    let mut lvl = cxt.lvl
+    let mut k = 0
+    while force(cty) is VPi(_, _, _, _, cl) {
+      if k < di.nparams && k < sp.length() {
+        cty = inst(cl, sp[k].0)
+      } else {
+        cty = inst(cl, v_var(lvl))
+        lvl = lvl + 1
+      }
+      k = k + 1
+    }
+    guard force(cty) is VData(_, rsp) else { return false }
+    di.nparams
+    .until(sp.length())
+    .any(k => {
+      k < rsp.length() &&
+      own_type(own, di.nparams, k) &&
+      other_con(sp[k].0, rsp[k].0)
+    })
+  })
+}
+
+///|
+/// Does the type of the parameter `k` of `ty`, a function type, not mention
+/// the parameters from `from` on?
+fn own_type(ty : Tm, from : Int32, k : Int32) -> Bool {
+  let mut t = ty
+  for _ in 0..<k {
+    guard t is Pi(_, _, _, _, b) else { return false }
+    t = b
+  }
+  t is Pi(_, _, _, a, _) && !tm_uses(a, k, l => l >= from)
+}
+
+///|
+/// Do the values `a` and `b` have different constructors at the same place
+/// (one whose type does not depend on what is before it)?
+fn other_con(a : Val, b : Val) -> Bool {
+  match (force(a), force(b)) {
+    (VLit(x), VLit(y)) => !lit_same(x, y)
+    // (a `try` tells an error from a value)
+    (VPrim("%raise", _, ..), VLit(_) | VCon(_, _))
+    | (VLit(_) | VCon(_, _), VPrim("%raise", _, ..)) => true
+    (VCon(c, xs), VCon(d, ys)) if free_con(c) &&
+      free_con(d) &&
+      !(con_info(c) is Some(ci) && is_special_data(ci.data)) =>
+      !same_con(c, d) ||
+      (
+        con_info(c) is Some(ci) &&
+        globals.get(c) is Some(g) &&
+        ci.nparams
+        .until(xs.length())
+        .any(k => {
+          k < ys.length() &&
+          own_type(g.ty, ci.nparams, k) &&
+          other_con(xs[k].0, ys[k].0)
+        })
+      )
+    _ => false
+  }
 }
 
 ///|
@@ -1147,6 +1233,7 @@ fn elab_try(
     let out = check_pat(c, arm.pat, ety, true, None, false)
     check_prop_pats(out.cxt, [out.pat], ty)
     check_catch_pat(c, out.pat)
+    let out = { ..out, cxt: out.cxt.loose_from(cxt.lvl), }
     let rhs = match arm.rhs {
       Some(x) => x
       None => c.fail("missing handler body")

@@ -1073,7 +1073,7 @@ fn import_from(
   }
   try {
     @tt.check_package([("geo.mbtpp", lib)], extensions=extensions.unwrap_or([]))
-    im.checked = Some(@tt.check_interface(im, []))
+    im.checked = Some(@tt.check_interface(im))
     @tt.check_program("t.mbtpp", src, imports=[im])
   } catch {
     @tt.CheckError(msg) => return msg
@@ -1101,7 +1101,7 @@ test "safe: imports" {
   inspect(
     check(Some(["safe", "cubical"]), user),
     content=(
-      #|ok
+      #|t.mbtpp:1:12: error: this package and u/geo cannot be used together: u/geo is checked with cubical, which has univalence, and the other one is not, so it may use the K rule
     ),
   )
   inspect(

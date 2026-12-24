@@ -34,6 +34,12 @@ fn unmark_mut(t : @parser.Expr) -> (@parser.Expr, Bool) {
 }
 
 ///|
+/// Is `f` a `mut` field, of this package or of another one?
+fn is_mut_field(f : String) -> Bool {
+  mut_fields.contains(f) || foreign_muts.contains(f)
+}
+
+///|
 /// `{ x, y: p, .. }` against the struct type `d`: the constructor pattern.
 fn struct_pattern(
   cxt : Cxt,
@@ -53,7 +59,7 @@ fn struct_pattern(
   let subs = fs.map(f => {
     match fields.iter().find_first(x => x.0 == f) {
       Some((_, p)) => {
-        if mut_fields.contains(d + "::" + f) && !(p is PWild(_)) {
+        if is_mut_field(d + "::" + f) && !(p is PWild(_)) {
           cxt.fail("a pattern cannot look into the mutable field " + f)
         }
         p

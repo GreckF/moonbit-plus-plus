@@ -63,7 +63,7 @@ pub fn code_case(n : String) -> CodeCase? {
 /// The boundary of a path constructor: it is the second term where the first
 /// one (a face) is true, both under its parameters and arguments.
 pub fn path_con_faces(c : String) -> Array[(Tm, Tm)]? {
-  path_cons.get(c).map(pc => pc.faces)
+  path_con(c).map(pc => pc.faces)
 }
 
 ///|

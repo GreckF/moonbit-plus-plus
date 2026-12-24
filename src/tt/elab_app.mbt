@@ -591,7 +591,7 @@ fn infer_head(
       }
       let g = global_entry(c, n)
       // a path constructor, as a path
-      if path_cons.contains(n) {
+      if is_path_con(n) {
         let w = path_wrapper(n)
         return (Global(w), global_entry(c, w).vty, nparams_of(n))
       }

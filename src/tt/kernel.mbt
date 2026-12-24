@@ -96,7 +96,20 @@ fn level_free(n : String, visiting : Map[String, Bool]) -> Bool {
     }
   }
   match elab_globals.get(n) {
-    Some({ kind: GFunc(_, _, _), .. }) => if raw_body(n) is Some(b) { scan(b) }
+    Some({ kind: GFunc(_, _, _), .. } as g) =>
+      match raw_body(n) {
+        Some(b) => scan(b)
+        // (of another package: the types that it gives may be universes)
+        None => {
+          let mut t = g.ty
+          while t is Pi(_, _, _, _, b) {
+            t = b
+          }
+          if has_universe(t) {
+            ok = false
+          }
+        }
+      }
     // a datatype whose uses do not say their levels
     Some({ kind: GData(_), .. }) =>
       ok = kgroup.contains(n) || (kentries.get(n) is Some(e) && e.plain)
@@ -125,6 +138,38 @@ fn has_universe(t : Tm) -> Bool {
       found
     }
   }
+}
+
+///|
+/// Does the level `x` occur in what a constructor of the type `ty` takes
+/// after the `n` parameters of its datatype? The parameters do not determine
+/// it then: for `enum Hide.{u}[A : Type(u)] { MkHide(A, Type(u)) }` and a
+/// proposition `A`, which is in every universe, `Hide[A]` would be one type
+/// for all `u`.
+fn level_in_fields(ty : Tm, n : Int32, x : String) -> Bool {
+  let at = (l : Level) => l.has_var(v => v == LParam(x))
+  letrec go = (t : Tm) => {
+    match t {
+      U(l) => at(l)
+      Global(g) => kinstances.get(g) is Some((_, ls)) && ls.iter().any(at)
+      _ => {
+        let mut found = false
+        ignore(
+          tm_map(t, y => {
+            found = found || go(y)
+            y
+          }),
+        )
+        found
+      }
+    }
+  }
+  let mut t = ty
+  for _ in 0..<n {
+    guard t is Pi(_, _, _, _, b) else { return true }
+    t = b
+  }
+  go(t)
 }
 
 ///|
@@ -290,7 +335,8 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
   // the levels: those written, then the ones left to be found
   let levels : Array[String] = []
   for n in names {
-    for x in level_params.get(n).unwrap_or([]) {
+    let owner = if n.has_prefix("%path:") { level_owner(n) } else { n }
+    for x in level_params.get(owner).unwrap_or([]) {
       if checks.val.universes && !levels.contains(x) {
         levels.push(x)
       }
@@ -343,7 +389,17 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
   let determined = levels
     .iter()
     .all(x => {
-      data.iter().all(d => level_determined(resolved[d], x)) &&
+      data
+      .iter()
+      .all(d => {
+        level_determined(resolved[d], x) &&
+        !(elab_globals[d].kind is GData(di) &&
+        di.cons
+        .iter()
+        .any(c => {
+          resolved.get(c) is Some(t) && level_in_fields(t, di.nparams, x)
+        }))
+      }) &&
       fns.iter().all(f => level_determined(resolved[f], x))
     })
   let seen : Map[String, Bool] = Map([])
@@ -397,7 +453,7 @@ fn[T] with_kframe(
 
 ///|
 /// `t` where the definitions of the group are at the levels `own`.
-fn self_instances(t : Tm, group : Map[String, Tm], own : Array[Level]) -> Tm {
+fn[T] self_instances(t : Tm, group : Map[String, T], own : Array[Level]) -> Tm {
   match t {
     Global(n) if group.contains(n) => Global(k_instance(n, own))
     _ => tm_map(t, x => self_instances(x, group, own))
@@ -498,9 +554,7 @@ fn k_constructor(
     let (a, s) = k_sort(c, a)
     match (s, res) {
       // the dimensions of a path constructor
-      _ if a is Global("%I") &&
-        path_cons.contains(k_base(con)) &&
-        only_dimensions(b) => ()
+      _ if a is Global("%I") && is_path_con(con) && only_dimensions(b) => ()
       (KPre | KPreType, _) =>
         k_no_pre(c, s, "an argument of " + short_name(con))
       (KType(l), U(l2)) =>
@@ -759,12 +813,19 @@ fn run_kernel() -> Unit raise ElabError {
   }
   in_kernel(() => {
     let names = elab_globals.keys().filter(is_user_def).to_array()
-    let need = reachable(names)
+    // the boundaries of path constructors are checked as the ends of a path
+    let paths = names.filter(n => path_cons.contains(n)).map(path_wrapper)
+    let need = reachable([..names, ..paths])
     for n in def_order {
       if need.contains(n) {
         k_signature(n, with_body=true)
         k_body(n)
       }
+    }
+    // (these are not in `def_order`)
+    for n in paths {
+      k_signature(n, with_body=true)
+      k_body(n)
     }
     // the types that no function uses
     for n in names {
@@ -801,6 +862,8 @@ fn in_kernel(th : () -> Unit raise ElabError) -> Unit raise ElabError {
   }
   constants.clear()
   reduces_less()
+  // (the kernel finds it again)
+  kstate.clear()
   kernel_on.val = true
   let res : Result[Unit, ElabError] = try {
     th()

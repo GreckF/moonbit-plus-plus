@@ -92,7 +92,7 @@ fn check_files(
     srcs.push((relative(f, cwd), src))
   }
   let imports = load_imports(dir)
-  check_dependencies(opts, dir, srcs.map(s => s.1), imports, [])
+  check_dependencies(opts, dir, srcs.map(s => s.1), imports, [], Map([]))
   // splices that call imported MoonBit functions (tt/ffi.mbt)
   install_ffi_host(dir, imports)
   let extensions = package_extensions(dir)
@@ -113,13 +113,14 @@ fn check_files(
 /// checked as its extensions say; `check_package` compares these), and their
 /// interfaces are compared with their sources. `srcs`: the sources of the
 /// package in `dir`; `imported`: its imports; `users`: the packages that
-/// import it.
+/// import it; `dirs`: where the packages found so far are.
 fn check_dependencies(
   opts : Options,
   dir : String,
   srcs : Array[String],
   imported : Array[@tt.Import],
   users : Array[String],
+  dirs : Map[String, String],
 ) -> Unit raise Failure {
   if !@tt.has_checks(@tt.package_switches(package_extensions(dir), srcs)) {
     return
@@ -127,6 +128,29 @@ fn check_dependencies(
   for imp in package_imports(dir) {
     let (path, _) = imp
     guard mbtpp_package_dir(path, dir) is Some(pd) else { continue }
+    // (nested `.mooncakes` directories can have several versions of it; to
+    // the checker, `@p.T` is one type)
+    let full = normalize_path(
+      if is_absolute(pd) {
+        pd
+      } else {
+        join_path(current_dir(), pd)
+      },
+    )
+    let here = normalize_path(current_dir())
+    match dirs.get(path) {
+      Some(d) if d != full =>
+        die(
+          "the package " +
+          path +
+          " is two directories, " +
+          relative(d, here) +
+          " and " +
+          relative(full, here) +
+          ": a package with checks and its imports must use the same one",
+        )
+      _ => dirs.set(path, full)
+    }
     if users.contains(path) {
       die("the package " + path + " imports itself")
     }
@@ -137,7 +161,14 @@ fn check_dependencies(
       (relative(f, current_dir()), src)
     })
     let imports = load_imports(pd)
-    check_dependencies(opts, pd, files.map(f => f.1), imports, [..users, path])
+    check_dependencies(
+      opts,
+      pd,
+      files.map(f => f.1),
+      imports,
+      [..users, path],
+      dirs,
+    )
     install_ffi_host(pd, imports)
     @tt.check_package(
       files,
@@ -150,7 +181,7 @@ fn check_dependencies(
     }
     for im in imported {
       if im.path == path {
-        im.checked = Some(@tt.check_interface(im, imports))
+        im.checked = Some(@tt.check_interface(im))
       }
     }
   }

@@ -124,15 +124,49 @@ let hits : Map[String, Bool] = @percheck.map()
 /// Values of `d` can be compositions or `transpX`: a match on them has to
 /// say what it does there (see cubical_match.mbt).
 fn is_special_data(d : String) -> Bool {
-  hits.contains(d) || (data_info(d) is Some(di) && di.nindices > 0)
+  is_hit(d) || (data_info(d) is Some(di) && di.nindices > 0)
+}
+
+///|
+fn is_hit(d : String) -> Bool {
+  hits.contains(k_base(d))
+}
+
+///|
+fn is_path_con(n : String) -> Bool {
+  !path_cons.is_empty() && path_cons.contains(k_base(n))
+}
+
+///|
+/// The path constructor `n`. That of a datatype at some levels (`k_instance`)
+/// has the constructors of that datatype in its boundary.
+fn path_con(n : String) -> PathCon? {
+  if path_cons.is_empty() {
+    return None
+  }
+  match (path_cons.get(n), kinstances.get(n)) {
+    (Some(pc), _) => Some(pc)
+    (None, Some((b, ls))) => {
+      guard path_cons.get(b) is Some(pc) && con_data_info(n) is Some(di) else {
+        return None
+      }
+      let group : Map[String, Bool] = Map([(k_base(di.name), true)])
+      for c in di.cons {
+        group.set(k_base(c), true)
+      }
+      let at = (t : Tm) => self_instances(t, group, ls)
+      let pc = { ..pc, faces: pc.faces.map(f => (at(f.0), at(f.1))), }
+      path_cons.set(n, pc)
+      Some(pc)
+    }
+    _ => None
+  }
 }
 
 ///|
 /// The constructor `n` applied to `sp`, or its boundary.
 fn con_val(n : String, sp : Spine) -> Val {
-  if !path_cons.is_empty() &&
-    path_cons.get(n) is Some(pc) &&
-    pc.total == sp.length() {
+  if path_con(n) is Some(pc) && pc.total == sp.length() {
     let env = sp.map(a => a.0)
     for f in pc.faces {
       if is_i1(eval(env, f.0)) {
@@ -892,6 +926,21 @@ fn unify_fields(
 }
 
 ///|
+/// The projection `f` of the struct `d`, at the levels of `d`.
+fn field_at(d : String, f : String) -> String {
+  guard kinstances.get(d) is Some((b, ls)) else { return d + "::" + f }
+  let n = b + "::" + f
+  k_signature(n) catch {
+    _ => ()
+  }
+  if kentries.contains(n) {
+    k_instance(n, ls)
+  } else {
+    n
+  }
+}
+
+///|
 /// Field `k` of the struct (or trait dictionary) `x`.
 fn project(
   d : String,
@@ -905,7 +954,7 @@ fn project(
     _ => {
       let i = if data_info(d) is Some(di) && di.is_trait { Inst } else { Expl }
       v_global(
-        d + "::" + fields[k],
+        field_at(d, fields[k]),
         concat(params.map(p => (p.0, Impl)), [(x, i)]),
       )
     }

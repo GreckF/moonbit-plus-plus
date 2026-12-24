@@ -212,6 +212,11 @@ fn level_owner(n : String) -> String {
   if level_params.contains(n) {
     return n
   }
+  // a path constructor as a path
+  let n = match n.strip_prefix("%path:") {
+    Some(c) => c.to_owned()
+    None => n
+  }
   match n.rev_find("::") {
     Some(i) => {
       let d = n.unsafe_substring(start=0, end=i)
@@ -437,6 +442,7 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
         let out = k_pat(c, cl.pats[0], ety, true, None, false)
         check_prop_pats(out.cxt, [out.pat], r)
         check_catch_pat(c, out.pat)
+        let out = { ..out, cxt: k_unknown_vars(out.cxt, c.lvl), }
         {
           pats: [out.pat],
           cond: cl.cond.map(g => k_check(out.cxt, g, VData("Bool", []))),
@@ -532,6 +538,11 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       let (f, ty) = k_use(c, n, [])
       k_note_use(n, args.length())
       let is_op = is_operation(n)
+      if checks.val.purity &&
+        calls_open_instance(n, args, t => c.eval(t)) &&
+        !is_proof_of(n, args.length()) {
+        k_unknown_call()
+      }
       if is_op {
         krun.val.unknown = true
       }
@@ -788,7 +799,7 @@ fn k_arm(c : Cxt, t : Tm, ty : Val) -> Tm raise ElabError {
   match (t, strip_raises(ty)) {
     (Lam(x, i, g, b), VPi(_, _, _, dom, cl)) => {
       let r = strip_raises(inst(cl, v_var(c.lvl)))
-      let c2 = { ..c.bind(x, dom), ret_ty: Some(r), }
+      let c2 = k_unknown_vars({ ..c.bind(x, dom), ret_ty: Some(r), }, c.lvl)
       Lam(x, i, g, k_arm(c2, b, r))
     }
     (_, ty) => k_check(c, t, ty)
@@ -850,7 +861,7 @@ fn k_ctl_arm(c : Cxt, f : Tm, fty : Val, ans : Val) -> Unit raise ElabError {
   while t is VPi(_, Expl, g, a, cl) && (n == 0 || !g) {
     guard f is Lam(x, _, _, b) else { break }
     t = strip_raises(inst(cl, v_var(c.lvl)))
-    c = c.bind(x, a)
+    c = k_unknown_vars(c.bind(x, a), c.lvl)
     f = b
     n = n + 1
   }
@@ -973,8 +984,8 @@ fn k_no_pre_match(
   letrec moves = (p : CPat) => {
     match p {
       CPCon(con, ps) =>
-        path_cons.contains(k_base(con)) ||
-        (data_info(con_data(con)) is Some(di) && di.nindices > 0) ||
+        is_path_con(con) ||
+        (con_data_info(con) is Some(di) && di.nindices > 0) ||
         ps.iter().any(moves)
       _ => false
     }
@@ -1096,13 +1107,13 @@ fn k_pat(
         None => Some(v_var(out.slot))
       }
       match v {
-        Some(v) =>
+        Some(v) if !is_float(l) =>
           match out.cxt.refine([(v, VLit(l))]) {
             ROk(c2) => { ..out, cxt: c2, }
             RConflict => no(out.cxt)
             RStuck(_) => out
           }
-        None => out
+        _ => out
       }
     }
     CPCon(n, ps) => {
@@ -1131,7 +1142,7 @@ fn k_pat(
         }
         // the levels of the datatype are those of its parameters
         if levels {
-          k_unify(cxt, dom, k_infer(cxt, cxt.quote(sp[k].0)).1)
+          ignore(k_check(cxt, cxt.quote(sp[k].0), dom))
         }
         args.push((sp[k].0, i))
         cty = inst(cl, sp[k].0)

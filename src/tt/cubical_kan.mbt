@@ -574,7 +574,7 @@ fn transp_data(
       }
       let q = line(k => data_v(d, concat(ps1, to_end(ineg(k), ix_at(ineg(k))))))
       let moves = indices is Some(_) && tl.result_moves
-      match path_cons.get(c) {
+      match path_con(c) {
         None => Some(if moves { vp("%transpX", [q, phi, base]) } else { base })
         Some(pc) => {
           // the boundary of `base` is that of the constructor transported

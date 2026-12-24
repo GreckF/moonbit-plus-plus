@@ -41,8 +41,10 @@ fn tm_eq(a : Tm, b : Tm) -> Bool {
     (App(f1, a1, i), App(f2, a2, j)) => i == j && tm_eq(f1, f2) && tm_eq(a1, a2)
     (Pi(_, i, _, a1, b1), Pi(_, j, _, a2, b2)) =>
       i == j && tm_eq(a1, a2) && tm_eq(b1, b2)
-    (U(_), U(_)) | (PropU, PropU) => true
-    (Lit(x), Lit(y)) => x == y
+    // (the elaborator takes all universes to be the same)
+    (U(l1), U(l2)) => !kernel_on.val || l1.resolve() == l2.resolve()
+    (PropU, PropU) => true
+    (Lit(x), Lit(y)) => lit_same(x, y)
     // (the matches of definitions, e.g. in instances, are compared too)
     (Match(s1, c1), Match(s2, c2)) => all(s1, s2) && clauses(c1, c2)
     (Let(_, t1, v1, b1), Let(_, t2, v2, b2))
