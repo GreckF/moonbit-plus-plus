@@ -485,10 +485,9 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
     // (`k_apply` marks the calls itself)
     (Global("%call"), [_, (f, _), a, ..]) =>
       k_infer_app(c, apps(App(f, a.0, a.1), rest(3)))
-    (Global("%mcall" | "%mbody" | "%marm"), [_, (x, _), ..]) => {
-      let (x, ty) = k_infer(c, x)
-      k_apply(c, x, ty, rest(2))
-    }
+    // (with its arguments: it may be a lambda)
+    (Global("%mcall" | "%mbody" | "%marm"), [_, (x, _), ..]) =>
+      k_infer_app(c, apps(x, rest(2)))
     (Global("%levels"), _) => {
       let ls : Array[Level] = []
       let mut f = apps(h, args[:2].to_owned())
@@ -526,7 +525,7 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
     // a redex (`match` on an expression, see `with_motive`)
     (Lam(x, _, _, b), [(a, i), ..]) => {
       let ((a, ty), run) = k_running(() => k_infer(c, a))
-      let (b, r) = k_infer(
+      let (b, r) = k_infer_app(
         c.define_local(x, ty, k_value(c, a, ty, run)),
         apps(b, rest(1).map(y => (shift_tm(y.0, 1, 0), y.1))),
       )
@@ -908,9 +907,8 @@ fn k_match(
     let mut cur = c
     let pats : Array[CPat] = []
     for i = 0; i < cl.pats.length(); i = i + 1 {
-      let from = cur.lvl
-      let out = k_pat(cur, cl.pats[i], sts[i].1, true, Some(svals[i]), true)
-      cur = k_loose_vars(out.cxt, from, svals[i])
+      let out = k_pat_of(cur, cl.pats[i], sts[i].1, svals[i], refine=true)
+      cur = out.cxt
       pats.push(out.pat)
       if out.conflict {
         return (cur, pats, true)
@@ -1038,7 +1036,7 @@ fn k_motive(c : Cxt, m : Tm, t : Tm) -> (Tm, Val) raise ElabError {
   let res = eval([..c.env, ..idx, sval], r)
   let out : Array[Clause] = []
   for cl in cls {
-    let p = k_pat(c, cl.pats[0], a, false, Some(sval), false)
+    let p = k_pat_of(c, cl.pats[0], a, sval, refine=false)
     if p.conflict {
       continue
     }
@@ -1067,6 +1065,20 @@ fn k_motive(c : Cxt, m : Tm, t : Tm) -> (Tm, Val) raise ElabError {
     ),
     res,
   )
+}
+
+///|
+/// The pattern `p` against the value `v` of type `ty`. `refine`: the indices of
+/// the type and `v` are what the pattern says (without a `return` clause).
+fn k_pat_of(
+  c : Cxt,
+  p : CPat,
+  ty : Val,
+  v : Val,
+  refine~ : Bool,
+) -> PatOut raise ElabError {
+  let out = k_pat(c, p, ty, refine, Some(v), refine)
+  { ..out, cxt: k_loose_vars(out.cxt, c.lvl, v), }
 }
 
 ///|

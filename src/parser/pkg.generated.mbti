@@ -10,7 +10,7 @@ pub fn decl_bound_names(Decl) -> Array[String]
 
 pub fn decl_type_names(Decl) -> Map[String, Int32]
 
-pub fn external_impls(Array[MbtiImpl], Map[String, TraitDecl], (String, String) -> (String, String)?) -> (Array[Decl], Array[String])
+pub fn external_impls(Array[MbtiImpl], Map[String, TraitDecl], (Expr) -> String?, (String, String) -> (String, String)?) -> (Array[Decl], Array[String])
 
 pub fn last_segment(String) -> String
 
@@ -264,8 +264,10 @@ pub(all) enum Pat {
   PStruct(Pos, Array[(String, Pat)], Bool)
   PLabel(Pos, String, Pat)
 } derive(@debug.Debug)
+pub fn Pat::parts(Self) -> Array[Self]
 pub fn Pat::pos(Self) -> Pos
 pub fn Pat::to_repr(Self) -> @debug.Repr
+pub fn Pat::with_parts(Self, Array[Self]) -> Self
 
 pub(all) struct Pos {
   line : Int32

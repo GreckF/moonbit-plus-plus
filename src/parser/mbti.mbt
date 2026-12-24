@@ -265,34 +265,13 @@ fn map_pat_names(
   bound : Array[String],
   f : (Pos, String, Int32) -> Expr,
 ) -> Pat {
-  let go = (q : Pat) => map_pat_names(q, bound, f)
   match p {
-    PVar(_, x) => {
-      bound.push(x)
-      p
-    }
-    PCon(q, c, i, x) => {
-      let c = match f(q, c, 0) {
-        EVar(_, n) => n
-        _ => c
-      }
-      PCon(q, c, i.map(ps => ps.map(go)), x.map(go))
-    }
-    PTuple(q, ps) => PTuple(q, ps.map(go))
-    POr(q, a, b) => POr(q, go(a), go(b))
-    PAs(q, a, x) => {
-      bound.push(x)
-      PAs(q, go(a), x)
-    }
-    PArray(q, a, r, b) => {
-      if r is Some(Some(x)) {
-        bound.push(x)
-      }
-      PArray(q, a.map(go), r, b.map(go))
-    }
-    PStruct(q, fs, o) => PStruct(q, fs.map(x => (x.0, go(x.1))), o)
-    PLabel(q, l, a) => PLabel(q, l, go(a))
-    PWild(_) | PLit(_, _) | PRange(_, _, _, _) => p
+    PVar(_, x) | PAs(_, _, x) | PArray(_, _, Some(Some(x)), _) => bound.push(x)
+    _ => ()
+  }
+  match p.with_parts(p.parts().map(q => map_pat_names(q, bound, f))) {
+    PCon(q, c, i, e) if f(q, c, 0) is EVar(_, c) => PCon(q, c, i, e)
+    p => p
   }
 }
 
@@ -307,6 +286,40 @@ fn pattern_like_names(t : Expr, out : Array[String]) -> Unit {
       EVar(p, n)
     }),
   )
+}
+
+///|
+/// `ed` with the name `name`, and `f` on the free names in its types.
+fn map_enum(
+  ed : EnumDecl,
+  name : String,
+  f : (Pos, String, Int32) -> Expr,
+) -> EnumDecl {
+  let (impl_params, bound) = map_binders(ed.impl_params, [], f)
+  let (params, bound) = match ed.params {
+    Some(ps) => {
+      let (ps, bound) = map_binders(ps, bound, f)
+      (Some(ps), bound)
+    }
+    None => (None, bound)
+  }
+  {
+    ..ed,
+    name,
+    impl_params,
+    params,
+    sig: ed.sig.map(t => map_free_names(t, bound, f)),
+    cons: ed.cons.map(c => {
+      let (impl_params, bound) = map_binders(c.impl_params, bound, f)
+      let (params, bound) = map_binders(c.params, bound, f)
+      {
+        ..c,
+        impl_params,
+        params,
+        ret: c.ret.map(t => map_free_names(t, bound, f)),
+      }
+    }),
+  }
 }
 
 ///|
@@ -491,6 +504,13 @@ pub fn parse_mbti(
       _ => ()
     }
   }
+  // (types can mention its functions)
+  let fns : Array[String] = []
+  for r in raw {
+    if r.0.inner() is DFn({ name, .. }) && !name.contains("::") {
+      fns.push(name)
+    }
+  }
   let qualify = (self_ty : String?) => {
     (p : Pos, n : String) => {
       let e : Expr = if n == "Self" && self_ty is Some(t) {
@@ -501,6 +521,7 @@ pub fn parse_mbti(
       } else if builtin_alias(pkg_path, n) is Some(b) {
         EVar(p, b)
       } else if locals.contains(n) ||
+        fns.contains(n) ||
         (
           n.find("::") is Some(k) &&
           locals.contains(n.unsafe_substring(start=0, end=k))
@@ -639,33 +660,7 @@ pub fn parse_mbti(
       DEnum(ed) => {
         let q = qualify(None)
         let f = (p, n, _) => q(p, n)
-        let (impl_params, bound) = map_binders(ed.impl_params, [], f)
-        let (params, bound) = match ed.params {
-          Some(ps) => {
-            let (ps, bound) = map_binders(ps, bound, f)
-            (Some(ps), bound)
-          }
-          None => (None, bound)
-        }
-        decls.push(
-          DEnum({
-            ..ed,
-            name: prefix + ed.name,
-            impl_params,
-            params,
-            sig: ed.sig.map(t => map_free_names(t, bound, f)),
-            cons: ed.cons.map(c => {
-              let (impl_params, bound) = map_binders(c.impl_params, bound, f)
-              let (params, bound) = map_binders(c.params, bound, f)
-              {
-                ..c,
-                impl_params,
-                params,
-                ret: c.ret.map(t => map_free_names(t, bound, f)),
-              }
-            }),
-          }),
-        )
+        decls.push(DEnum(map_enum(ed, prefix + ed.name, f)))
       }
       DStruct(sd) => {
         let q = qualify(None)
@@ -967,17 +962,15 @@ fn using_items(
 pub fn external_impls(
   impls : Array[MbtiImpl],
   traits : Map[String, TraitDecl],
+  impl_head : (Expr) -> String?,
   mbt_method : (String, String) -> (String, String)?,
 ) -> (Array[Decl], Array[String]) {
   let out : Array[Decl] = []
   let skipped : Array[String] = []
   for im in impls {
-    let head = match im.for_ty {
-      EVar(_, n) | EApp(_, EVar(_, n), _, _) => n
-      _ => {
-        skipped.push(im.text)
-        continue
-      }
+    guard impl_head(im.for_ty) is Some(head) else {
+      skipped.push(im.text)
+      continue
     }
     let td = match traits.get(im.trait_name) {
       Some(td) => td
@@ -990,31 +983,33 @@ pub fn external_impls(
       skipped.push("impl " + im.trait_name + " for " + head)
       continue
     }
-    let self_sub = (p : Pos, n : String) => {
-      if n == "Self" {
-        im.for_ty
-      } else {
-        EVar(p, n)
-      }
-    }
-    // the type parameters of the impl, without their bounds
-    let tparams = im.params.map(b => { ..b, ty: None, })
     for m in td.methods {
       let (mtr, mm) = mbt_method(td.name, m.name).unwrap()
       let ext = "ext$" + td.name + "$" + head + "$" + m.name
+      // (the types can mention the parameters before)
+      let names : Map[String, String] = Map([])
+      let sub = (p : Pos, n : String) => {
+        if n == "Self" {
+          im.for_ty
+        } else {
+          EVar(p, names.get(n).unwrap_or(n))
+        }
+      }
       let ps = m.params.mapi((k, b) => {
-        ..b,
-        name: "a" + k.to_string(),
-        ty: b.ty.map(t => map_names(t, self_sub)),
+        let name = "a" + k.to_string()
+        let ty = b.ty.map(t => map_names(t, sub))
+        names.set(b.name, name)
+        { ..b, name, ty, }
       })
       out.push(
         DFn({
           pos: im.pos,
           name: ext,
-          impl_params: [..tparams, ..m.impl_params],
+          // (with the bounds: what the method does depends on their instances)
+          impl_params: [..im.params, ..m.impl_params],
           params: Some(ps),
-          ret: Some(map_names(m.ret, self_sub)),
-          raises: m.raises.map(t => map_names(t, self_sub)),
+          ret: Some(map_names(m.ret, sub)),
+          raises: m.raises.map(t => map_names(t, sub)),
           body: BodyExtern("@mbt:trait:" + mtr + "::" + mm),
           is_lemma: false,
         }),

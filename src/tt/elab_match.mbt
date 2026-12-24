@@ -837,7 +837,7 @@ fn cov_pat(cxt : Cxt, p : CPat, v : Val) -> Cov {
     CPCon(c, ps) =>
       match w {
         VCon(c2, sp) => {
-          if c2 != c {
+          if !same_con(c2, c) {
             return CNo
           }
           let np = nparams_of(c)
@@ -958,6 +958,7 @@ fn cover(
     missing.push(show_problem() + " (too deep)")
     return
   }
+  let mut undecided = ""
   for cl in clauses {
     // a guarded clause may not match
     if cl.cond is Some(_) {
@@ -983,14 +984,12 @@ fn cover(
             return
           }
         }
-      CUnknown => {
-        missing.push(show_problem() + " (cannot decide)")
-        return
-      }
+      // (a later clause may cover it anyway)
+      CUnknown => undecided = " (cannot decide)"
     }
   }
   if !has_empty_var(cxt) {
-    missing.push(show_problem())
+    missing.push(show_problem() + undecided)
   }
 }
 

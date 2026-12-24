@@ -584,6 +584,14 @@ fn is_erased_tm(env : Array[Local], t : @tt.Tm) -> Bool {
 }
 
 ///|
+/// Does one of the clauses match the scrutinee `k` with a constructor of a
+/// proposition?
+fn is_proof_column(cls : Array[@tt.Clause], k : Int32) -> Bool {
+  !kan.val &&
+  cls.iter().any(cl => cl.pats[k] is CPCon(c, _) && @tt.is_proof_global(c))
+}
+
+///|
 /// A match on already evaluated scrutinees (given as MoonBit expressions).
 fn Gen::match_code(
   self : Gen,
@@ -1034,12 +1042,18 @@ fn Gen::tm(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
         None => {
           let lets = StringBuilder()
           // a column matching a proof matches anything (see match_code)
-          let proofs = ss.map(s => is_erased_tm(env, s))
+          let erased = ss.map(s => is_erased_tm(env, s))
+          let proofs = erased.mapi((k, e) => e || is_proof_column(cls, k))
           let names = ss.mapi((k, s) => {
-            if proofs[k] {
+            if erased[k] {
               return "VType"
             }
             let code = self.tm(env, s)
+            if proofs[k] {
+              // (the code that gives the proof may do something else)
+              lets.write_string("ignore(" + code + ")\n")
+              return "VType"
+            }
             let code = if kan.val { kan_scrutinee(code, k, cls) } else { code }
             if is_ident(code) {
               code

@@ -68,6 +68,17 @@ fn same_con(a : String, b : String) -> Bool {
 }
 
 ///|
+/// Which of the constructors `cons` is `c`?
+fn con_place(cons : Array[String], c : String) -> Int32? {
+  for k = 0; k < cons.length(); k = k + 1 {
+    if same_con(cons[k], c) {
+      return Some(k)
+    }
+  }
+  None
+}
+
+///|
 /// Replace the solved variables of a level.
 fn Level::resolve(self : Level) -> Level {
   self.subst(x => {
@@ -106,25 +117,29 @@ fn fresh_level() -> Level {
 }
 
 ///|
-/// `f` on the levels of `t`, also those of its instances.
-fn map_levels(t : Tm, f : (Level) -> Level) -> Tm {
+/// `f` on the levels of `t`, also those of its instances. (`as_is`: see
+/// `k_instance`.)
+fn map_levels(t : Tm, f : (Level) -> Level, as_is~ : Bool = false) -> Tm {
   match t {
     U(l) => U(f(l))
     Global(n) =>
       match kinstances.get(n) {
-        Some((b, ls)) => Global(k_instance(b, ls.map(f)))
+        Some((b, ls)) => Global(k_instance(b, ls.map(f), as_is~))
         None => t
       }
-    _ => tm_map(t, x => map_levels(x, f))
+    _ => tm_map(t, x => map_levels(x, f, as_is~))
   }
 }
 
 ///|
+/// `t` at the levels `ls`. The result is the same whatever the solutions of
+/// the variables in `ls` are now: it may be kept, and the unifier may take
+/// them back (`restore_metas`).
 fn subst_levels(t : Tm, xs : Array[String], ls : Array[Level]) -> Tm {
   if xs.is_empty() {
     return t
   }
-  map_levels(t, l => {
+  map_levels(as_is=true, t, l => {
     l
     .resolve()
     .subst(v => {
@@ -138,12 +153,17 @@ fn subst_levels(t : Tm, xs : Array[String], ls : Array[Level]) -> Tm {
 
 ///|
 /// The name of `name` at the levels `ls`; it is made a global of the kernel.
-fn k_instance(name : String, ls : Array[Level]) -> String {
+/// With `as_is`, the solutions of the variables in `ls` are not looked at.
+fn k_instance(
+  name : String,
+  ls : Array[Level],
+  as_is~ : Bool = false,
+) -> String {
   let e = kentries[name]
   if e.plain || ls.is_empty() {
     return name
   }
-  let ls = ls.map(l => l.resolve())
+  let ls = if as_is { ls } else { ls.map(l => l.resolve()) }
   let key = name + ".{" + ls.map(l => l.show()).join(", ") + "}"
   if kinstances.contains(key) && globals.contains(key) {
     return key
@@ -173,14 +193,14 @@ fn k_instance(name : String, ls : Array[Level]) -> String {
         GData(di) =>
           for c in di.cons {
             if kentries.contains(c) {
-              ignore(k_instance(c, ls))
+              ignore(k_instance(c, ls, as_is=true))
             }
           }
         _ => ()
       }
     GCon(_) =>
       match elab_globals[name].kind {
-        GCon(ci) => ignore(k_instance(ci.data, ls))
+        GCon(ci) => ignore(k_instance(ci.data, ls, as_is=true))
         _ => ()
       }
     _ => ()
@@ -210,7 +230,7 @@ fn k_touch(n : String) -> Unit {
     Some(_) => ()
     None =>
       match (kinstances.get(n), elab_globals.get(n)) {
-        (Some((b, ls)), _) => ignore(k_instance(b, ls))
+        (Some((b, ls)), _) => ignore(k_instance(b, ls, as_is=true))
         (_, Some(g)) => {
           set_global(n, { ..g, ty: erase_levels(g.ty), })
           match g.kind {

@@ -122,7 +122,7 @@ fn can_unfold(n : String) -> Bool {
     (if kernel_on.val {
       !k_can_run(n)
     } else {
-      !unfold_everything.val && shares_variable(n)
+      !unfold_everything.val && (shares_variable(n) || constant_runs(n))
     }) {
     return false
   }

@@ -321,7 +321,7 @@ test "config: a safe package imports safe packages" {
   inspect(
     check("#extension(safe)\npub fn area(x : Int, y : Int) -> Int { x * y }\n"),
     content=(
-      #|../app/main/a.mbtpp:1:24: error: @shapes.area is not imported: the interface (.mbti) of its package does not say what it is (in its source, its type is (x : Int, y : Int) -> Int)
+      #|../app/main/a.mbtpp:1:24: error: @shapes.area cannot be imported: the interface (.mbti) of its package does not say what it is (in its source, its type is (x : Int, y : Int) -> Int)
       #|hint: this is an error because of #extension(safe)
     ),
   )

@@ -66,9 +66,16 @@ fn type_deps(n : String) -> Array[String] {
         if elab_globals.contains(c) {
           mentioned(raw_type(c), out)
         }
+        if elab_globals.contains(path_wrapper(c)) {
+          mentioned(raw_type(path_wrapper(c)), out)
+        }
       }
     GCon(ci) => return [ci.data]
-    _ => ()
+    _ =>
+      if n.strip_prefix("%path:") is Some(c) &&
+        elab_globals[c.to_owned()].kind is GCon(ci) {
+        return [ci.data]
+      }
   }
   out.keys().filter(x => x != n).to_array()
 }
@@ -249,8 +256,16 @@ fn k_signature(n : String, with_body~ : Bool = false) -> Unit raise ElabError {
 ///|
 /// Check the types of `names` together. Their universe levels are the same.
 fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
+  // (a path constructor comes with its datatype)
+  if names.iter().all(n => kentries.contains(n)) {
+    return
+  }
   let data = names.filter(n => elab_globals[n].kind is GData(_))
-  let fns = names.filter(n => !(elab_globals[n].kind is (GData(_) | GCon(_))))
+  // (a path constructor as a path is checked with the constructor)
+  let fns = names.filter(n => {
+    !(elab_globals[n].kind is (GData(_) | GCon(_))) &&
+    !(n.has_prefix("%path:") && !data.is_empty())
+  })
   // a constructor alone: its datatype has it
   if data.is_empty() && fns.is_empty() {
     for n in names {
@@ -308,6 +323,21 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
       let t = in_def(con, () => k_constructor(d, di, con, types[d]))
       types.set(con, t)
       set_global(con, { ..g, ty: t, vty: eval([], t), })
+      if path_cons.contains(con) {
+        let w = path_wrapper(con)
+        let t = in_def(con, () => k_path_con(con, t))
+        kgroup.push(w)
+        types.set(w, t)
+        set_global(w, {
+          ..elab_globals[w],
+          ty: t,
+          vty: eval([], t),
+          kind: match elab_globals[w].kind {
+            GFunc(_, i, k) => GFunc(None, i, k)
+            k => k
+          },
+        })
+      }
     }
   }
   in_def(names[0], run_later_checks)
@@ -397,7 +427,12 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
         di.cons
         .iter()
         .any(c => {
-          resolved.get(c) is Some(t) && level_in_fields(t, di.nparams, x)
+          // (also in the ends of a path constructor)
+          [c, path_wrapper(c)]
+          .iter()
+          .any(c => {
+            resolved.get(c) is Some(t) && level_in_fields(t, di.nparams, x)
+          })
         }))
       }) &&
       fns.iter().all(f => level_determined(resolved[f], x))
@@ -431,12 +466,27 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
     let own = levels.map(x => level_var(LParam(x)))
     // (made before the types were complete)
     for n, _ in resolved {
-      globals.remove(k_instance(n, own))
+      let n = k_instance(n, own)
+      globals.remove(n)
+      kpaths.remove(n)
     }
     reduces_less()
   }
+  for n, _ in resolved {
+    if n.strip_prefix("%path:") is Some(c) {
+      let c = c.to_owned()
+      kpaths.set(c, k_faces(c, kentries[n].ty))
+    }
+  }
   if body is Some(_) {
     install_body(names[0])
+  }
+  // that the constructors have these boundaries (functions on the datatype
+  // need the paths)
+  for n, _ in resolved {
+    if n.has_prefix("%path:") {
+      k_body(n)
+    }
   }
 }
 
@@ -590,6 +640,57 @@ fn k_constructor(
 }
 
 ///|
+/// The type of the path constructor `con` as a path (`path_wrapper`), after
+/// its type as a constructor, `cty`: the ends are terms of the datatype. This
+/// gives the boundary of the constructor.
+fn k_path_con(con : String, cty : Tm) -> Tm raise ElabError {
+  let mut c = k_cxt(con)
+  let mut t = raw_type(path_wrapper(con))
+  // the parameters and arguments are those of the constructor
+  let mut cty = cty
+  let binders : Array[(String, Icit, Bool, Tm)] = []
+  for _ in 0..<path_args(con) {
+    guard t is Pi(x, i, g, _, b) && cty is Pi(_, _, _, a, b2) else { break }
+    binders.push((x, i, g, a))
+    c = c.bind(x, c.eval(a))
+    t = b
+    cty = b2
+  }
+  let (r, _) = k_sort(c, t)
+  let mut out = r
+  for k = binders.length() - 1; k >= 0; k = k - 1 {
+    let (x, i, g, a) = binders[k]
+    out = Pi(x, i, g, a, out)
+  }
+  kpaths.set(con, k_faces(con, out))
+  out
+}
+
+///|
+/// The number of parameters and arguments of a path constructor, without its
+/// dimensions.
+fn path_args(con : String) -> Int32 {
+  match elab_globals[path_wrapper(con)].kind {
+    GFunc(_, _, n) => n
+    _ => 0
+  }
+}
+
+///|
+/// The boundary of the path constructor `con`, which is a path of type `ty`.
+fn k_faces(con : String, ty : Tm) -> PathCon {
+  let mut c = k_cxt(con)
+  let mut t = ty
+  for _ in 0..<path_args(con) {
+    guard t is Pi(x, _, _, a, b) else { break }
+    c = c.bind(x, c.eval(a))
+    t = b
+  }
+  let { cxt, faces, .. } = path_boundary(c, c.eval(t))
+  { total: cxt.lvl, faces: faces.map(f => (cxt.quote(f.0), cxt.quote(f.1))), }
+}
+
+///|
 fn k_cxt(n : String) -> Cxt {
   empty_cxt(def_pos(n))
 }
@@ -681,12 +782,7 @@ fn k_def(n : String, body : Tm, ty : Val) -> Tm raise ElabError {
     kclosure.val = before
   }
   let (t, run) = k_running(() => k_check(k_cxt(n), body, ty), keep=false)
-  if run.captures {
-    kcaptures.set(n, true)
-  }
-  if run.reads {
-    kreads.set(n, true)
-  }
+  set_purity(n, run)
   t
 }
 
@@ -790,6 +886,8 @@ fn reachable(names : Array[String]) -> Map[String, Bool] {
       GData(di) =>
         for c in di.cons {
           todo.push(c)
+          // (the functions in the boundary of a path constructor)
+          todo.push(path_wrapper(c))
         }
       GCon(ci) => todo.push(ci.data)
       _ => ()
@@ -802,7 +900,7 @@ fn reachable(names : Array[String]) -> Map[String, Bool] {
 }
 
 ///|
-/// The globals of the kernel, when it had checked the package.
+/// The globals of the kernel, when it does not run.
 let kernel_globals : Map[String, GEntry] = @percheck.map()
 
 ///|
@@ -812,30 +910,27 @@ fn run_kernel() -> Unit raise ElabError {
     return
   }
   in_kernel(() => {
-    let names = elab_globals.keys().filter(is_user_def).to_array()
-    // the boundaries of path constructors are checked as the ends of a path
-    let paths = names.filter(n => path_cons.contains(n)).map(path_wrapper)
-    let need = reachable([..names, ..paths])
-    for n in def_order {
-      if need.contains(n) {
-        k_signature(n, with_body=true)
-        k_body(n)
-      }
-    }
-    // (these are not in `def_order`)
-    for n in paths {
+    k_definitions(elab_globals.keys().filter(is_user_def).to_array())
+  })
+}
+
+///|
+/// Check the definitions `names`, and what they use, in the order in which
+/// the elaborator defined them. (The levels of a function may be found from its
+/// body, so its uses are checked after it.)
+fn k_definitions(names : Array[String]) -> Unit raise ElabError {
+  let need = reachable(names)
+  for n in def_order {
+    if need.contains(n) {
       k_signature(n, with_body=true)
       k_body(n)
     }
-    // the types that no function uses
-    for n in names {
-      k_signature(n)
-    }
-    kernel_globals.clear()
-    for n, g in globals {
-      kernel_globals.set(n, g)
-    }
-  })
+  }
+  k_recheck()
+  // the types that no function uses
+  for n in names {
+    k_signature(n)
+  }
 }
 
 ///|
@@ -872,6 +967,10 @@ fn in_kernel(th : () -> Unit raise ElabError) -> Unit raise ElabError {
     e => Err(e)
   }
   kernel_on.val = false
+  kernel_globals.clear()
+  for n, g in globals {
+    kernel_globals.set(n, g)
+  }
   globals.clear()
   for n, g in elab_globals {
     globals.set(n, g)

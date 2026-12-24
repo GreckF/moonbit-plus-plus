@@ -131,14 +131,14 @@ fn check_src(
 /// (`@alias.name`), its path, and the text of its `.mbti` interface.
 /// `extensions`: those of the package if it is written in MoonBit++ (as
 /// `package_switches` gives them); a MoonBit package has none, and is not
-/// safe. `checked`: for an import of a safe package, what `check_interface`
-/// says (only the items that are as in the source are imported).
+/// safe. `meanings`: for an import of a safe package, what `package_meanings`
+/// says of its source (only the items that mean the same can be used).
 pub(all) struct Import {
   pkg_alias : String
   path : String
   mbti : String
   extensions : Array[String]?
-  mut checked : Checked?
+  mut meanings : Map[String, Meaning]?
 }
 
 ///|
@@ -234,7 +234,6 @@ pub fn check_package(
   }
   import_skipped.clear()
   import_type_aliases.clear()
-  unchecked_items.clear()
   loading_imports.val = true
   load_imports(imports)
   loading_imports.val = false
@@ -354,44 +353,11 @@ fn is_type_like(n : String) -> Bool {
 }
 
 ///|
-/// The items of the interface `r` of `im` that are imported (by position):
-/// all, without the checks of safe mode.
-fn checked_items(
-  im : Import,
-  r : @parser.MbtiResult,
-) -> ((Int32) -> Bool, (Int32) -> Bool) raise CheckError {
-  if !checks.val.any() {
-    return (_ => true, _ => true)
-  }
-  guard im.checked is Some(ck) &&
-    ck.decls.length() == r.decls.length() &&
-    ck.impls.length() == r.impls.length() else {
-    raise CheckError(
-      "error: the interface of " + im.path + " was not compared with its source",
-    )
-  }
-  for k, d in r.decls {
-    if ck.decls[k] is Some(why) && decl_global_names(d) is [n, ..] {
-      unchecked_items.set(n, why)
-      import_skipped.push(n + " (" + why + ")")
-    }
-  }
-  for k, i in r.impls {
-    if ck.impls[k] is Some(why) {
-      import_skipped.push(i.text + " (" + why + ")")
-    }
-  }
-  (k => ck.decls[k] is None, k => ck.impls[k] is None)
-}
-
-///|
-fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
-  other_meaning.clear()
-  import_paths.clear()
-  imported_from.clear()
-  if imports.length() == 0 {
-    return
-  }
+/// Give each import its alias, and each package that the interfaces mention
+/// and that is not imported one of its own: the aliases by path.
+fn import_aliases(
+  imports : Array[Import],
+) -> Map[String, String] raise CheckError {
   let aliases : Map[String, String] = Map([])
   for im in imports {
     if import_paths.get(im.pkg_alias) is Some(p) && p != im.path {
@@ -408,93 +374,57 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
     aliases.set(im.path, im.pkg_alias)
     import_paths.set(im.pkg_alias, im.path)
   }
-  // the packages that the interfaces mention and that are not imported: by
-  // their last path segment, if it does not mean another package
   for im in imports {
     for path in @parser.mbti_imports(im.mbti) {
       if !aliases.contains(path) {
-        let a = @parser.last_segment(path)
-        let a = if aliases.values().contains(a) { path } else { a }
+        // the last path segment, if it does not mean another package
+        let mut a = @parser.last_segment(path)
+        if import_paths.contains(a) {
+          a = path
+          // (the path of a package can be the alias of another one)
+          while import_paths.contains(a) {
+            a = "/" + a
+          }
+        }
         aliases.set(path, a)
         import_paths.set(a, path)
       }
     }
   }
-  let abstract_ok : Map[String, Bool] = Map([])
-  let decls : Array[@parser.Decl] = []
-  // Views are taken to be the containers themselves (MoonBit converts a
-  // string literal to a `StringView`, for example).
+  aliases
+}
+
+///|
+/// Views are taken to be the containers themselves (MoonBit converts a
+/// string literal to a `StringView`, for example).
+fn view_aliases() -> Array[@parser.Decl] {
   let p0 : Pos = { line: 0, col: 0, }
-  let view_aliases : Array[@parser.Decl] = [
-    DDef(p0, "StringView", [], Some(EType(p0)), EVar(p0, "String")),
-    DDef(
-      p0,
+  let all : Array[(String, @parser.Decl)] = [
+    (
+      "StringView",
+      DDef(p0, "StringView", [], Some(EType(p0)), EVar(p0, "String")),
+    ),
+    (
       "ArrayView",
-      [{ pos: p0, name: "T", ty: None, kind: Positional, }],
-      Some(EType(p0)),
-      EApp(p0, EVar(p0, "Array"), Some([EVar(p0, "T")]), None),
+      DDef(
+        p0,
+        "ArrayView",
+        [{ pos: p0, name: "T", ty: None, kind: Positional, }],
+        Some(EType(p0)),
+        EApp(p0, EVar(p0, "Array"), Some([EVar(p0, "T")]), None),
+      ),
     ),
   ]
-  for d in view_aliases {
-    match d {
-      DDef(_, n, _, _, _) if !globals.contains(n) => decls.push(d)
-      _ => ()
-    }
-  }
-  // the items to compare with what they mean in their packages
-  let meanings : Array[(String, Array[Tm])] = []
-  let impls : Array[@parser.MbtiImpl] = []
-  let usings : Array[@parser.MbtiUsing] = []
-  for im in imports {
-    let r = @parser.parse_mbti(im.mbti, im.pkg_alias, im.path, aliases)
-    let (decl_ok, impl_ok) = checked_items(im, r)
-    for k, d in r.decls {
-      if im.checked is Some(ck) && k < ck.abstract_ok.length() {
-        for n in mentioned_types(d) {
-          let m = full_name(n, im.path, _ => false)
-          let ok = ck.abstract_ok[k].get(m).unwrap_or(false)
-          abstract_ok.set(n, ok && abstract_ok.get(n).unwrap_or(true))
-        }
-      }
-      if !decl_ok(k) {
-        continue
-      }
-      decls.push(d)
-      if im.checked is Some(ck) {
-        meanings.push((declared_name(d), ck.decl_types[k]))
-        imported_name(declared_name(d), im.path)
-      }
-      // `@bigint.BigInt` is `BigInt`: `@bigint.BigInt::m` is `BigInt::m`
-      if d is DDef(_, n, [], Some(EType(_)), EVar(_, t)) {
-        import_type_aliases.set(n, t)
-      }
-    }
-    for s in r.skipped {
-      import_skipped.push(s)
-    }
-    for k, i in r.impls {
-      if impl_ok(k) {
-        impls.push(i)
-        if im.checked is Some(ck) {
-          let n = "impl$" + i.trait_name + "$" + impl_head(i.for_ty)
-          meanings.push((n, ck.impl_types[k]))
-          imported_name(n, im.path)
-        }
-      }
-    }
-    for u in r.usings {
-      if checks.val.any() {
-        // (MoonBit++ has no `pub using`)
-        let why = "its source does not define it"
-        unchecked_items.set(u.name, why)
-        import_skipped.push(u.name + " (" + why + ")")
-      } else {
-        usings.push(u)
-      }
-    }
-  }
-  reexports(usings, decls)
-  // the impls, as instances of the Prelude's traits and the imported ones
+  all.filter(d => !globals.contains(d.0)).map(d => d.1)
+}
+
+///|
+/// The impls of the interfaces as instances of the Prelude's traits and the
+/// imported ones (`decls`).
+fn import_impls(
+  impls : Array[@parser.MbtiImpl],
+  decls : Array[@parser.Decl],
+) -> Array[@parser.Decl] {
   let traits : Map[String, @parser.TraitDecl] = Map([])
   let prelude_decls = @parser.parse_program(prelude_src) catch { _ => [] }
   for d in [..prelude_decls, ..decls] {
@@ -502,7 +432,7 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
       traits.set(td.name, td)
     }
   }
-  let (ext_decls, ext_skipped) = @parser.external_impls(impls, traits, (tr, m) => {
+  let (out, skipped) = @parser.external_impls(impls, traits, impl_name, (tr, m) => {
     if mbt_builtin_traits.contains(tr) {
       Some((tr, mbt_method_name(tr, m)))
     } else if tr.has_prefix("@") {
@@ -511,48 +441,46 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
       None
     }
   })
-  for d in ext_decls {
-    decls.push(d)
-  }
-  for s in ext_skipped {
-    import_skipped.push(s)
-  }
-  if checks.val.any() {
-    drop_unknown_types(decls, abstract_ok)
-  }
-  // Types that the interfaces mention but nobody defines (e.g. `Int64`,
-  // `Map`, or types of packages that are not imported) become opaque.
-  let declared : Array[String] = []
+  import_skipped.append(skipped)
+  out
+}
+
+///|
+/// What the interfaces mention but nobody defines: a type (e.g. `Int64`,
+/// `Map`, or a type of a package that is not imported) becomes an opaque one,
+/// and a trait used as a bound an opaque trait. Safe packages can only use
+/// these types if they are so in their packages (see `compare_item`), and not
+/// the traits, which every type implements.
+fn undefined_types(decls : Array[@parser.Decl]) -> Array[@parser.Decl] {
+  let nowhere : Pos = { line: 0, col: 0, }
+  let declared : Map[String, Bool] = Map([])
   for d in decls {
     match d.inner() {
-      DEnum(ed) => declared.push(ed.name)
-      DStruct(sd) => declared.push(sd.name)
-      DTrait(td) => declared.push(td.name)
-      DOpaque(_, n, _) | DDef(_, n, _, _, _) => declared.push(n)
+      DEnum({ name, .. })
+      | DStruct({ name, .. })
+      | DTrait({ name, .. })
+      | DOpaque(_, name, _)
+      | DDef(_, name, _, _, _) => declared.set(name, true)
       _ => ()
     }
   }
-  // unknown traits used as bounds become opaque traits
-  let bounds : Array[String] = []
+  let out : Array[@parser.Decl] = []
   for d in decls {
     for n in @parser.decl_bound_names(d) {
-      if !declared.contains(n) && !globals.contains(n) && !bounds.contains(n) {
-        bounds.push(n)
+      if !declared.contains(n) && !globals.contains(n) {
+        declared.set(n, true)
+        st.opaque_traits.push(n)
+        out.push(
+          DTrait({
+            pos: nowhere,
+            name: n,
+            self_kind: None,
+            supers: [],
+            methods: [],
+          }),
+        )
       }
     }
-  }
-  let trait_stubs : Array[@parser.Decl] = bounds.map(n => {
-    @parser.DTrait({
-      pos: { line: 0, col: 0, },
-      name: n,
-      self_kind: None,
-      supers: [],
-      methods: [],
-    })
-  })
-  for n in bounds {
-    declared.push(n)
-    st.opaque_traits.push(n)
   }
   let needed : Map[String, Int32] = Map([])
   let is_con = constructor_names(decls)
@@ -567,20 +495,67 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
       }
     }
   }
-  let stubs : Array[@parser.Decl] = []
   for n, k in needed {
-    stubs.push(DOpaque({ line: 0, col: 0, }, n, k))
+    out.push(DOpaque(nowhere, n, k))
   }
-  check_decls(
-    concat(concat(trait_stubs, stubs), decls),
-    lenient=true,
-    skipped=import_skipped,
-  ) catch {
+  out
+}
+
+///|
+fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
+  unusable.clear()
+  foreign_effects.clear()
+  import_paths.clear()
+  imported_from.clear()
+  if imports.length() == 0 {
+    return
+  }
+  let aliases = import_aliases(imports)
+  let decls = view_aliases()
+  let impls : Array[@parser.MbtiImpl] = []
+  let usings : Array[@parser.MbtiUsing] = []
+  // the items, with what their packages say of them
+  let items : Array[(String, Meaning?)] = []
+  for im in imports {
+    let r = @parser.parse_mbti(im.mbti, im.pkg_alias, im.path, aliases)
+    let item = (n : String) => {
+      if im.meanings is Some(ms) {
+        items.push((n, ms.get(item_name(n, im.path))))
+        imported_name(n, im.path)
+      }
+    }
+    for d in r.decls {
+      decls.push(d)
+      if decl_global_names(d) is [n, ..] {
+        item(n)
+      }
+      // `@bigint.BigInt` is `BigInt`: `@bigint.BigInt::m` is `BigInt::m`
+      if d is DDef(_, n, [], Some(EType(_)), EVar(_, t)) {
+        import_type_aliases.set(n, t)
+      }
+    }
+    import_skipped.append(r.skipped)
+    for i in r.impls {
+      impls.push(i)
+      item("impl$" + i.trait_name + "$" + impl_head(i.for_ty))
+    }
+    for u in r.usings {
+      if checks.val.any() {
+        // (MoonBit++ has no `pub using`)
+        unusable.set(u.name, "its source does not define it")
+      } else {
+        usings.push(u)
+      }
+    }
+  }
+  reexports(usings, decls)
+  let ext_decls = import_impls(impls, decls)
+  decls.append(ext_decls)
+  note_foreign_effects(items, ext_decls)
+  let stubs = undefined_types(decls)
+  check_decls(concat(stubs, decls), lenient=true, skipped=import_skipped) catch {
     ElabError(p, msg) =>
       raise CheckError("<import>:" + p.to_string() + ": error: " + msg)
-  }
-  for m in meanings {
-    check_meaning(m.0, m.1, aliases)
   }
   for d in ext_decls {
     if d is DImpl(id) {
@@ -590,16 +565,68 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
       }
     }
   }
+  if checks.val.any() {
+    for d in stubs {
+      if decl_global_names(d) is [n, ..] {
+        items.push((n, undefined_meaning(n, imports)))
+      }
+    }
+    compare_items(items, aliases)
+    for x, why in unusable {
+      import_skipped.push(x + " (" + why + ")")
+    }
+  }
 }
 
 ///|
-/// The names of types and traits that `d` mentions, always in the same
-/// order.
-fn mentioned_types(d : @parser.Decl) -> Array[String] {
-  [
-    ..@parser.decl_type_names(d).keys().to_array(),
-    ..@parser.decl_bound_names(d),
-  ]
+/// What the type `n`, which the interfaces mention but do not define, means
+/// in the packages that mention it.
+fn undefined_meaning(n : String, imports : Array[Import]) -> Meaning? {
+  guard !st.opaque_traits.contains(n) else { return None }
+  let full = full_name(n, "", _ => false)
+  for im in imports {
+    if im.meanings is Some(ms) && ms.get(full) is Some(m) {
+      return Some(m)
+    }
+  }
+  None
+}
+
+///|
+/// The functions of the interfaces do what their packages say (`items`), also
+/// those that stand for the methods of the impls (`ext_decls`: each comes
+/// before the method, see `external_impls`).
+fn note_foreign_effects(
+  items : Array[(String, Meaning?)],
+  ext_decls : Array[@parser.Decl],
+) -> Unit {
+  for item in items {
+    if item.1 is Some(m) {
+      foreign_effects.set(item.0, m.effects)
+    }
+  }
+  let mut f = ""
+  for d in ext_decls {
+    match d {
+      DFn(fd) => f = fd.name
+      DImpl(id) => {
+        let key = "impl$" + id.trait_name + "$" + impl_head(id.for_ty)
+        if foreign_effects.get(key) is Some(e) {
+          foreign_effects.set(f, e)
+        }
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+/// The name of the type `e` in that of an instance for it (`impl_head`).
+fn impl_name(e : @parser.Expr) -> String? {
+  match impl_head(e) {
+    "?" => None
+    n => Some(n)
+  }
 }
 
 ///|
@@ -619,58 +646,6 @@ fn constructor_names(decls : Array[@parser.Decl]) -> (String) -> Bool {
     }
   }
   n => out.contains(n)
-}
-
-///|
-/// Types that an interface mentions, and that nobody defines, become abstract
-/// types in the first universe (see `load_imports`). In safe mode, only those
-/// that are (`abstract_ok`, by `check_interface`): what mentions another one
-/// is not imported.
-fn drop_unknown_types(
-  decls : Array[@parser.Decl],
-  abstract_ok : Map[String, Bool],
-) -> Unit {
-  let mut again = true
-  while again {
-    again = false
-    let is_con = constructor_names(decls)
-    let declared : Map[String, Bool] = Map([])
-    for d in decls {
-      match d.inner() {
-        DEnum({ name, .. })
-        | DStruct({ name, .. })
-        | DTrait({ name, .. })
-        | DOpaque(_, name, _)
-        | DDef(_, name, _, _, _) => declared.set(name, true)
-        _ => ()
-      }
-    }
-    let kept = decls.filter(d => {
-      let unknown = mentioned_types(d)
-        .iter()
-        .find_first(n => {
-          is_type_like(n) &&
-          !declared.contains(n) &&
-          !globals.contains(n) &&
-          !is_con(n) &&
-          !abstract_ok.get(n).unwrap_or(false)
-        })
-      guard unknown is Some(n) else { return true }
-      let why = "it mentions " +
-        n +
-        ", which the imported interfaces do not define"
-      if decl_global_names(d) is [x, ..] {
-        unchecked_items.set(x, why)
-        import_skipped.push(x + " (" + why + ")")
-      }
-      false
-    })
-    if kept.length() < decls.length() {
-      decls.clear()
-      decls.append(kept)
-      again = true
-    }
-  }
 }
 
 ///|

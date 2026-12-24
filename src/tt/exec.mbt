@@ -63,7 +63,7 @@ let effect_globals : Map[String, Bool] = @percheck.map()
 
 ///|
 fn reaches_effect(n : String) -> Bool {
-  reaches_prim(n, effect_globals, effectful_prim)
+  reaches_prim(n, effect_globals, (_, p) => effectful_prim(p))
 }
 
 ///|
@@ -72,7 +72,7 @@ fn reaches_effect(n : String) -> Bool {
 fn reaches_prim(
   n : String,
   known : Map[String, Bool],
-  is_one : (String) -> Bool,
+  is_one : (String, String) -> Bool,
 ) -> Bool {
   match known.get(n) {
     Some(b) => return b
@@ -85,7 +85,7 @@ fn reaches_prim(
   let mut found = false
   while !found && todo.pop() is Some(m) {
     match globals.get(m) {
-      Some({ kind: GPrim(p, _), .. }) => found = is_one(p)
+      Some({ kind: GPrim(p, _), .. }) => found = is_one(m, p)
       Some({ kind: GFunc(None, _, _), .. }) => complete = false
       Some({ kind: GFunc(Some(b), _, _), .. }) => {
         let used : Map[String, Bool] = Map([])

@@ -10,24 +10,6 @@ fn pat_alts(
   p : @parser.Pat,
 ) -> Array[(@parser.Pat, Array[(String, String)])] raise ElabError {
   match p {
-    PVar(_, _)
-    | PWild(_)
-    | PLit(_, _)
-    | PRange(_, _, _, _)
-    | PArray(_, _, _, _)
-    | PStruct(_, _, _) => [(p, [])]
-    PLabel(q, l, inner) =>
-      pat_alts(cxt, inner).map(a => (@parser.PLabel(q, l, a.0), a.1))
-    PCon(q, c, impl_ps, expl_ps) => {
-      let ni = impl_ps.map(ps => ps.length()).unwrap_or(0)
-      let subs = impl_ps.unwrap_or([]) + expl_ps
-      sub_alts(cxt, subs).map(a => {
-        let (ps, al) = a
-        let impl2 = impl_ps.map(_ => ps[0:ni].to_owned())
-        (@parser.PCon(q, c, impl2, ps[ni:].to_owned()), al)
-      })
-    }
-    PTuple(q, ps) => sub_alts(cxt, ps).map(a => (@parser.PTuple(q, a.0), a.1))
     POr(q, a, b) => {
       let xs = pat_alts(cxt, a)
       let ys = pat_alts(cxt, b)
@@ -52,6 +34,7 @@ fn pat_alts(
           _ => (@parser.PAs(q, ip, x), al)
         }
       })
+    _ => sub_alts(cxt, p.parts()).map(a => (p.with_parts(a.0), a.1))
   }
 }
 
@@ -89,41 +72,19 @@ fn alt_vars(a : (@parser.Pat, Array[(String, String)])) -> Array[String] {
 ///|
 fn pat_vars(p : @parser.Pat, out : Array[String]) -> Unit {
   match p {
-    PVar(_, x) => out.push(x)
-    PWild(_) | PLit(_, _) | PRange(_, _, _, _) => ()
-    PStruct(_, fields, _) =>
-      for f in fields {
-        pat_vars(f.1, out)
-      }
-    PLabel(_, _, q) => pat_vars(q, out)
-    PArray(_, before, rest, after) => {
-      for q in before {
-        pat_vars(q, out)
-      }
-      if rest is Some(Some(x)) {
-        out.push(x)
-      }
-      for q in after {
-        pat_vars(q, out)
-      }
-    }
-    PCon(_, _, i, e) => {
-      for q in i.unwrap_or([]) {
-        pat_vars(q, out)
-      }
-      for q in e {
-        pat_vars(q, out)
-      }
-    }
-    PTuple(_, ps) =>
-      for q in ps {
-        pat_vars(q, out)
-      }
+    PVar(_, x) | PAs(_, _, x) => out.push(x)
+    _ => ()
+  }
+  match p {
+    // (the other alternative has the same ones)
     POr(_, a, _) => pat_vars(a, out)
-    PAs(_, q, x) => {
-      out.push(x)
-      pat_vars(q, out)
-    }
+    _ =>
+      for q in p.parts() {
+        pat_vars(q, out)
+      }
+  }
+  if p is PArray(_, _, Some(Some(x)), _) {
+    out.push(x)
   }
 }
 
@@ -282,29 +243,14 @@ fn sugar(e : @parser.Expr) -> @parser.Expr? {
 ///|
 /// Does a pattern contain an array or a range pattern?
 fn has_special(p : @parser.Pat) -> Bool {
-  match p {
-    PArray(_, _, _, _) | PRange(_, _, _, _) => true
-    PCon(_, _, i, e) =>
-      i.unwrap_or([]).iter().any(has_special) || e.iter().any(has_special)
-    PTuple(_, ps) => ps.iter().any(has_special)
-    POr(_, a, b) => has_special(a) || has_special(b)
-    PAs(_, q, _) => has_special(q)
-    _ => false
-  }
+  p is (PArray(_, _, _, _) | PRange(_, _, _, _)) ||
+  p.parts().iter().any(has_special)
 }
 
 ///|
 /// Does a pattern contain an array pattern?
 fn has_array(p : @parser.Pat) -> Bool {
-  match p {
-    PArray(_, _, _, _) => true
-    PCon(_, _, i, e) =>
-      i.unwrap_or([]).iter().any(has_array) || e.iter().any(has_array)
-    PTuple(_, ps) => ps.iter().any(has_array)
-    POr(_, a, b) => has_array(a) || has_array(b)
-    PAs(_, q, _) => has_array(q)
-    _ => false
-  }
+  p is PArray(_, _, _, _) || p.parts().iter().any(has_array)
 }
 
 ///|
@@ -314,7 +260,6 @@ fn lift_special(
   p : @parser.Pat,
   out : Array[(String, @parser.Pat)],
 ) -> @parser.Pat {
-  let go = (q : @parser.Pat) => lift_special(q, out)
   match p {
     PArray(q, _, _, _) | PRange(q, _, _, _) => {
       let x = fresh_name_gen("__pat")
@@ -326,10 +271,7 @@ fn lift_special(
       out.push((x, inner))
       PVar(q, x)
     }
-    PCon(q, c, i, e) => PCon(q, c, i.map(xs => xs.map(go)), e.map(go))
-    PTuple(q, ps) => PTuple(q, ps.map(go))
-    PAs(q, inner, x) => PAs(q, go(inner), x)
-    _ => p
+    _ => p.with_parts(p.parts().map(q => lift_special(q, out)))
   }
 }
 

@@ -820,25 +820,23 @@ fn path_wrapper(c : String) -> String {
 }
 
 ///|
-/// A constructor `c(..) : Path(x, y)` of the datatype `d` (`rt` is its type,
-/// in the context `c2` of its arguments): a higher inductive type. The
-/// constructor takes the dimensions as further arguments, and reduces on
-/// their ends (`PathCon`).
-fn elab_path_con(
-  d : String,
-  cd : @parser.ConDecl,
-  c2 : Cxt,
-  impls : Array[(String, Icit, Tm)],
-  ebs : Array[(String, Icit, Tm)],
-  rt : Tm,
-) -> Unit raise ElabError {
-  let di = data_info(d).unwrap()
-  let name = d + "::" + cd.name
-  let bs = concat(impls, ebs)
-  // the dimensions, and the ends of the paths: a face of a dimension and the
-  // value there, applied to the dimensions after it
-  let mut c = c2
-  let mut ty = force(c2.eval(rt))
+/// What a type `Path(x, y)` says about its elements (see `path_boundary`).
+priv struct PathBoundary {
+  /// The context with the dimensions `dims`.
+  cxt : Cxt
+  dims : Array[(String, Icit, Tm)]
+  /// The ends of the paths: a face of a dimension, and the value there,
+  /// applied to the dimensions after it.
+  faces : Array[(Val, Val)]
+  /// The type of what is between.
+  ty : Val
+}
+
+///|
+/// The boundary of the elements of the type `ty`, a path of paths.
+fn path_boundary(c : Cxt, ty : Val) -> PathBoundary {
+  let mut c = c
+  let mut ty = force(ty)
   let mut faces : Array[(Val, Val)] = []
   let dims : Array[(String, Icit, Tm)] = []
   while ty is VData("%PathP", [(a, _), (x, _), (y, _)]) {
@@ -857,6 +855,26 @@ fn elab_path_con(
     c = c.bind(i, interval())
     ty = force(ap(a, r))
   }
+  { cxt: c, dims, faces, ty, }
+}
+
+///|
+/// A constructor `c(..) : Path(x, y)` of the datatype `d` (`rt` is its type,
+/// in the context `c2` of its arguments): a higher inductive type. The
+/// constructor takes the dimensions as further arguments, and reduces on
+/// their ends (`PathCon`).
+fn elab_path_con(
+  d : String,
+  cd : @parser.ConDecl,
+  c2 : Cxt,
+  impls : Array[(String, Icit, Tm)],
+  ebs : Array[(String, Icit, Tm)],
+  rt : Tm,
+) -> Unit raise ElabError {
+  let di = data_info(d).unwrap()
+  let name = d + "::" + cd.name
+  let bs = concat(impls, ebs)
+  let { cxt: c, dims, faces, ty, } = path_boundary(c2, c2.eval(rt))
   match ty {
     VData(d2, sp) if d2 == d =>
       for k = 0; k < di.nparams; k = k + 1 {

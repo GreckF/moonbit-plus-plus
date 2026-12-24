@@ -1,0 +1,22 @@
+#extension(safe)
+// `return` where a value is expected, and lambdas that give a variable
+fn unit(b : Bool) -> Unit {
+  let x : Unit = { return () }
+  println("after")
+}
+fn early(n : Int) -> Int { match (return n + 1 : Int) { k => k * 100 } }
+fn fold(xs : List[Int], z : Int, f : (Int, Int) -> Int) -> Int {
+  match xs { Nil => z; Cons(x, r) => fold(r, f(z, x), f) }
+}
+fn constant(a : Int) -> UInt {
+  ((a >> 64) * fold(Cons(2, Nil), a, (acc, x) => a)).to_uint() & { let f = (x : Int) => { let mut m = 3U; m = m + 1U; m }; f(3) }
+}
+fn local(o : (Int, Int)) -> Int {
+  match o { (a, _) => { let mut m = { let f = (p : Float) => a; f(0.1F) }; m = m + 1; m } }
+}
+fn main {
+  unit(true)
+  println(early(1))
+  println(constant(7))
+  println(local((7, 1)))
+}

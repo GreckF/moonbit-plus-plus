@@ -146,7 +146,7 @@ fn load_imports(dir : String) -> Array[@tt.Import] raise Failure {
       @fs.IOError(msg) => die("cannot read " + mbti + ": " + msg)
     }
     let extensions = mbtpp_package_dir(path, dir).map(all_extensions)
-    out.push({ pkg_alias, path, mbti: src, extensions, checked: None, })
+    out.push({ pkg_alias, path, mbti: src, extensions, meanings: None, })
   }
   out
 }

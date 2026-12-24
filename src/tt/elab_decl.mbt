@@ -245,6 +245,9 @@ fn elab_fn_sig_of(
     Some(p) if ret_prop => return elab_fn_sig_of(p, None)
     _ => ()
   }
+  if plain is Some(p) {
+    auto_effect_vars.set(fd.name, p.impl_params.length())
+  }
   let ret = raising_cod(c2, ret, ret_prop, fd.raises)
   let bs = concat(bs1, bs2)
   let ty = pis(bs, ret)
@@ -334,9 +337,7 @@ fn elab_fn_body(fd : @parser.FnDecl) -> Unit raise ElabError {
     eff_row: codomain_row(rty),
     handled: [],
   }
-  let effects = run_effects.length()
-  let t = mark_body(bc, check(bc, body, body_ty), codomain_row(rty))
-  check_pure_proof(bc, body_ty, effects)
+  let t = mark_body(bc, check_body(bc, body, body_ty), codomain_row(rty))
   let res = finish(cxt, fd.name, [wrap_lams(bs, t), g.ty])
   set_global(fd.name, {
     name: fd.name,
@@ -803,6 +804,7 @@ fn impl_head(e : @parser.Expr) -> String {
     EVar(_, n) => n
     EApp(_, f, _, _) => impl_head(f)
     EType(_) | ETypeAt(_, _) => "Type"
+    ETuple(_, ts) => "Tuple" + ts.length().to_string()
     _ => "?"
   }
 }

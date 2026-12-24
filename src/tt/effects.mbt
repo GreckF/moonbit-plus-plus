@@ -235,11 +235,14 @@ fn elab_perform(
         " and the function does not declare it",
       )
   }
+  let effects = run_effects.length()
   require_effect(cxt, cxt.types[l])
   let (t, ty) = infer(
     cxt,
     EApp(pos, EField(pos, EVar(pos, cap_name(info.eff)), op), None, Some(args)),
   )
+  // the call would be erased
+  check_pure_proof(cxt, ty, effects)
   if info.ctl {
     // the call returns the computation of the operation (ctl.mbt)
     ensure_ctl_runtime()

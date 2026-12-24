@@ -60,7 +60,7 @@ fn check_geo(src : String) -> String {
       path: "demo/geo",
       mbti: geo_mbti,
       extensions: None,
-      checked: None,
+      meanings: None,
     },
   ]
   @tt.check_program("t.mbtpp", src, imports~) catch {
@@ -232,7 +232,7 @@ fn check_handles(src : String) -> String {
       path: "demo/handles",
       mbti: handles_mbti,
       extensions: None,
-      checked: None,
+      meanings: None,
     },
   ]
   @tt.check_program("t.mbtpp", src, imports~) catch {
@@ -299,7 +299,7 @@ test "import: Int32 is Int" {
       path: "demo/ints",
       mbti,
       extensions: None,
-      checked: None,
+      meanings: None,
     },
   ]
   let r = try {
@@ -353,7 +353,7 @@ fn check_coll(src : String) -> String {
       path: "demo/coll",
       mbti: coll_mbti,
       extensions: None,
-      checked: None,
+      meanings: None,
     },
   ]
   @tt.check_program("t.mbtpp", src, imports~) catch {
@@ -413,7 +413,7 @@ test "import: async function types with a parenthesised argument" {
       path: "demo/tasks",
       mbti: tasks_mbti,
       extensions: None,
-      checked: None,
+      meanings: None,
     },
   ]
   let r = try {

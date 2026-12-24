@@ -224,6 +224,9 @@ fn with_levels(t : Tm, ls : Array[Level]) -> Tm {
     // the mark is on the function
     App(App(Global("%mcall"), _, _) as m, call, i) =>
       App(m, with_levels(call, ls), i)
+    // (a path constructor applied to a dimension: on the path)
+    App(App(pa, p, i), r, j) if flatten_app(pa) is (Global("%papp"), [_, _, _]) =>
+      App(App(pa, with_levels(p, ls), i), r, j)
     App(f, a, i) => App(with_levels(f, ls), a, i)
     _ => {
       let mut out = t

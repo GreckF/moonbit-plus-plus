@@ -414,10 +414,12 @@ pub fn tokenize(
         nl = false
         continue
       }
-      // `-2147483648`: the literal after a minus may be one more
+      // `-2147483648`: the literal after a minus may be one more, if its type
+      // has a sign
       let neg = toks.length() > 0 && toks[toks.length() - 1].tok == TSym("-")
       let range = (max : UInt64, ty : String) => {
-        if too_big || v > max + (if neg { 1UL } else { 0UL }) {
+        let max = if neg && !ty.has_prefix("UInt") { max + 1UL } else { max }
+        if too_big || v > max {
           raise ParseError(
             pos,
             "the integer literal " +

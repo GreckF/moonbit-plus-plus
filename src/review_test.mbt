@@ -169,7 +169,7 @@ test "floating-point literals are compared by their bits" {
     ),
     content=(
       #|t.mbtpp:2:32: error: type mismatch
-      #|  expected: 0 === 0
+      #|  expected: -0 === 0
       #|  actual:   ?864(_) === ?864(_)
     ),
   )

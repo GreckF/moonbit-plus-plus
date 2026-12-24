@@ -138,29 +138,30 @@ fn is_path_con(n : String) -> Bool {
 }
 
 ///|
-/// The path constructor `n`. That of a datatype at some levels (`k_instance`)
-/// has the constructors of that datatype in its boundary.
+/// The path constructors in the kernel: their boundaries come from the types
+/// that it has checked (`k_path_con`), which have all their levels.
+let kpaths : Map[String, PathCon] = @percheck.map()
+
+///|
+/// The path constructor `n`.
 fn path_con(n : String) -> PathCon? {
   if path_cons.is_empty() {
     return None
   }
-  match (path_cons.get(n), kinstances.get(n)) {
-    (Some(pc), _) => Some(pc)
-    (None, Some((b, ls))) => {
-      guard path_cons.get(b) is Some(pc) && con_data_info(n) is Some(di) else {
-        return None
-      }
-      let group : Map[String, Bool] = Map([(k_base(di.name), true)])
-      for c in di.cons {
-        group.set(k_base(c), true)
-      }
-      let at = (t : Tm) => self_instances(t, group, ls)
-      let pc = { ..pc, faces: pc.faces.map(f => (at(f.0), at(f.1))), }
-      path_cons.set(n, pc)
-      Some(pc)
+  if kernel_on.val {
+    if kpaths.get(n) is Some(pc) {
+      return Some(pc)
     }
-    _ => None
+    if kinstances.get(n) is Some((b, ls)) &&
+      kpaths.get(b) is Some(pc) &&
+      kentries.get(b) is Some(e) {
+      let at = (t : Tm) => subst_levels(t, e.levels, ls)
+      let pc = { ..pc, faces: pc.faces.map(f => (at(f.0), at(f.1))), }
+      kpaths.set(n, pc)
+      return Some(pc)
+    }
   }
+  path_cons.get(n)
 }
 
 ///|
@@ -719,7 +720,7 @@ fn cub_rule(n : String, sp : Spine, lazily : Bool) -> Val? {
       }
     "%conarg" =>
       match (a(0), a(1), force(a(2))) {
-        (VLit(LStr(c)), VLit(LInt(k)), VCon(c2, args)) if c == c2 &&
+        (VLit(LStr(c)), VLit(LInt(k)), VCon(c2, args)) if same_con(c, c2) &&
           k < args.length() => Some(args[k].0)
         // an element of an array
         (VLit(LStr("[]")), VLit(LInt(k)), VArrLit(xs)) if k < xs.length() =>

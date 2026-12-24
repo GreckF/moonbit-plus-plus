@@ -14,8 +14,8 @@
 ///
 /// The type of a closure does not say that it reads or assigns variables, so
 /// its calls look pure. A definition that makes such a closure is not
-/// computed by the type checker (`kcaptures`); nor in a splice, if the
-/// closure uses arrays (`kreads`; outside of splices, code with arrays is
+/// computed by the type checker (`Purity`); nor in a splice, if the closure
+/// uses arrays (outside of splices, code with arrays is
 /// never computed, see exec.mbt).
 
 ///|
@@ -42,12 +42,87 @@ let krun : Ref[KRun] = @percheck.cell({
 let kclosure : Ref[Int32] = @percheck.cell(-1)
 
 ///|
-/// The definitions that make closures sharing `let mut` variables.
-let kcaptures : Map[String, Bool] = @percheck.map()
+/// What the kernel found in the body of a definition.
+priv struct Purity {
+  /// It makes closures that share `let mut` variables.
+  captures : Bool
+  /// It makes closures that use arrays.
+  reads : Bool
+  /// It is a constant whose value is only known when the program runs.
+  unknown : Bool
+} derive(Eq)
 
 ///|
-/// The definitions that make closures using arrays.
-let kreads : Map[String, Bool] = @percheck.map()
+let pure : Purity = { captures: false, reads: false, unknown: false, }
+
+///|
+/// The definitions whose bodies are checked, and what is in them.
+let kpurity : Map[String, Purity] = @percheck.map()
+
+///|
+/// The definitions that were used, as if they were pure, before their bodies
+/// were checked, and those that use them. If one turns out not to be pure,
+/// its users are checked again (`k_recheck`).
+let kassumed : Map[String, Array[String]] = @percheck.map()
+
+///|
+/// What is known of the definition `n`.
+fn purity_of(n : String) -> Purity {
+  let n = k_base(n)
+  match kpurity.get(n) {
+    Some(p) => p
+    None => {
+      if kernel_on.val &&
+        elab_globals.get(n) is Some({ kind: GFunc(Some(_), _, _), .. }) {
+        let users = kassumed.get(n).unwrap_or([])
+        if !users.contains(kcurrent.val) {
+          kassumed.set(n, push1(users, kcurrent.val))
+        }
+      }
+      pure
+    }
+  }
+}
+
+///|
+/// The body of `n` was checked, and does `run`.
+fn set_purity(n : String, run : KRun) -> Unit {
+  let p : Purity = {
+    captures: run.captures,
+    reads: run.reads,
+    unknown: run.unknown && k_arity(n) == 0,
+  }
+  if purity_of(n) != p {
+    // (what was found with the old answer)
+    kstate.clear()
+  }
+  kpurity.set(n, p)
+}
+
+///|
+/// Check the bodies again that used a definition before it was known not to
+/// be pure. (What is found only grows, so this ends.)
+fn k_recheck() -> Unit raise ElabError {
+  let mut again = true
+  while again {
+    again = false
+    for n in kassumed.keys().to_array() {
+      guard kpurity.get(n) is Some(p) else { continue }
+      let users = kassumed[n]
+      kassumed.remove(n)
+      if p == pure {
+        continue
+      }
+      for user in users {
+        if kentries.get(user) is Some({ body: Some(_), .. } as e) {
+          again = true
+          e.body = None
+          k_body(user)
+        }
+      }
+    }
+  }
+}
 
 ///|
 /// The unknown constants, and what they stand for.
@@ -59,24 +134,24 @@ let kunknown : Map[String, String] = @percheck.map()
 let kloose : Map[String, Bool] = @percheck.map()
 
 ///|
-/// May a value of the type `ty` contain a function whose calls give different
-/// values? The results of the calls of the others are types, proofs or
-/// `()`. (What has an abstract type is only used by the functions that come
-/// with it.)
-fn holds_closure(ty : Val) -> Bool {
+/// May a value of the type `ty` contain a function, of a type that `fun` says
+/// yes to, or something else that `data` says yes to (the name of its type)?
+/// (What has an abstract type is only used by the functions that come with
+/// it.)
+fn type_holds(ty : Val, fun : (Val) -> Bool, data : (String) -> Bool) -> Bool {
   let seen : Map[String, Bool] = Map([])
   // (no variable is at these levels)
   let mut lvl = 1000000
   letrec go = (ty : Val) => {
     match force(strip_raises(ty)) {
-      VPi(_, _, _, _, cl) => {
-        lvl = lvl + 1
-        gives_value(inst(cl, v_var(lvl - 1)))
-      }
+      VPi(_, _, _, _, _) as t => fun(t)
       VData("%PathP", [(line, _), ..]) => go(ap(line, i0()))
       VData(d, sp) as t => {
         if data_info(d) is Some({ is_prop: true, .. }) {
           return false
+        }
+        if data(d) {
+          return true
         }
         let key = show_tm([], quote(lvl, t))
         if seen.contains(key) {
@@ -119,18 +194,37 @@ fn holds_closure(ty : Val) -> Bool {
       _ => false
     }
   }
-  and gives_value = (ty : Val) => {
-    match force(strip_raises(ty)) {
-      VPi(_, _, _, _, cl) => {
-        lvl = lvl + 1
-        gives_value(inst(cl, v_var(lvl - 1)))
-      }
-      VU(_) | VProp | VData("Unit", _) => false
-      VData(d, _) => !(data_info(d) is Some({ is_prop: true, .. }))
-      _ => true
-    }
-  }
   go(ty)
+}
+
+///|
+/// May a value of the type `ty` contain a function whose calls give different
+/// values?
+fn holds_closure(ty : Val) -> Bool {
+  type_holds(ty, t => says_something(t, 3000000), _ => false)
+}
+
+///|
+/// Can a call of a function of the type `ty` tell something about the state
+/// of the program? Not if it gives a type, a proof or `()`, and has no other
+/// way: an effect, a function that it is given, or data that it can write.
+fn says_something(ty : Val, lvl : Int32) -> Bool {
+  match force(ty) {
+    VPi(_, _, _, a, cl) =>
+      type_holds(a, _ => true, d => {
+        match data_info(d) {
+          Some(di) => d == "Array" || (di.cons.is_empty() && !di.builtin)
+          None => true
+        }
+      }) ||
+      says_something(inst(cl, v_var(lvl)), lvl + 1)
+    VRaises(r, _) as t =>
+      !(row_flat(codomain_row(t)) is ([], VData("%RowNil", _))) ||
+      says_something(r, lvl)
+    VU(_) | VProp | VData("Unit", _) => false
+    VData(d, _) => !(data_info(d) is Some({ is_prop: true, .. }))
+    _ => true
+  }
 }
 
 ///|
@@ -152,8 +246,7 @@ fn gives_closure(n : String) -> Bool {
 /// Does the value of `t` mention a closure whose calls may give different
 /// values?
 fn k_loose(c : Cxt, t : Tm) -> Bool {
-  if !checks.val.purity ||
-    (kloose.is_empty() && kcaptures.is_empty() && kreads.is_empty()) {
+  if !checks.val.purity {
     return false
   }
   let used : Map[String, Bool] = Map([])
@@ -163,7 +256,7 @@ fn k_loose(c : Cxt, t : Tm) -> Bool {
   .any(n => {
     kloose.contains(n) ||
     (
-      (kcaptures.contains(k_base(n)) || kreads.contains(k_base(n))) &&
+      purity_of(n) is ({ captures: true, .. } | { reads: true, .. }) &&
       gives_closure(n)
     )
   })
@@ -240,6 +333,46 @@ fn k_value(c : Cxt, t : Tm, ty : Val, r : KRun) -> Val {
     force(ty) is VData("Unit", _) {
     return c.eval(t)
   }
+  if r.unknown {
+    k_new_unknown(c, t, ty)
+  } else {
+    k_hide_closures(c, t, c.eval(t), ty)
+  }
+}
+
+///|
+/// The value `v` of `t`, of the type `ty`, with unknown constants for the
+/// closures in it. (Which constructor it has is known.)
+fn k_hide_closures(c : Cxt, t : Tm, v : Val, ty : Val) -> Val {
+  if force(v) is VCon(con, sp) &&
+    !is_path_con(con) &&
+    con_info(con) is Some(ci) &&
+    globals.get(con) is Some(g) &&
+    ci.nparams + ci.nargs == sp.length() {
+    if !holds_closure(ty) {
+      return v
+    }
+    let args : Spine = []
+    let mut cty = force(g.vty)
+    for k, a in sp {
+      guard cty is VPi(_, _, _, dom, cl) else { return k_new_unknown(c, t, ty) }
+      let x = if k < ci.nparams || !holds_closure(dom) {
+        a.0
+      } else {
+        k_hide_closures(c, c.quote(a.0), a.0, dom)
+      }
+      args.push((x, a.1))
+      cty = force(inst(cl, x))
+    }
+    VCon(con, args)
+  } else {
+    k_new_unknown(c, t, ty)
+  }
+}
+
+///|
+/// An unknown constant for the value of `t`.
+fn k_new_unknown(c : Cxt, t : Tm, ty : Val) -> Val {
   let n = "%unknown:" + kunknown.length().to_string()
   kunknown.set(n, show_tm(c.names, t))
   globals.set(n, {
@@ -285,17 +418,19 @@ fn k_note_use(n : String, nargs : Int32) -> Unit {
     return
   }
   // a closure that reads, or a function that gives one: its calls read
-  if kreads.contains(k_base(n)) {
+  let p = purity_of(n)
+  if p.reads {
     krun.val.reads = true
   }
   // a function that gives a closure sharing a variable
-  if kcaptures.contains(k_base(n)) && gives_closure(n) {
+  if p.captures && gives_closure(n) {
     krun.val.captures = true
   }
   if !reads_state(n) {
     return
   }
-  if nargs >= k_arity(n) {
+  // (a constant is not called by its name)
+  if nargs >= k_arity(n) && nargs > 0 {
     krun.val.unknown = true
     if kclosure.val >= 0 {
       krun.val.reads = true
@@ -370,10 +505,14 @@ fn reads_state(n : String) -> Bool {
           | "%physical_equal"
           | "%ptr_deq"
           | "%error_to_string") ||
-          (p.has_prefix("@mbt:") && !(global_files.get(m) is Some("<prelude>")))
+          (
+            p.has_prefix("@mbt:") &&
+            !(global_files.get(m) is Some("<prelude>")) &&
+            !(foreign_effects.get(m) is Some({ reads: false, .. }))
+          )
       // a constant that has a closure with its own `let mut` variable
       Some({ kind: GFunc(_, _, 0), .. }) if (
-          kcaptures.contains(m) || shares_variable(m)
+          purity_of(m).captures || shares_variable(m)
         ) &&
         gives_closure(m) => found = true
       // (another constant is computed once, but the closures in it read when
@@ -620,7 +759,7 @@ let ksharing : Map[String, Bool] = @percheck.map()
 ///|
 /// Does the function `n` make closures that share a `let mut` variable, or
 /// use one that gives such a closure? (For the elaborator, which does not
-/// compute it then; the kernel finds it as it checks, see `kcaptures`.)
+/// compute it then; the kernel finds it as it checks, see `Purity`.)
 fn shares_variable(n : String) -> Bool {
   match ksharing.get(n) {
     Some(b) => return b
@@ -660,6 +799,26 @@ fn shares_variable(n : String) -> Bool {
   let found = go(raw_body(n).unwrap_or(body), 0, [], 0)
   ksharing.set(n, found)
   found
+}
+
+///|
+/// The constants whose values are known only when the program runs, or not.
+let krun_constants : Map[String, Bool] = @percheck.map()
+
+///|
+/// Is `n` a constant whose value is only known when the program runs? (For the
+/// elaborator.)
+fn constant_runs(n : String) -> Bool {
+  if krun_constants.get(n) is Some(b) {
+    return b
+  }
+  guard globals.get(n) is Some({ kind: GFunc(Some(body), _, 0), .. }) else {
+    return false
+  }
+  krun_constants.set(n, false)
+  let b = runs_unknown(empty_cxt(def_pos(n)), body)
+  krun_constants.set(n, b)
+  b
 }
 
 ///|
@@ -714,7 +873,8 @@ fn k_can_run(n : String) -> Bool {
       n
     },
   )
-  !kcaptures.contains(n) && !(unfold_everything.val && kreads.contains(n))
+  let p = purity_of(n)
+  !p.captures && !p.unknown && !(unfold_everything.val && p.reads)
 }
 
 ///|

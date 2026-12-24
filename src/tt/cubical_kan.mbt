@@ -804,7 +804,8 @@ fn hcomp_rule(ty0 : Val, phi : Val, u : Val, u0 : Val) -> Val? {
           )
         }
         VCon(c, args) => {
-          if di.builtin || !tube_all(phi, u, s => s is VCon(c2, _) && c2 == c) {
+          if di.builtin ||
+            !tube_all(phi, u, s => s is VCon(c2, _) && same_con(c2, c)) {
             return None
           }
           let args = vals(args[np:])

@@ -252,6 +252,7 @@ fn app_core(
       let t0 = t
       let ty0 = ty
       let effects = run_effects.length()
+      let lambdas = lambda_effects.length()
       for a in args {
         match force(ty) {
           VPi(_, _, _, dom, cl) => {
@@ -306,15 +307,9 @@ fn app_core(
         expl_terms.map(a => a.0),
         order,
       ).unwrap_or((cxt, t, t => t))
-      if force(ty) is VData("Unit", _) {
-        note_run_effect(cxt, Acts)
-      } else if flatten_app(t).0 is Global(f) {
-        note_run_effect(cxt, Calls(f))
-      }
-      check_pure_proof(cxt, ty, effects)
+      note_call(cxt, flatten_app(t).0, ty, lambdas)
       match force(ty) {
-        VRaises(r, e) => {
-          ignore(e)
+        VRaises(r, _) => {
           // errors and async are effects of the row (effects.mbt); in a type
           // a call is not run
           if cxt.in_type {
@@ -324,13 +319,18 @@ fn app_core(
             check_captured(cxt, flatten_app(t).0, codomain_row(ty))
             require_row(cxt, codomain_row(ty))
           }
+          // (a call that gives a proof is erased, also as what is matched)
+          check_pure_proof(cxt, r, effects)
           let row = codomain_row(ty)
           (
             wrap(mark_call(cxt, mark_unknown(v => cxt.quote(v), t, row), row)),
             r,
           )
         }
-        _ => (wrap(t), ty)
+        _ => {
+          check_pure_proof(cxt, ty, effects)
+          (wrap(t), ty)
+        }
       }
     }
   }
@@ -562,6 +562,9 @@ fn infer_head(
   match f {
     EVar(p, x) if !x.contains("::") && cxt.lookup(x) is Some(l) => {
       check_stage(cxt.at(p), x, l)
+      if cxt.acting.contains(l) {
+        note_run_effect(cxt, Mentions)
+      }
       record_name(p, x, None, () => x + " : " + local_type(cxt, l))
       (Var(cxt.lvl - 1 - l), cxt.types[l], 0)
     }

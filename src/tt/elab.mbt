@@ -127,10 +127,22 @@ fn ensure(cxt : Cxt, name : String) -> Unit raise ElabError {
 ///|
 fn global_entry(cxt : Cxt, name : String) -> GEntry raise ElabError {
   ensure(cxt, name)
+  if unusable.get(name) is Some(why) {
+    cxt.fail(name + cannot_import(why))
+  }
   match globals.get(name) {
     Some(g) => g
     None => unknown_name(cxt, name)
   }
+}
+
+///|
+/// What an error says of an item that is `unusable`, for the reason `why`.
+fn cannot_import(why : String) -> String {
+  " cannot be imported: the interface (.mbti) of its package does not say what it is (" +
+  why +
+  ")" +
+  safe_hint("safe")
 }
 
 ///|
@@ -156,14 +168,6 @@ fn[T] unknown_name(cxt : Cxt, x : String) -> T raise ElabError {
   if x.has_prefix("@") {
     match x.find(".") {
       Some(k) => {
-        if unchecked_items.get(x) is Some(why) {
-          cxt.fail(
-            x +
-            " is not imported: the interface (.mbti) of its package does not say what it is (" +
-            why +
-            ")\nhint: this is an error because of #extension(safe)",
-          )
-        }
         let pkg = x.unsafe_substring(start=0, end=k + 1)
         let known = globals.keys().any(n => n.has_prefix(pkg)) ||
           st.thunks.keys().any(n => n.has_prefix(pkg))
@@ -620,13 +624,8 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
   let cxt = cxt0.at(e.pos())
   let ty = force(ty0)
   match (e, ty) {
-    (ELam(_, impls, ps, ret, body), _) => {
-      // (making a function has no effects)
-      let effects = run_effects.length()
-      let t = check_lam(cxt, impls, ps, ret, body, ty)
-      run_effects.truncate(effects)
-      t
-    }
+    (ELam(_, impls, ps, ret, body), _) =>
+      in_lambda(() => check_lam(cxt, impls, ps, ret, body, ty))
     (EHole(_), _) => cxt.fresh_meta()
     // cubical type theory (elab_cubical.mbt)
     (EBin(_, "&&" | "||" as op, a, b), VData("%I", _)) =>
@@ -767,6 +766,7 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
       if !cxt.in_loop {
         cxt.fail("break/continue outside of a loop")
       }
+      note_run_effect(cxt, Breaks)
       if e is EBreak(_, _, _) {
         Break
       } else {
@@ -963,7 +963,7 @@ fn check_lam(
       splice_note: "",
     }
   }
-  let tb = check(bc, body, body_ty)
+  let tb = check_body(bc, body, body_ty)
   // a body with `ctl` effects is translated (ctl.mbt)
   let tb = if cxt.arm_lams { tb } else { mark_body(bc, tb, codomain_row(ty)) }
   lams(wrap, tb)
@@ -1268,7 +1268,10 @@ fn elab_return(cxt : Cxt, x : @parser.Expr?) -> Tm raise ElabError {
       cxt.fail(
         "the arm of a tail-resumptive operation ends with `resume`, it cannot `return`\nhint: declare the operation with `ctl`",
       )
-    Some(r) =>
+    Some(r) => {
+      if !is_prop_type(cxt.ltypes(), r) {
+        note_run_effect(cxt, Returns)
+      }
       match x {
         Some(x) => Return(check(cxt, x, r))
         None => {
@@ -1276,6 +1279,7 @@ fn elab_return(cxt : Cxt, x : @parser.Expr?) -> Tm raise ElabError {
           Return(Lit(LUnit))
         }
       }
+    }
   }
 }
 

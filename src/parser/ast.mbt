@@ -211,6 +211,42 @@ pub(all) enum Pat {
 pub extend Pat with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
+/// The patterns in `self`, in order (not itself).
+pub fn Pat::parts(self : Pat) -> Array[Pat] {
+  match self {
+    PVar(_, _) | PWild(_) | PLit(_, _) | PRange(_, _, _, _) => []
+    PCon(_, _, i, e) => i.unwrap_or([]) + e
+    PTuple(_, ps) => ps
+    POr(_, a, b) => [a, b]
+    PAs(_, p, _) | PLabel(_, _, p) => [p]
+    PArray(_, before, _, after) => before + after
+    PStruct(_, fields, _) => fields.map(f => f.1)
+  }
+}
+
+///|
+/// `self` with other parts (see `parts`).
+pub fn Pat::with_parts(self : Pat, ps : Array[Pat]) -> Pat {
+  match self {
+    PVar(_, _) | PWild(_) | PLit(_, _) | PRange(_, _, _, _) => self
+    PCon(q, c, i, _) => {
+      let k = i.map(xs => xs.length()).unwrap_or(0)
+      PCon(q, c, i.map(_ => ps[:k].to_owned()), ps[k:].to_owned())
+    }
+    PTuple(q, _) => PTuple(q, ps)
+    POr(q, _, _) => POr(q, ps[0], ps[1])
+    PAs(q, _, x) => PAs(q, ps[0], x)
+    PLabel(q, l, _) => PLabel(q, l, ps[0])
+    PArray(q, before, rest, _) => {
+      let k = before.length()
+      PArray(q, ps[:k].to_owned(), rest, ps[k:].to_owned())
+    }
+    PStruct(q, fields, open) =>
+      PStruct(q, fields.mapi((k, f) => (f.0, ps[k])), open)
+  }
+}
+
+///|
 pub(all) enum Stmt {
   SLet(Pos, Pat, Expr?, Expr)
   SLetMut(Pos, String, Expr?, Expr)

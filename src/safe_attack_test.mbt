@@ -1849,8 +1849,8 @@ test "safe, attack: a type with errors is not a type of values" {
       ),
     ),
     content=(
-      #|t.mbtpp:6:1: error: in bad: Nat raise Er can only be the result of a function, not a type of values
-      #|hint: this is an error because of #extension(safe)
+      #|t.mbtpp:6:27: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
 }
@@ -3330,9 +3330,8 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:9:27: error: type mismatch
-      #|  expected: %mbody({ x = S(x); x }) === %mbody({ x = S(x); x })
-      #|  actual:   %mbody({ x = S(x); x }) === %mbody({ x = S(x); x })
+      #|t.mbtpp:9:27: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -3377,10 +3376,8 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:12:17: error: type mismatch
-      #|  expected: a === b
-      #|  actual:   a === a
-      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|t.mbtpp:12:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -3402,10 +3399,8 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:13:17: error: type mismatch
-      #|  expected: a === b
-      #|  actual:   a === a
-      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|t.mbtpp:13:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -3426,10 +3421,8 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:12:17: error: type mismatch
-      #|  expected: a === b
-      #|  actual:   a === a
-      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|t.mbtpp:12:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -3451,10 +3444,8 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:13:17: error: type mismatch
-      #|  expected: a === b
-      #|  actual:   a === a
-      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|t.mbtpp:13:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -3475,10 +3466,8 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:12:17: error: type mismatch
-      #|  expected: a === b
-      #|  actual:   a === a
-      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|t.mbtpp:12:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -3499,10 +3488,8 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:12:17: error: type mismatch
-      #|  expected: a === b
-      #|  actual:   a === a
-      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|t.mbtpp:12:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -3574,10 +3561,8 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:12:17: error: type mismatch
-      #|  expected: a === b
-      #|  actual:   a === a
-      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|t.mbtpp:12:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -4443,32 +4428,39 @@ test "trait methods in statements" {
 ///|
 /// Check `src`, which imports the packages `pkgs` (alias, interface, source),
 /// each of which imports those before it; `only`: only these; `rename`: their
-/// aliases in `src`; `exts`: the extensions of a package (`""`: of `src`).
+/// aliases in `src`; `exts`: the extensions of a package (`""`: of `src`);
+/// `path`: where they are.
 fn imports(
   pkgs : Array[(String, String, String)],
   only~ : Array[String]? = None,
   rename~ : (String) -> String = a => a,
   exts~ : (String) -> Array[String] = _ => ["safe"],
+  path~ : (String) -> String = a => {
+    if a == "geo" {
+      "u/geo"
+    } else {
+      "u/geo/" + a
+    }
+  },
   src : String,
 ) -> String {
   let ims : Array[@tt.Import] = []
   try {
     for p in pkgs {
       let (pkg_alias, mbti, lib) = p
-      let path = if pkg_alias == "geo" { "u/geo" } else { "u/geo/" + pkg_alias }
       let im : @tt.Import = {
         pkg_alias,
-        path,
+        path: path(pkg_alias),
         mbti,
         extensions: Some(exts(pkg_alias)),
-        checked: None,
+        meanings: None,
       }
       @tt.check_package(
         [(pkg_alias + ".mbtpp", lib)],
         imports=ims,
         extensions=exts(pkg_alias),
       )
-      im.checked = Some(@tt.check_interface(im))
+      im.meanings = Some(@tt.package_meanings(im.path))
       ims.push(im)
     }
     let ims = ims
@@ -4518,7 +4510,7 @@ test "safe, attack: interfaces with other universe levels" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:17: error: @geo.Pack is not imported: the interface (.mbti) of its package does not say what it is (its source has other universe levels)
+      #|t.mbtpp:3:17: error: @geo.Pack cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other universe levels: its type there is Type(2))
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -4556,7 +4548,7 @@ test "safe, attack: interfaces with other universe levels" {
     content=(
       #|t.mbtpp:3:1: error: in small: type mismatch
       #|  expected: Has2.{0}
-      #|  actual:   Has2.{?4}
+      #|  actual:   Has2.{?0}
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -4625,7 +4617,7 @@ test "safe, attack: interfaces with other universe levels" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:41: error: @geo.up is not imported: the interface (.mbti) of its package does not say what it is (it mentions @geo.Pack, which the imported interfaces do not define)
+      #|t.mbtpp:3:97: error: @geo.Pack cannot be imported: the interface (.mbti) of its package does not say what it is (in its source, mk has the type (u : (X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop) -> @geo.Pack)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -4655,7 +4647,7 @@ test "safe, attack: interfaces with other universe levels" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:41: error: @geo.up is not imported: the interface (.mbti) of its package does not say what it is (it mentions Pack, which is not in the interface)
+      #|t.mbtpp:3:41: error: @geo.up cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions @geo.Pack, which is not in the interface)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -4713,7 +4705,7 @@ test "safe, attack: interfaces that mention packages that are not imported" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:41: error: @lib.up is not imported: the interface (.mbti) of its package does not say what it is (it mentions @low.Pack, which the imported interfaces do not define)
+      #|t.mbtpp:3:1: error: small uses @low.Pack, which cannot be imported: the interface (.mbti) of its package does not say what it is (in its source, its type is Type(1))
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -4801,7 +4793,8 @@ test "safe, attack: interfaces that mention private names" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:64: error: type @geo.W has no field g
+      #|t.mbtpp:3:1: error: bad uses @geo.W, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions @geo.Nat, which is not in the interface)
+      #|hint: this is an error because of #extension(safe)
     ),
   )
   inspect(
@@ -4832,7 +4825,8 @@ test "safe, attack: interfaces that mention private names" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:64: error: type @geo.W has no field g
+      #|t.mbtpp:3:1: error: bad uses @geo.W, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions @geo.not, which is not in the interface)
+      #|hint: this is an error because of #extension(safe)
     ),
   )
 }
@@ -4960,8 +4954,7 @@ test "safe, attack: re-exports in interfaces" {
       ),
     ),
     content=(
-      #|t.mbtpp:2:30: error: @lib.k is not imported: the interface (.mbti) of its package does not say what it is (its source does not define it)
-      #|hint: this is an error because of #extension(safe)
+      #|t.mbtpp:2:30: error: unknown name @lib.k: package @lib is not imported (list it in the import block of moon.pkg)
     ),
   )
 }
@@ -5274,9 +5267,9 @@ test "safe, attack: path constructors at a universe level" {
       ),
     ),
     content=(
-      #|t.mbtpp:6:1: error: in f: the case of L.{0}(i) does not agree with its boundary when i = i0:
-      #|  expected: (Type(1)) -> Type
-      #|  actual:   (Type(1)) -> Type(1)
+      #|t.mbtpp:4:3: error: in H::L: type mismatch
+      #|  expected: Type(u)
+      #|  actual:   Type
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -5459,7 +5452,7 @@ test "safe, attack: what a match replaces in the goal" {
     ),
     content=(
       #|t.mbtpp:3:26: error: type mismatch
-      #|  expected: true === f(0)
+      #|  expected: true === f(-0)
       #|  actual:   ?862(f) === ?862(f)
     ),
   )
@@ -5804,6 +5797,985 @@ test "trait objects with a method `val`" {
         #|impl Val for Bool with val(_) { 1 }
         #|fn h(x : &Val) -> Nat { x.val() }
         #|fn main { println(h((true : &Val)).to_string()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// `0.0 == -0.0`, but they are not the same: the pattern `0.0` says nothing about
+/// the value, so it cannot be mixed with path constructors either.
+test "safe, attack: float literals and equal floats" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Empty0 {}
+        #|enum E[A : Type] : (Type) -> Type(1) { R : E[A](A) }
+        #|fn flip(b : Bool) -> Bool { match b { true => false
+        #| false => true } }
+        #|let flip_iso : Iso(Bool, Bool) = {
+        #|  f: flip, g: flip,
+        #|  right: (x) => match x { true => Path::refl
+        #|    false => Path::refl },
+        #|  left: (x) => match x { true => Path::refl
+        #|    false => Path::refl },
+        #|}
+        #|let line : Path(Bool, Bool) = Equiv::ua(Equiv::from_iso(flip_iso))
+        #|fn pos(x : Float) -> Bool { 1.0F / x > 0.0F }
+        #|fn sel(b : Bool, B : Type) -> Type { match b { true => Bool
+        #|  false => B } }
+        #|fn base0(b : Bool) -> sel(b, Bool) { match b { true => true
+        #|  false => true } }
+        #|fn f(x : Float, B : Type, e : E[Bool](B)) -> sel(pos(x), B) {
+        #|  match (x, e) {
+        #|    (0.0F, R) => base0(pos(x))
+        #|    (_, R) => base0(pos(x))
+        #|  }
+        #|}
+        #|fn wrong() -> Bool { f(-0.0F, Bool, transp((i) => E[Bool](line(i)), i0, R)) }
+        #|fn right() -> Bool { transp((i) => sel(pos(-0.0F), line(i)), i0, base0(pos(-0.0F))) }
+        #|fn lhs(B : Type, p : Path(Bool, B)) -> B { f(-0.0F, B, transp((i) => E[Bool](p(i)), i0, R)) }
+        #|fn rhs(B : Type, p : Path(Bool, B)) -> B { transp((i) => p(i), i0, true) }
+        #|fn thm0() -> Path(lhs(Bool, Path::refl), rhs(Bool, Path::refl)) {
+        #|  Path::trans((i) => f(-0.0F, Bool, transp((_) => E[Bool](Bool), i, R)), (i) => transp((_) => Bool, !i, true))
+        #|}
+        #|fn thm(B : Type, p : Path(Bool, B)) -> Path(lhs(B, p), rhs(B, p)) {
+        #|  Path::j(p, (B, p) => Path(lhs(B, p), rhs(B, p)), thm0())
+        #|}
+        #|fn w() -> Path(lhs(Bool, line), true) { Path::refl }
+        #|fn r() -> Path(rhs(Bool, line), false) { Path::refl }
+        #|fn T(b : Bool) -> Type { match b { true => Unit
+        #|  false => Empty0 } }
+        #|fn tf() -> Path(true, false) { Path::trans(Path::sym(w()), Path::trans(thm(Bool, line), r())) }
+        #|fn bad0() -> Empty0 { transp((i) => T(tf()(i)), i0, ()) }
+        #|lemma bad() -> False { match bad0() { } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:35:41: error: type mismatch
+      #|  expected: Path(lhs(Bool, line), true)
+      #|  actual:   Path(?1162(_), ?1162(_))
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|struct FI { x : Float }
+        #|enum S1 { Base
+        #|  Lp : Path(Base, Base) }
+        #|fn f(x : Float, s : S1) -> Int { match (x, s) { (0.0F, Base) => 1
+        #|  (0.0F, Lp(_)) => 1
+        #|  (_, Base) => 2
+        #|  (_, Lp(_)) => 2 } }
+        #|lemma a() -> f(0.0F, Base) === 1 { Refl }
+        #|lemma b() -> f(-0.0F, Base) === 1 { Refl }
+        #|lemma c() -> f(1.5F, Base) === 2 { Refl }
+        #|fn main { println(f(-0.0F, Base)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:34: error: the case of Lp(i) does not agree with its boundary when i = i0:
+      #|  expected: 1
+      #|  actual:   match x { 0F => 1; _ => 2 }
+    ),
+  )
+}
+
+///|
+/// Their ends have the levels of the instance of the datatype, and may determine
+/// that a use must say them.
+test "safe, attack: the levels of path constructors" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|// Hurkens for a small type `A` with `sigma` and `tau`
+        #|fn P(X : Type(_)) -> Type(_) { (X) -> Prop }
+        #|
+        #|lemma lem0(A : Type, sigma : (A) -> ((A) -> Prop) -> Prop, tau : (((A) -> Prop) -> Prop) -> A,
+        #|  bwd : (t : ((A) -> Prop) -> Prop, p : (A) -> Prop, t((a) => p(tau(sigma(a))))) -> sigma(tau(t))(p),
+        #|  p : (A) -> Prop, h : (x : A) -> (sigma(x)(p)) -> p(x)) -> p(tau((p) => (x : A) -> (sigma(x)(p)) -> p(x))) {
+        #|  h(tau((p) => (x : A) -> (sigma(x)(p)) -> p(x)))(
+        #|    bwd((p) => (x : A) -> (sigma(x)(p)) -> p(x), p, (x) => (s) => h(tau(sigma(x)))(bwd(sigma(x), p, s))))
+        #|}
+        #|
+        #|lemma hurkens(A : Type, sigma : (A) -> ((A) -> Prop) -> Prop, tau : (((A) -> Prop) -> Prop) -> A,
+        #|  bwd : (t : ((A) -> Prop) -> Prop, p : (A) -> Prop, t((a) => p(tau(sigma(a))))) -> sigma(tau(t))(p),
+        #|  fwd : (t : ((A) -> Prop) -> Prop, p : (A) -> Prop, sigma(tau(t))(p)) -> t((a) => p(tau(sigma(a))))) -> False {
+        #|  let delta : (A) -> Prop = (y) => ((p : (A) -> Prop) -> (sigma(y)(p)) -> p(tau(sigma(y)))) -> False
+        #|  let om : ((A) -> Prop) -> Prop = (p) => (x : A) -> (sigma(x)(p)) -> p(x)
+        #|  lem0(A, sigma, tau, bwd, delta,
+        #|    (x) => (h2) => (h3) => h3(delta)(h2)((p) => (s) => h3((y) => p(tau(sigma(y))))(fwd(sigma(x), p, s))))(
+        #|    (p) => (h) => lem0(A, sigma, tau, bwd, (y) => p(tau(sigma(y))), fwd(om, p, h)))
+        #|}
+        #|
+        #|// the universe of Hurkens; it is in `Type(1)`
+        #|let U : Type(1) = (X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop
+        #|
+        #|// a type of `Type(u)` has `U` as a retract
+        #|enum Has.{u} : Prop {
+        #|  MkHas(A : Type(u), up : (U) -> A, down : (A) -> U,
+        #|    to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))),
+        #|    from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x))
+        #|}
+        #|
+        #|lemma large() -> Has.{1} {
+        #|  MkHas(U, (x) => x, (x) => x, (q, x, h) => h, (q, x, h) => h)
+        #|}
+        #|
+        #|fn wrap(a : Type, down : (a) -> U, t : ((a) -> Prop) -> Prop) -> U {
+        #|  (X) => (k) => (p) => t((y) => p(k(down(y)(X)(k))))
+        #|}
+        #|
+        #|fn Tau(a : Type, up : (U) -> a, down : (a) -> U) -> (((a) -> Prop) -> Prop) -> a { (t) => up(wrap(a, down, t)) }
+        #|
+        #|fn Sigma(a : Type, up : (U) -> a, down : (a) -> U) -> (a) -> ((a) -> Prop) -> Prop { (y) => down(y)(a)(Tau(a, up, down)) }
+        #|
+        #|fn At(a : Type, up : (U) -> a, down : (a) -> U, p : (a) -> Prop) -> (U) -> Prop { (w) => w(a)(Tau(a, up, down))(p) }
+        #|
+        #|lemma small(h : Has.{0}) -> False {
+        #|  match h {
+        #|    MkHas(a, up, down, to, from) => {
+        #|      hurkens(a, Sigma(a, up, down), Tau(a, up, down),
+        #|        (t, p, h) => to(At(a, up, down, p), wrap(a, down, t), h),
+        #|        (t, p, h) => from(At(a, up, down, p), wrap(a, down, t), h))
+        #|    }
+        #|  }
+        #|}
+        #|
+        #|enum H.{u} : Type(1) {
+        #|  B(Prop)
+        #|  N
+        #|  L : Path[H.{u}](H::B((Q : Prop) -> ((A : Type(u), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q), H::N)
+        #|}
+        #|// the end of `L` in `H.{1}` is `B(.. Type(1) ..)`; the kernel takes `B(.. Type(u) ..)`, where `u` is now the level of `f`
+        #|fn f.{u}(h : H.{1}) -> Prop {
+        #|  match h {
+        #|    B(x) => x
+        #|    N => (Q : Prop) -> ((A : Type(u), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q
+        #|    L(i) => (Q : Prop) -> ((A : Type(u), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q
+        #|  }
+        #|}
+        #|let l1 : Path[H.{1}](H::B((Q : Prop) -> ((A : Type(1), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q), H::N) = H::L
+        #|lemma big() -> (Q : Prop) -> ((A : Type(1), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q { (_) => (k) => k(U, (x) => x, (x) => x, (q, x, h) => h, (q, x, h) => h) }
+        #|fn tr(x : H.{1}, y : H.{1}, p : Path[H.{1}](x, y), h : f.{0}(x)) -> f.{0}(y) { transp((i) => f.{0}(p(i)), i0, h) }
+        #|fn end() -> (Q : Prop) -> ((A : Type(0), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q { tr(H::B.{1}((Q : Prop) -> ((A : Type(1), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q), H::N.{1}, l1, big()) }
+        #|lemma bad() -> False { small(end()(Has.{0})((a, up, down, to, from) => MkHas(a, up, down, to, from))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:62:1: error: in f: the case of L.{1}(i) does not agree with its boundary when i = i0:
+      #|  expected: (Q : Prop) -> ((A : Type(1), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q
+      #|  actual:   (Q : Prop) -> ((A : Type(u), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|enum H.{u} {
+        #|  B(Prop)
+        #|  N
+        #|  L : Path[H.{u}](H::B((Q : Prop) -> ((S : Type(1)) -> (c : (Type(u)) -> S) -> (d : (S) -> Type(u)) -> ((A : Type(u)) -> d(c(A)) === A) -> Q) -> Q), H::N)
+        #|}
+        #|fn f.{v}(h : H.{v}) -> Prop {
+        #|  match h {
+        #|    B(x) => x
+        #|    N => (Q : Prop) -> ((S : Type(1)) -> (c : (Type(v)) -> S) -> (d : (S) -> Type(v)) -> ((A : Type(v)) -> d(c(A)) === A) -> Q) -> Q
+        #|    L(i) => (Q : Prop) -> ((S : Type(1)) -> (c : (Type(v)) -> S) -> (d : (S) -> Type(v)) -> ((A : Type(v)) -> d(c(A)) === A) -> Q) -> Q
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|// Hurkens for a small type `A` with `sigma` and `tau`
+        #|fn P(X : Type(_)) -> Type(_) { (X) -> Prop }
+        #|
+        #|lemma lem0(A : Type, sigma : (A) -> ((A) -> Prop) -> Prop, tau : (((A) -> Prop) -> Prop) -> A,
+        #|  bwd : (t : ((A) -> Prop) -> Prop, p : (A) -> Prop, t((a) => p(tau(sigma(a))))) -> sigma(tau(t))(p),
+        #|  p : (A) -> Prop, h : (x : A) -> (sigma(x)(p)) -> p(x)) -> p(tau((p) => (x : A) -> (sigma(x)(p)) -> p(x))) {
+        #|  h(tau((p) => (x : A) -> (sigma(x)(p)) -> p(x)))(
+        #|    bwd((p) => (x : A) -> (sigma(x)(p)) -> p(x), p, (x) => (s) => h(tau(sigma(x)))(bwd(sigma(x), p, s))))
+        #|}
+        #|
+        #|lemma hurkens(A : Type, sigma : (A) -> ((A) -> Prop) -> Prop, tau : (((A) -> Prop) -> Prop) -> A,
+        #|  bwd : (t : ((A) -> Prop) -> Prop, p : (A) -> Prop, t((a) => p(tau(sigma(a))))) -> sigma(tau(t))(p),
+        #|  fwd : (t : ((A) -> Prop) -> Prop, p : (A) -> Prop, sigma(tau(t))(p)) -> t((a) => p(tau(sigma(a))))) -> False {
+        #|  let delta : (A) -> Prop = (y) => ((p : (A) -> Prop) -> (sigma(y)(p)) -> p(tau(sigma(y)))) -> False
+        #|  let om : ((A) -> Prop) -> Prop = (p) => (x : A) -> (sigma(x)(p)) -> p(x)
+        #|  lem0(A, sigma, tau, bwd, delta,
+        #|    (x) => (h2) => (h3) => h3(delta)(h2)((p) => (s) => h3((y) => p(tau(sigma(y))))(fwd(sigma(x), p, s))))(
+        #|    (p) => (h) => lem0(A, sigma, tau, bwd, (y) => p(tau(sigma(y))), fwd(om, p, h)))
+        #|}
+        #|
+        #|// the universe of Hurkens; it is in `Type(1)`
+        #|let U : Type(1) = (X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop
+        #|
+        #|// a type of `Type(u)` has `U` as a retract
+        #|enum Has.{u} : Prop {
+        #|  MkHas(A : Type(u), up : (U) -> A, down : (A) -> U,
+        #|    to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))),
+        #|    from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x))
+        #|}
+        #|
+        #|lemma large() -> Has.{1} {
+        #|  MkHas(U, (x) => x, (x) => x, (q, x, h) => h, (q, x, h) => h)
+        #|}
+        #|
+        #|fn wrap(a : Type, down : (a) -> U, t : ((a) -> Prop) -> Prop) -> U {
+        #|  (X) => (k) => (p) => t((y) => p(k(down(y)(X)(k))))
+        #|}
+        #|
+        #|fn Tau(a : Type, up : (U) -> a, down : (a) -> U) -> (((a) -> Prop) -> Prop) -> a { (t) => up(wrap(a, down, t)) }
+        #|
+        #|fn Sigma(a : Type, up : (U) -> a, down : (a) -> U) -> (a) -> ((a) -> Prop) -> Prop { (y) => down(y)(a)(Tau(a, up, down)) }
+        #|
+        #|fn At(a : Type, up : (U) -> a, down : (a) -> U, p : (a) -> Prop) -> (U) -> Prop { (w) => w(a)(Tau(a, up, down))(p) }
+        #|
+        #|lemma small(h : Has.{0}) -> False {
+        #|  match h {
+        #|    MkHas(a, up, down, to, from) => {
+        #|      hurkens(a, Sigma(a, up, down), Tau(a, up, down),
+        #|        (t, p, h) => to(At(a, up, down, p), wrap(a, down, t), h),
+        #|        (t, p, h) => from(At(a, up, down, p), wrap(a, down, t), h))
+        #|    }
+        #|  }
+        #|}
+        #|
+        #|enum Triv : Prop { Tt }
+        #|enum H.{u}[A : Type(u)] : Type(max(u, 1)) {
+        #|  B(Prop)
+        #|  N
+        #|  L : Path[H[A]](H::B((Q : Prop) -> ((A : Type(u), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q), H::N)
+        #|}
+        #|// `H[Triv]` is one type for all `u`: the level is only in the end of `L`
+        #|fn[A : Type] f.{u}(a : A, h : H[A]) -> Prop {
+        #|  match h {
+        #|    B(x) => x
+        #|    N => (Q : Prop) -> ((A : Type(u), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q
+        #|    L(i) => (Q : Prop) -> ((A : Type(u), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q
+        #|  }
+        #|}
+        #|fn[A : Type(1)] l1(a : A) -> Path[H[A]](H::B((Q : Prop) -> ((A : Type(1), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q), H::N) { H::L }
+        #|lemma big() -> (Q : Prop) -> ((A : Type(1), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q { (_) => (k) => k(U, (x) => x, (x) => x, (q, x, h) => h, (q, x, h) => h) }
+        #|fn[A : Type] tr(a : A, x : H[A], y : H[A], p : Path[H[A]](x, y), h : f.{0}(a, x)) -> f.{0}(a, y) { transp((i) => f.{0}(a, p(i)), i0, h) }
+        #|fn end() -> (Q : Prop) -> ((A : Type(0), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q { tr(Tt, H::B((Q : Prop) -> ((A : Type(1), up : (U) -> A, down : (A) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q), H::N, l1(Tt), big()) }
+        #|lemma bad() -> False { small(end()(Has.{0})((a, up, down, to, from) => MkHas(a, up, down, to, from))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:63:1: error: in f: the case of L.{?15}(i) does not agree with its boundary when i = i0:
+      #|  expected: (Q : Prop) -> ((A1 : Type, up : (U) -> A1, down : (A1) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q
+      #|  actual:   (Q : Prop) -> ((A1 : Type(u), up : (U) -> A1, down : (A1) -> U, to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))), from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x)) -> Q) -> Q
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum H.{u} : Type(u + 1) {
+        #|  B(Type(u))
+        #|  N
+        #|  L(X : Type(u)) : Path(B(X), N)
+        #|}
+        #|fn q0(i : I) -> H.{1} { H::L.{1}(Type)(i) }
+        #|fn q1(i : I) -> H.{0} { H::L(Nat)(i) }
+        #|fn q2(i : I) -> H.{1} { H::L.{1}(Type, i) }
+        #|enum Tr.{u}[A : Type(u)] : Type(u) { In(A)
+        #|  Sq(x : Tr[A], y : Tr[A]) : Path(x, y) }
+        #|fn[A : Type, B : Type] mp(f : (A) -> B, t : Tr[A]) -> Tr[B] { match t { In(x) => In(f(x))
+        #|  Sq(x, y, i) => Sq(mp(f, x), mp(f, y), i) } }
+        #|fn big(t : Tr[Type]) -> Tr[Type] { t }
+        #|enum T2 { Pt
+        #|  P : Path(Pt, Pt)
+        #|  S : Path[Path[T2](Pt, Pt)](P, P) }
+        #|fn t2(t : T2) -> Int { match t { Pt => 1
+        #|  P(_) => 1
+        #|  S(_, _) => 1 } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum T2 { Pt
+        #|  P : Path(Pt, Pt)
+        #|  S : Path[Path[T2](Pt, Pt)](P, P) }
+        #|let a : Path[Path[T2](T2::Pt, T2::Pt)]((i) => T2::P(i), (i) => T2::P(i)) = T2::S
+        #|fn t2(t : T2) -> Int { match t { Pt => 1
+        #|  P(_) => 1
+        #|  S(_, _) => 1 } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// What an instance computes to must not depend on a solution that is taken back,
+/// and its constructors are those of the other instances of the datatype.
+test "safe, attack: instances whose levels are not known yet" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|// Hurkens for a small type `A` with `sigma` and `tau`
+        #|fn P(X : Type(_)) -> Type(_) { (X) -> Prop }
+        #|
+        #|lemma lem0(A : Type, sigma : (A) -> ((A) -> Prop) -> Prop, tau : (((A) -> Prop) -> Prop) -> A,
+        #|  bwd : (t : ((A) -> Prop) -> Prop, p : (A) -> Prop, t((a) => p(tau(sigma(a))))) -> sigma(tau(t))(p),
+        #|  p : (A) -> Prop, h : (x : A) -> (sigma(x)(p)) -> p(x)) -> p(tau((p) => (x : A) -> (sigma(x)(p)) -> p(x))) {
+        #|  h(tau((p) => (x : A) -> (sigma(x)(p)) -> p(x)))(
+        #|    bwd((p) => (x : A) -> (sigma(x)(p)) -> p(x), p, (x) => (s) => h(tau(sigma(x)))(bwd(sigma(x), p, s))))
+        #|}
+        #|
+        #|lemma hurkens(A : Type, sigma : (A) -> ((A) -> Prop) -> Prop, tau : (((A) -> Prop) -> Prop) -> A,
+        #|  bwd : (t : ((A) -> Prop) -> Prop, p : (A) -> Prop, t((a) => p(tau(sigma(a))))) -> sigma(tau(t))(p),
+        #|  fwd : (t : ((A) -> Prop) -> Prop, p : (A) -> Prop, sigma(tau(t))(p)) -> t((a) => p(tau(sigma(a))))) -> False {
+        #|  let delta : (A) -> Prop = (y) => ((p : (A) -> Prop) -> (sigma(y)(p)) -> p(tau(sigma(y)))) -> False
+        #|  let om : ((A) -> Prop) -> Prop = (p) => (x : A) -> (sigma(x)(p)) -> p(x)
+        #|  lem0(A, sigma, tau, bwd, delta,
+        #|    (x) => (h2) => (h3) => h3(delta)(h2)((p) => (s) => h3((y) => p(tau(sigma(y))))(fwd(sigma(x), p, s))))(
+        #|    (p) => (h) => lem0(A, sigma, tau, bwd, (y) => p(tau(sigma(y))), fwd(om, p, h)))
+        #|}
+        #|
+        #|// the universe of Hurkens; it is in `Type(1)`
+        #|let U : Type(1) = (X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop
+        #|
+        #|// a type of `Type(u)` has `U` as a retract
+        #|enum Has.{u} : Prop {
+        #|  MkHas(A : Type(u), up : (U) -> A, down : (A) -> U,
+        #|    to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))),
+        #|    from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x))
+        #|}
+        #|
+        #|lemma large() -> Has.{1} {
+        #|  MkHas(U, (x) => x, (x) => x, (q, x, h) => h, (q, x, h) => h)
+        #|}
+        #|
+        #|fn wrap(a : Type, down : (a) -> U, t : ((a) -> Prop) -> Prop) -> U {
+        #|  (X) => (k) => (p) => t((y) => p(k(down(y)(X)(k))))
+        #|}
+        #|
+        #|fn Tau(a : Type, up : (U) -> a, down : (a) -> U) -> (((a) -> Prop) -> Prop) -> a { (t) => up(wrap(a, down, t)) }
+        #|
+        #|fn Sigma(a : Type, up : (U) -> a, down : (a) -> U) -> (a) -> ((a) -> Prop) -> Prop { (y) => down(y)(a)(Tau(a, up, down)) }
+        #|
+        #|fn At(a : Type, up : (U) -> a, down : (a) -> U, p : (a) -> Prop) -> (U) -> Prop { (w) => w(a)(Tau(a, up, down))(p) }
+        #|
+        #|lemma small(h : Has.{0}) -> False {
+        #|  match h {
+        #|    MkHas(a, up, down, to, from) => {
+        #|      hurkens(a, Sigma(a, up, down), Tau(a, up, down),
+        #|        (t, p, h) => to(At(a, up, down, p), wrap(a, down, t), h),
+        #|        (t, p, h) => from(At(a, up, down, p), wrap(a, down, t), h))
+        #|    }
+        #|  }
+        #|}
+        #|
+        #|// `F.{?m}` is an instance whose level is not found yet. The unifier first compares the arguments of the two `G(..)`:
+        #|// it takes ?m = 0, unfolds `F.{?m}`, which gives the global `F0.{?m}` the body `Has.{0}`, and fails at `true` / `false`.
+        #|// It goes back, finds ?m = 1, but `F0.{?m}` is still `Has.{0}`.
+        #|fn F0.{u}(_ : Nat) -> Prop { Has.{u} }
+        #|fn F.{u}(n : Nat) -> Prop { F0.{u}(n) }
+        #|enum And2[A : Prop, B : Prop] : Prop { MkAnd(A, B) }
+        #|enum Imp[B : Prop, A : Prop] : Prop { MkImp((A) -> B) }
+        #|fn G(a : Prop, b : Prop, s : Bool, c : Prop) -> Prop { match s { true => And2[c, b]
+        #|  false => And2[a, b] } }
+        #|lemma src.{u}() -> Imp[G((x : Type(u)) -> (0 : Nat) === 0, F.{u}(0), false, (x : Type(1)) -> (0 : Nat) === 0), F.{u}(0)] {
+        #|  MkImp((h) => MkAnd((x) => Refl, h))
+        #|}
+        #|lemma tgt() -> Imp[G((x : Type(0)) -> (0 : Nat) === 0, Has.{0}, true, (x : Type(1)) -> (0 : Nat) === 0), F.{1}(0)] { src() }
+        #|lemma bad() -> False { match tgt() { MkImp(k) => match k(large()) { MkAnd(_, h) => small(h) } } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:68:1: error: in tgt: type mismatch
+      #|  expected: Imp[G((x : Type) -> 0 === 0, Has.{0}, true, (x : Type(1)) -> 0 === 0), F.{1}(0)]
+      #|  actual:   Imp[G((x : Type) -> 0 === 0, F.{?18}(0), false, (x : Type(1)) -> 0 === 0), F.{?18}(0)]
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|// Hurkens for a small type `A` with `sigma` and `tau`
+        #|fn P(X : Type(_)) -> Type(_) { (X) -> Prop }
+        #|
+        #|lemma lem0(A : Type, sigma : (A) -> ((A) -> Prop) -> Prop, tau : (((A) -> Prop) -> Prop) -> A,
+        #|  bwd : (t : ((A) -> Prop) -> Prop, p : (A) -> Prop, t((a) => p(tau(sigma(a))))) -> sigma(tau(t))(p),
+        #|  p : (A) -> Prop, h : (x : A) -> (sigma(x)(p)) -> p(x)) -> p(tau((p) => (x : A) -> (sigma(x)(p)) -> p(x))) {
+        #|  h(tau((p) => (x : A) -> (sigma(x)(p)) -> p(x)))(
+        #|    bwd((p) => (x : A) -> (sigma(x)(p)) -> p(x), p, (x) => (s) => h(tau(sigma(x)))(bwd(sigma(x), p, s))))
+        #|}
+        #|
+        #|lemma hurkens(A : Type, sigma : (A) -> ((A) -> Prop) -> Prop, tau : (((A) -> Prop) -> Prop) -> A,
+        #|  bwd : (t : ((A) -> Prop) -> Prop, p : (A) -> Prop, t((a) => p(tau(sigma(a))))) -> sigma(tau(t))(p),
+        #|  fwd : (t : ((A) -> Prop) -> Prop, p : (A) -> Prop, sigma(tau(t))(p)) -> t((a) => p(tau(sigma(a))))) -> False {
+        #|  let delta : (A) -> Prop = (y) => ((p : (A) -> Prop) -> (sigma(y)(p)) -> p(tau(sigma(y)))) -> False
+        #|  let om : ((A) -> Prop) -> Prop = (p) => (x : A) -> (sigma(x)(p)) -> p(x)
+        #|  lem0(A, sigma, tau, bwd, delta,
+        #|    (x) => (h2) => (h3) => h3(delta)(h2)((p) => (s) => h3((y) => p(tau(sigma(y))))(fwd(sigma(x), p, s))))(
+        #|    (p) => (h) => lem0(A, sigma, tau, bwd, (y) => p(tau(sigma(y))), fwd(om, p, h)))
+        #|}
+        #|
+        #|// the universe of Hurkens; it is in `Type(1)`
+        #|let U : Type(1) = (X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop
+        #|
+        #|// a type of `Type(u)` has `U` as a retract
+        #|enum Has.{u} : Prop {
+        #|  MkHas(A : Type(u), up : (U) -> A, down : (A) -> U,
+        #|    to : (q : (U) -> Prop, x : U, q(x)) -> q(down(up(x))),
+        #|    from : (q : (U) -> Prop, x : U, q(down(up(x)))) -> q(x))
+        #|}
+        #|
+        #|lemma large() -> Has.{1} {
+        #|  MkHas(U, (x) => x, (x) => x, (q, x, h) => h, (q, x, h) => h)
+        #|}
+        #|
+        #|fn wrap(a : Type, down : (a) -> U, t : ((a) -> Prop) -> Prop) -> U {
+        #|  (X) => (k) => (p) => t((y) => p(k(down(y)(X)(k))))
+        #|}
+        #|
+        #|fn Tau(a : Type, up : (U) -> a, down : (a) -> U) -> (((a) -> Prop) -> Prop) -> a { (t) => up(wrap(a, down, t)) }
+        #|
+        #|fn Sigma(a : Type, up : (U) -> a, down : (a) -> U) -> (a) -> ((a) -> Prop) -> Prop { (y) => down(y)(a)(Tau(a, up, down)) }
+        #|
+        #|fn At(a : Type, up : (U) -> a, down : (a) -> U, p : (a) -> Prop) -> (U) -> Prop { (w) => w(a)(Tau(a, up, down))(p) }
+        #|
+        #|lemma small(h : Has.{0}) -> False {
+        #|  match h {
+        #|    MkHas(a, up, down, to, from) => {
+        #|      hurkens(a, Sigma(a, up, down), Tau(a, up, down),
+        #|        (t, p, h) => to(At(a, up, down, p), wrap(a, down, t), h),
+        #|        (t, p, h) => from(At(a, up, down, p), wrap(a, down, t), h))
+        #|    }
+        #|  }
+        #|}
+        #|
+        #|// `F.{?m}` is an instance whose level is not found yet. The unifier first compares the arguments of the two `G(..)`:
+        #|// it takes ?m = 0, unfolds `F.{?m}`, which gives the global `F0.{?m}` the body `Has.{0}`, and fails at `true` / `false`.
+        #|// It goes back, finds ?m = 1, but `F0.{?m}` is still `Has.{0}`.
+        #|fn F0.{u}(_ : Nat) -> Prop { Has.{u} }
+        #|fn F.{u}(n : Nat) -> Prop { F0.{u}(n) }
+        #|enum And2[A : Prop, B : Prop] : Prop { MkAnd(A, B) }
+        #|enum Imp[B : Prop, A : Prop] : Prop { MkImp((A) -> B) }
+        #|fn G(a : Prop, b : Prop, s : Bool, c : Prop) -> Prop { match s { true => And2[c, b]
+        #|  false => And2[a, b] } }
+        #|lemma src.{u}() -> Imp[G((x : Type(u)) -> (0 : Nat) === 0, F.{u}(0), false, (x : Type(1)) -> (0 : Nat) === 0), F.{u}(0)] {
+        #|  MkImp((h) => MkAnd((x) => Refl, h))
+        #|}
+        #|lemma tgt() -> Imp[G((x : Type(0)) -> (0 : Nat) === 0, Has.{1}, true, (x : Type(1)) -> (0 : Nat) === 0), F.{1}(0)] { src() }
+        #|lemma good() -> (0 : Nat) === 0 { match tgt() { MkImp(k) => match k(large()) { MkAnd(_, h) => Refl } } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|enum D.{u} : (Nat) -> Type(u + 1) { C(Type(u)) : D.{u}(0) }
+        #|fn f.{u}(n : Nat, d : D.{u}(n)) -> Nat { match d { C(_) => 5 } }
+        #|lemma l() -> f.{0}(0, D::C.{0}(Nat)) === 5 { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum H.{u} : Type(u + 1) { C(Type(u))
+        #| N
+        #| L : Path[H.{u}](H::N, H::N) }
+        #|fn f.{u}(d : H.{u}) -> Nat { match d { C(_) => 5
+        #|  N => 4
+        #|  L(i) => 4 } }
+        #|fn l() -> Path(f.{0}(H::C.{0}(Nat)), 5) { Path::refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|enum D.{u} : (Nat) -> Type(u + 1) { C(Type(u)) : D.{u}(0)
+        #| E : D.{u}(0) }
+        #|fn F() -> Type(2) { let x : D.{0}(0) = D::C(Nat)
+        #| match x { C(_) => (Type(0)) -> Type(1)
+        #|  _ => (Type(1)) -> Type(0) } }
+        #|// false: `F()` takes the first case
+        #|lemma l() -> F() === ((Type(1)) -> Type(0)) { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:1: error: in l: type mismatch
+      #|  expected: F(()) === ((Type(1)) -> Type)
+      #|  actual:   F(()) === F(())
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum D.{u} : Type(u + 1) { C(Type(u))
+        #| E }
+        #|fn f() -> Nat { let x : D.{0} = D::C(Nat)
+        #| match x { C(_) => 1
+        #|  E => 2 } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// In a match with a `return` clause, by an error, by a function that they are
+/// given, in a constant, and from a function that is defined later.
+test "safe, attack: closures that tell the state of the program" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check(t : Two) -> Int {
+        #|  match Int::deq(t.a, t.b) {
+        #|    Yes(_) => 0
+        #|    No(n) => match n(t.p) { }
+        #|  }
+        #|}
+        #|fn main { let t = two(); println(t.a); println(t.b); println(check(t)) }
+        #|fn mk() -> Option[() -> Int] { let mut x = 0; Some(() => { x = x + 1; x }) }
+        #|// without `return Two` it is rejected (B1_control)
+        #|fn two() -> Two {
+        #|  match mk() return Two {
+        #|    Some(g) => { let a = g(); let b = g(); { a, b, p: Refl } }
+        #|    None => { a: 0, b: 0, p: Refl }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:1: error: in two: type mismatch
+      #|  expected: a === b
+      #|  actual:   <unknown g>(()) === <unknown g>(())
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check(t : Two) -> Int {
+        #|  match Int::deq(t.a, t.b) {
+        #|    Yes(_) => 0
+        #|    No(n) => match n(t.p) { }
+        #|  }
+        #|}
+        #|fn main { let t = two(); println(t.a); println(t.b); println(check(t)) }
+        #|suberror E1 { E1 }
+        #|fn mk() -> () -> Unit raise E1 {
+        #|  let mut x = 0
+        #|  () => { x = x + 1; if x == 2 { raise E1 } }
+        #|}
+        #|fn h(g : () -> Unit raise E1) -> Int { try { g(); 1 } catch { _ => 0 } }
+        #|fn two() -> Two {
+        #|  let g = mk()
+        #|  let a = h(g)
+        #|  let b = h(g)
+        #|  { a, b, p: Refl }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:20:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?895(_, g, a, b) === ?895(_, g, a, b)
+      #|hint: `g`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check(t : Two) -> Int {
+        #|  match Int::deq(t.a, t.b) {
+        #|    Yes(_) => 0
+        #|    No(n) => match n(t.p) { }
+        #|  }
+        #|}
+        #|fn main { let t = two(); println(t.a); println(t.b); println(check(t)) }
+        #|fn mk() -> ((Int) -> Unit) -> Unit {
+        #|  let mut x = 0
+        #|  k => { x = x + 1; k(x) }
+        #|}
+        #|fn h(g : ((Int) -> Unit) -> Unit) -> Int { let mut r = 0; g(v => { r = v }); r }
+        #|fn two() -> Two {
+        #|  let g = mk()
+        #|  let a = h(g)
+        #|  let b = h(g)
+        #|  { a, b, p: Refl }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:19:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?895(_, g, a, b) === ?895(_, g, a, b)
+      #|hint: `g`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check(t : Two) -> Int {
+        #|  match Int::deq(t.a, t.b) {
+        #|    Yes(_) => 0
+        #|    No(n) => match n(t.p) { }
+        #|  }
+        #|}
+        #|fn main { let t = two(); println(t.a); println(t.b); println(check(t)) }
+        #|let xs : Array[Int] = [0]
+        #|fn bump() -> Int { xs[0] = xs[0] + 1; xs[0] }
+        #|let c1 : Int = bump()
+        #|let c2 : Int = bump()
+        #|fn two() -> Two { { a: c1, b: c2, p: Refl } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:14:38: error: type mismatch
+      #|  expected: c1 === c2
+      #|  actual:   ?895(_) === ?895(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check(t : Two) -> Int {
+        #|  match Int::deq(t.a, t.b) {
+        #|    Yes(_) => 0
+        #|    No(n) => match n(t.p) { }
+        #|  }
+        #|}
+        #|fn main { let t = two(); println(t.a); println(t.b); println(check(t)) }
+        #|fn two() -> Two {
+        #|  let g = mk()
+        #|  let a = g()
+        #|  let b = g()
+        #|  { a, b, p: Refl }
+        #|}
+        #|// declared before `two`, it is rejected (B2_control is of this shape)
+        #|fn mk() -> () -> Int { let mut x = 0; () => { x = x + 1; x } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:1: error: in two: type mismatch
+      #|  expected: a === b
+      #|  actual:   <unknown mk((), ())> === <unknown mk((), ())>
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// Proofs are erased: they cannot `return` or `break`, nor be what an operation
+/// gives.
+test "safe, attack: proofs that leave the function" {
+  // (a function that gives a proof is erased with all its `return`s)
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn even(n : Nat, m : Nat, h : n === m) -> n === m {
+        #|  if n.to_int() > 3 { return h }
+        #|  let k : n === m = match Nat::deq(m, 0) { Yes(_) => return h; No(_) => h }
+        #|  return k
+        #|}
+        #|lemma same(n : Nat) -> n === n { return Refl }
+        #|fn main {
+        #|  let f : (Nat) -> 0 === 0 = _ => { return Refl }
+        #|  let p = f(1)
+        #|  println(1)
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Q { n : Int; p : n === 5 }
+        #|fn check(q : Q) -> Int {
+        #|  match Int::deq(q.n, 5) { Yes(_) => 0; No(ne) => match ne(q.p) { } }
+        #|}
+        #|fn h(n : Int) -> Int {
+        #|  let p : n === 5 = match Int::deq(n, 5) { Yes(e) => e; No(_) => return -1 }
+        #|  let q : Q = { n, p }
+        #|  println(q.n)
+        #|  check(q)
+        #|}
+        #|fn main { println(h(5)); println(h(1)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:3: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn g8(n : Int) -> Int { let p : n === 5 = { return 3 }; n }
+        #|fn g9(n : Int) -> Int {
+        #|  let mut r = 0
+        #|  while r < 2 { r = r + 1; let p : n === 5 = { break }; r = 10 }
+        #|  r
+        #|}
+        #|fn h1(n : Int) -> Int {
+        #|  let mut r = 0
+        #|  for i = 0; i < 3; i = i + 1 { r = r + 1; let p : n === 5 = { continue }; r = r + 100 }
+        #|  r
+        #|}
+        #|lemma l8() -> g8(1) === 3 { Refl }
+        #|lemma l9() -> g9(1) === 1 { Refl }
+        #|lemma l1() -> h1(1) === 3 { Refl }
+        #|fn main { println(g8(1)); println(g9(1)); println(h1(1)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:25: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ab { Ab() -> 1 === 1 }
+        #|fn g(n : Int) -> Int {
+        #|  let mut x = n
+        #|  let r = try { match perform Ab() { Refl => 100 } } catch {
+        #|    Ab() => { x = x + 1; resume(Refl) }
+        #|  }
+        #|  r + x
+        #|}
+        #|lemma l() -> g(1) === 102 { Refl }
+        #|fn main {
+        #|  println(g(1))
+        #|  println(match Int::deq(g(1), 102) { Yes(_) => 0; No(n) => match n(l()) { } })
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:23: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ab { ctl Ab(Int) -> 1 === 2 }
+        #|fn g(n : Int) -> Int { try { match perform Ab(n) { p => 100 } } catch { Ab(k) => k + 10 } }
+        #|fn main { println(g(1)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:36: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+    ),
+  )
+}
+
+///|
+/// Of a variable, or given to a function. Functions that are not known are taken
+/// to do what their types say.
+test "safe, attack: proofs that call lambdas" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn main { let mut x = 0; let g = () => { x = x + 1; x }; let p : 1 === 1 = { let _ = g(); Refl }; println(x) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:58: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn ap(g : () -> Int) -> Int { g() }
+        #|fn main {
+        #|  let xs = [0]
+        #|  let p : 1 === 1 = { let _ = ap(() => { xs[0] = 5; 1 }); Refl }
+        #|  println(xs[0])
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:3: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn two(f : () -> Int raise Failure) -> Int raise Failure { f() }
+        #|fn even(n : Nat) -> Bool { match n { Z => true; S(m) => odd(m) } }
+        #|fn odd(n : Nat) -> Bool { match n { Z => false; S(m) => even(m) } }
+        #|lemma e4() -> even(4) === true { Refl }
+        #|fn[A, B] mp(f : (A) -> B, xs : List[A]) -> List[B] { match xs { Nil => Nil; Cons(x, r) => Cons(f(x), mp(f, r)) } }
+        #|fn[A] len(xs : List[A]) -> Nat { match xs { Nil => 0; Cons(_, r) => S(len(r)) } }
+        #|lemma[A, B] mp_len(f : (A) -> B, xs : List[A]) -> len(mp(f, xs)) === len(xs) { match xs { Nil => Refl; Cons(x, r) => Id::cong((n) => S(n), mp_len(f, r)) } }
+        #|lemma use(f : (Int) -> Int, xs : List[Int]) -> len(mp(f, xs)) === len(xs) { mp_len(f, xs) }
+        #|let k : Int = 3
+        #|let k2 : Int = k + 1
+        #|lemma kk() -> k2 === 4 { Refl }
+        #|struct Mon { op : (Int, Int) -> Int; e : Int; l : (x : Int) -> op(e, x) === x }
+        #|fn um(m : Mon, x : Int) -> Int { let p : (m.op)(m.e, x) === x = (m.l)(x); let q : (m.op)(m.e, m.e) === m.e = (m.l)((m.e)); x }
+        #|let fs : Option[(Int) -> Int] = Some((x) => x + 1)
+        #|lemma ff() -> (match fs { Some(f) => f(1); None => 0 }) === 2 { Refl }
+        #|fn main { println(um({ op: (x, y) => y, e: 0, l: (x) => Refl }, 5)); println(k2) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|trait Sg { op(Self, Self) -> Self }
+        #|impl Sg for Int with op(a, b) { a + b }
+        #|struct Law[T : Sg] { assoc : (a : T, b : T, c : T) -> Sg::op(Sg::op(a, b), c) === Sg::op(a, Sg::op(b, c)) }
+        #|fn[T : Sg] g(l : Law[T], a : T, b : T) -> T {
+        #|  let p : Sg::op(Sg::op(a, b), Sg::op(a, b)) === Sg::op(a, Sg::op(b, Sg::op(a, b))) = (l.assoc)(a, b, Sg::op(a, b))
+        #|  a
+        #|}
+        #|fn main { println(1) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// Their constructors are.
+test "safe: what is known of values with closures" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|let table : Array[Int] = [7]
+        #|fn first() -> Int { table[0] }
+        #|let hook : Option[() -> Int] = Some(first)
+        #|fn main {
+        #|  match hook { Some(f) => println(f()); None => println(0) }
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn main {
+        #|  let add = (y : Int) => (x : Int) => x + y
+        #|  let a = add(1)(3)
+        #|  let q : a === 4 = Refl
+        #|  println(a)
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn f(pb : Bool) -> Int {
+        #|  let q : Option[(Int, Int)] = Some({ let mut m : (Int, Int) = (1, 2); if pb { m = (3, 4) }; m })
+        #|  match q { Some((3, 7)) => 1;  _ => 3 }
+        #|}
+        #|fn main { println(f(true)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// It doubled with each one.
+test "the time to check a chain of `+`" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn f(n : Int) -> Int { n + 1 }
+        #|fn t() -> String {
+        #|  "\{f(0)},\{f(1)},\{f(2)},\{f(3)},\{f(4)},\{f(5)},\{f(6)},\{f(7)},\{f(8)},\{f(9)},\{f(10)},\{f(11)},"
+        #|}
+        #|fn main { println(t()) }
       ),
     ),
     content=(

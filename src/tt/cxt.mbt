@@ -16,6 +16,9 @@ pub(all) struct Cxt {
   /// The variables that `let` binds to a value that is only known when the
   /// program runs (see kernel_purity.mbt).
   loose : Array[Int32]
+  /// The variables whose values have lambdas that do what their types do not
+  /// say (see pure_proofs.mbt).
+  acting : Array[Int32]
   lvl : Int32
   pos : Pos
   can_raise : Bool
@@ -65,6 +68,7 @@ pub fn empty_cxt(pos : Pos) -> Cxt {
     env: [],
     names: [],
     loose: [],
+    acting: [],
     types: [],
     bound: [],
     muts: [],

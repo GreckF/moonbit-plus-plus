@@ -74,12 +74,12 @@ fn show_lit(l : Lit) -> String {
     LStr(s) => s.escape()
     LChar(c) => c.to_string().escape()
     LBool(b) => b.to_string()
-    LDouble(d) => d.to_string()
+    LDouble(d) => (if is_minus_zero(l) { "-" } else { "" }) + d.to_string()
     LInt64(n) => n.to_string() + "L"
     LUInt(n) => n.to_string() + "U"
     LUInt64(n) => n.to_string() + "UL"
     LByte(b) => b.to_string()
-    LFloat(f) => f.to_string() + "F"
+    LFloat(f) => (if is_minus_zero(l) { "-" } else { "" }) + f.to_string() + "F"
     LUnit => "()"
   }
 }

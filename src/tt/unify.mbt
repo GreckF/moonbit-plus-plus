@@ -527,3 +527,9 @@ pub fn lit_same(a : Lit, b : Lit) -> Bool {
 fn is_float(l : Lit) -> Bool {
   l is (LDouble(_) | LFloat(_))
 }
+
+///|
+fn is_minus_zero(l : Lit) -> Bool {
+  (l is LDouble(d) && d == 0.0 && d.reinterpret_as_int64() != 0L) ||
+  (l is LFloat(f) && f == 0.0F && f.reinterpret_as_int() != 0)
+}

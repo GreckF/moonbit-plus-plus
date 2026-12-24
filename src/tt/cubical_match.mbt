@@ -85,7 +85,7 @@ fn match_index(
       }
     ICon(c, ps) =>
       match force(v) {
-        VCon(c2, sp) if c2 == c => {
+        VCon(c2, sp) if same_con(c2, c) => {
           let np = sp.length() - ps.length()
           for k = 0; k < ps.length(); k = k + 1 {
             if !match_index(ps[k], sp[np + k].0, out, inside~) {
@@ -153,7 +153,7 @@ fn case_rule(n : String, ci : CaseInfo, sp : Spine) -> Val? {
   match force(sp[xpos].0) {
     VPrim("%raise", _, ..) as r => Some(r)
     VCon(c, csp) as x => {
-      let k = match ci.cons.search(c) {
+      let k = match con_place(ci.cons, c) {
         Some(k) => k
         None => return None
       }

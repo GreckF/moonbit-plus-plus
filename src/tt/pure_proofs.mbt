@@ -13,6 +13,12 @@ priv enum RunEffect {
   Performs(String)
   /// It calls a function that gives `Unit`, for what the function does.
   Acts
+  /// It mentions a variable whose value has a lambda that does such things.
+  Mentions
+  /// It leaves the function (which does not give a proof, or all of it would
+  /// be erased), or a loop.
+  Returns
+  Breaks
   /// It calls this function, which may do something, too.
   Calls(String)
 }
@@ -24,14 +30,22 @@ priv enum RunEffect {
 let run_effects : Array[RunEffect] = @percheck.array()
 
 ///|
+/// The effects of the lambdas elaborated until now.
+let lambda_effects : Array[RunEffect] = @percheck.array()
+
+///|
 /// Do the functions asked about write arrays or `mut` fields, print, or call
 /// foreign functions?
 let acting_globals : Map[String, Bool] = @percheck.map()
 
 ///|
-/// Does the primitive `p` do something that can be seen later?
-fn acts(p : String) -> Bool {
-  p.has_prefix("@mbt:") ||
+/// Does the primitive `p`, under the name `n`, do something that can be seen
+/// later?
+fn acts(n : String, p : String) -> Bool {
+  (
+    p.has_prefix("@mbt:") &&
+    !(foreign_effects.get(n) is Some({ acts: false, .. }))
+  ) ||
   p == "%print" ||
   (
     p.has_prefix("%array") &&
@@ -56,19 +70,68 @@ fn forget_effects(before : Int32, gone : (RunEffect) -> Bool) -> Unit {
 }
 
 ///|
+/// `th` elaborates a lambda: making it has no effects.
+fn[T] in_lambda(th : () -> T raise ElabError) -> T raise ElabError {
+  let before = run_effects.length()
+  let r = th()
+  lambda_effects.append(run_effects[before:].to_owned())
+  run_effects.truncate(before)
+  r
+}
+
+///|
+/// The function `f` is called, and gives a `ty`: note what it may do. It was
+/// given the lambdas elaborated since `lambda_effects` had `lambdas` elements,
+/// which it may call (a constructor does not).
+fn note_call(cxt : Cxt, f : Tm, ty : Val, lambdas : Int32) -> Unit {
+  if !(f is Global(n) && con_info(n) is Some(_)) {
+    for e in lambda_effects[lambdas:].to_owned() {
+      note_run_effect(cxt, e)
+    }
+  }
+  if force(ty) is VData("Unit", _) {
+    note_run_effect(cxt, Acts)
+  } else if f is Global(n) {
+    note_run_effect(cxt, Calls(n))
+  }
+}
+
+///|
+/// The code elaborated since `run_effects` and `lambda_effects` had these many
+/// elements is the value of a variable, bound next: does its type not say all
+/// that its calls do?
+fn acts_silently(cxt : Cxt, runs : Int32, lambdas : Int32) -> Bool {
+  run_effects[runs:].iter().any(e => e is Mentions) ||
+  lambda_effects[lambdas:]
+  .iter()
+  .any(e => !(e is Performs(_)) && is_run_effect(cxt, e))
+}
+
+///|
+/// The body `e` of a function that gives a `ty`. To leave the function is no
+/// effect of it.
+fn check_body(cxt : Cxt, e : @parser.Expr, ty : Val) -> Tm raise ElabError {
+  let before = run_effects.length()
+  let t = check(cxt, e, ty)
+  forget_effects(before, e => e is Returns)
+  check_pure_proof(cxt, ty, before)
+  t
+}
+
+///|
 /// Does the code elaborated in `cxt` since `run_effects` had `before`
 /// elements have effects? Assigning a variable of its own is not one.
 fn has_run_effects(cxt : Cxt, before : Int32) -> Bool {
-  !cxt.in_type &&
-  run_effects[before:]
-  .iter()
-  .any(e => {
-    match e {
-      Assigns(l) => l < cxt.lvl
-      Calls(n) => reaches_prim(n, acting_globals, acts)
-      _ => true
-    }
-  })
+  !cxt.in_type && run_effects[before:].iter().any(e => is_run_effect(cxt, e))
+}
+
+///|
+fn is_run_effect(cxt : Cxt, e : RunEffect) -> Bool {
+  match e {
+    Assigns(l) => l < cxt.lvl
+    Calls(n) => reaches_prim(n, acting_globals, acts)
+    _ => true
+  }
 }
 
 ///|
@@ -81,7 +144,7 @@ fn check_pure_proof(
 ) -> Unit raise ElabError {
   if has_run_effects(cxt, before) && is_prop_type(cxt.ltypes(), ty) {
     cxt.fail(
-      "a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs\nhint: give the value a name with `let` first",
+      "a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs\nhint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof",
     )
   }
 }

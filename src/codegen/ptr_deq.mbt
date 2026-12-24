@@ -14,7 +14,9 @@ let whole_types : Array[String] = [
 
 ///|
 /// Does a compiled value of the type `ty` say everything that the value is?
-/// `known` says which variables are types that do.
+/// `known` says which variables are types that do; `seen`: the datatypes that
+/// are being asked about, with a sign for each parameter that says whether it
+/// does.
 fn Gen::says_all(
   self : Gen,
   ty : @tt.Tm,
@@ -48,10 +50,11 @@ fn Gen::says_all(
         )
         t = b
       }
-      if seen.contains(d) {
+      let key = d + params.map(p => if p { "+" } else { "-" }).join("")
+      if seen.contains(key) {
         return true
       }
-      seen.push(d)
+      seen.push(key)
       di.cons.iter().all(c => self.con_says_all(c, params, seen))
     }
     _ => false

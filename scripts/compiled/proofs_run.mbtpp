@@ -1,0 +1,45 @@
+// What a `match` on a proof runs is not erased with the proof.
+
+fn leave(n : Int) -> Int {
+  let mut x = 0
+  match (match Int::deq(n, 5) {
+    Yes(e) => {
+      x = 1
+      e
+    }
+    No(_) => return 7
+  }) {
+    Refl => x
+  }
+}
+
+fn two(n : Int, m : Int) -> Int {
+  let mut x = 0
+  match ((if n == 5 {
+    x = 2
+    (Refl : 1 === 1)
+  } else {
+    Refl
+  }), m) {
+    (Refl, 0) => x
+    (Refl, k) => x + k
+  }
+}
+
+fn first(xs : Array[Int], n : Int) -> Int {
+  match (match Int::deq(xs.length(), n) {
+    Yes(e) => e
+    No(_) => return -1
+  }) as x in Id(_, k) return Int {
+    Refl => xs[0]
+  }
+}
+
+fn main {
+  println(leave(4))
+  println(leave(5))
+  println(two(5, 0))
+  println(two(4, 9))
+  println(first([8, 9], 2))
+  println(first([8, 9], 3))
+}

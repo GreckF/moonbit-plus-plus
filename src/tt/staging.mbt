@@ -607,6 +607,27 @@ fn tm_map(t : Tm, f : (Tm) -> Tm) -> Tm {
 }
 
 ///|
+/// `t` with other names for the globals.
+fn rename_globals(t : Tm, f : (String) -> String) -> Tm {
+  letrec pat = (p : CPat) => {
+    match p {
+      CPCon(c, ps) => CPCon(f(c), ps.map(pat))
+      _ => p
+    }
+  }
+  let clause = (cl : Clause) => {
+    ..cl.map(x => rename_globals(x, f)),
+    pats: cl.pats.map(pat),
+  }
+  match t {
+    Global(n) => Global(f(n))
+    Match(ss, cls) => Match(ss.map(x => rename_globals(x, f)), cls.map(clause))
+    Try(b, cls) => Try(rename_globals(b, f), cls.map(clause))
+    _ => tm_map(t, x => rename_globals(x, f))
+  }
+}
+
+///|
 /// In the (zonked) body of a definition, the splices of each `code { e }`
 /// that do not depend on the variables of `e` are evaluated when the code is
 /// made, as in MetaOCaml: `code { … ${a} … ${b} … }` becomes

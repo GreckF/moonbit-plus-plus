@@ -294,7 +294,7 @@ fn CallWalk::not_above(
     _ => {
       guard env[l].con is Some((c, slots)) else { return None }
       let (h, args) = flatten_app(t)
-      guard h is Global(c2) && c2 == c else { return None }
+      guard h is Global(c2) && same_con(c2, c) else { return None }
       let args = args.filter(a => a.1 == Expl)
       guard args.length() == slots.length() && !args.is_empty() else {
         return None
@@ -364,7 +364,9 @@ fn CallWalk::bind_pat(
         Some(t) => {
           let (h, args) = flatten_app(t)
           let np = nparams_of(c)
-          if h is Global(c2) && c2 == c && args.length() == np + ps.length() {
+          if h is Global(c2) &&
+            same_con(c2, c) &&
+            args.length() == np + ps.length() {
             Some(args[np:].to_owned())
           } else {
             None

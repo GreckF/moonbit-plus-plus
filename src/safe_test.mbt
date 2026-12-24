@@ -209,12 +209,13 @@ test "safe: structural recursion" {
   inspect(
     safe(
       (
-        #|effect Op { ctl Op() -> False }
-        #|fn bad() -> False { try { perform Op() } catch { Op() => bad() } }
+        #|enum No { }
+        #|effect Op { ctl Op() -> No }
+        #|fn bad() -> No { try { perform Op() } catch { Op() => bad() } }
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: cannot show that bad terminates: its recursive calls must be on parts of its arguments
+      #|t.mbtpp:4:1: error: cannot show that bad terminates: its recursive calls must be on parts of its arguments
       #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
       #|hint: this is an error because of #extension(safe)
     ),
@@ -1069,11 +1070,11 @@ fn import_from(
     path: "u/geo",
     mbti,
     extensions,
-    checked: None,
+    meanings: None,
   }
   try {
     @tt.check_package([("geo.mbtpp", lib)], extensions=extensions.unwrap_or([]))
-    im.checked = Some(@tt.check_interface(im))
+    im.meanings = Some(@tt.package_meanings(im.path))
     @tt.check_program("t.mbtpp", src, imports=[im])
   } catch {
     @tt.CheckError(msg) => return msg
@@ -1162,7 +1163,7 @@ test "safe: an interface is compared with the source" {
       user("fn f() -> Int { @geo.pos(0) }"),
     ),
     content=(
-      #|t.mbtpp:2:17: error: @geo.pos is not imported: the interface (.mbti) of its package does not say what it is (in its source, its type is (x : Int, h : x === 1) -> Int)
+      #|t.mbtpp:2:17: error: @geo.pos cannot be imported: the interface (.mbti) of its package does not say what it is (in its source, its type is (x : Int, h : x === 1) -> Int)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -1199,7 +1200,7 @@ test "safe: an interface is compared with the source" {
   inspect(
     import_from(old, lib, user("fn f() -> Int { @geo.gone() }")),
     content=(
-      #|t.mbtpp:2:17: error: @geo.gone is not imported: the interface (.mbti) of its package does not say what it is (its source does not define it)
+      #|t.mbtpp:2:17: error: @geo.gone cannot be imported: the interface (.mbti) of its package does not say what it is (its source does not define it)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -1210,7 +1211,7 @@ test "safe: an interface is compared with the source" {
       user("fn f(s : @geo.Shape) -> Int { match s { Dot => 0 } }"),
     ),
     content=(
-      #|t.mbtpp:2:10: error: @geo.Shape is not imported: the interface (.mbti) of its package does not say what it is (its source defines it otherwise)
+      #|t.mbtpp:2:10: error: @geo.Shape cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other constructors)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -1332,7 +1333,7 @@ test "safe: abstract types and mutable fields of imports" {
       big, lib, "#extension(safe)\nfn f(b : Array[@geo.Big]) -> Int { 1 }",
     ),
     content=(
-      #|t.mbtpp:2:16: error: @geo.Big is not imported: the interface (.mbti) of its package does not say what it is (in its source, its type is Type(1))
+      #|t.mbtpp:2:16: error: @geo.Big cannot be imported: the interface (.mbti) of its package does not say what it is (in its source, its type is Type(1))
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -1384,7 +1385,8 @@ test "safe: abstract types and mutable fields of imports" {
   inspect(
     import_from(r2, lib, reads),
     content=(
-      #|t.mbtpp:2:29: error: type @geo.R has no field x
+      #|t.mbtpp:2:10: error: @geo.R cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other `mut` fields)
+      #|hint: this is an error because of #extension(safe)
     ),
   )
 }

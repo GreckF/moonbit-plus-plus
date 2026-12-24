@@ -1002,8 +1002,8 @@ test "the arguments of proofs have no effects" {
       ),
     ),
     content=(
-      #|t.mbtpp:4:18: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first
+      #|t.mbtpp:4:18: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -1019,8 +1019,8 @@ test "the arguments of proofs have no effects" {
       ),
     ),
     content=(
-      #|t.mbtpp:4:43: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first
+      #|t.mbtpp:4:43: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -1034,8 +1034,8 @@ test "the arguments of proofs have no effects" {
       ),
     ),
     content=(
-      #|t.mbtpp:2:2: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first
+      #|t.mbtpp:2:2: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -1065,8 +1065,8 @@ test "the arguments of proofs have no effects" {
       ),
     ),
     content=(
-      #|t.mbtpp:2:2: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first
+      #|t.mbtpp:2:2: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -1083,8 +1083,8 @@ test "the arguments of proofs have no effects" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:12: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first
+      #|t.mbtpp:3:12: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -1114,15 +1114,45 @@ test "the arguments of proofs have no effects" {
         #| let f = (n : Int) => { x = n
         #| x }
         #| let g : ((Int) -> Int) -> 0 === 0 = (h) => Refl
-        #| let r = g(f)
-        #| let r2 = g(n => { x = n
-        #| x })
-        #| x + y }
+        #| let r = g(n => n + x)
+        #| x + y + f(1) }
         #|fn main { println(t()) }
       ),
     ),
     content=(
       #|ok
+    ),
+  )
+  // (what is matched runs)
+  inspect(
+    check(
+      (
+        #|fn t(n : Int) -> Int { let mut x = 0
+        #| match (match Int::deq(n, 5) { Yes(e) => { x = 1
+        #|  e }
+        #|  No(_) => return 7 }) { Refl => x } }
+        #|fn main { println(t(4) + t(5)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  // `g` may call the lambda, which `run` would do
+  inspect(
+    check(
+      (
+        #|fn t() -> Int { let mut x = 0
+        #| let g : ((Int) -> Int) -> 0 === 0 = (h) => Refl
+        #| let r = g(n => { x = n
+        #| x })
+        #| x }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:11: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
 }
@@ -1202,8 +1232,8 @@ test "the arguments of proofs do nothing through functions" {
       ),
     ),
     content=(
-      #|t.mbtpp:8:14: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first
+      #|t.mbtpp:8:14: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -1221,8 +1251,8 @@ test "the arguments of proofs do nothing through functions" {
       ),
     ),
     content=(
-      #|t.mbtpp:8:14: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first
+      #|t.mbtpp:8:14: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
   inspect(
@@ -1239,8 +1269,8 @@ test "the arguments of proofs do nothing through functions" {
       ),
     ),
     content=(
-      #|t.mbtpp:6:23: error: a proof has effects (it assigns a variable, raises an error, performs an operation, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first
+      #|t.mbtpp:6:23: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
+      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
     ),
   )
 }

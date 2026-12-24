@@ -102,6 +102,11 @@ pub fn may_raise(v : Val) -> Bool {
   if v is VPrim(n, _, ..) && is_cubical_prim(n) {
     return false
   }
+  // `a + b` raises what `a` and `b` do. (Forcing it would ask the same of
+  // them first: twice for each `+` of a chain.)
+  if v is VPrim(n, sp, ..) && computes_only(n, sp.length()) {
+    return sp_may_raise(sp)
+  }
   match force_meta(v) {
     VPrim("%raise", _, ..) => true
     // a call of a function that is not known (calls.mbt)
@@ -124,6 +129,18 @@ pub fn may_raise(v : Val) -> Bool {
     VArrLit(vs) => vs.iter().any(may_raise)
     _ => false
   }
+}
+
+///|
+/// Is `n`, applied to `nargs` arguments, a primitive that only computes with
+/// their values (`prim_pure`)?
+fn computes_only(n : String, nargs : Int32) -> Bool {
+  !unfold_everything.val &&
+  !(n is "%raise") &&
+  splice_arity(n) is None &&
+  globals.get(n) is Some({ kind: GPrim(p, arity), .. }) &&
+  arity == nargs &&
+  p != "%axiom"
 }
 
 ///|

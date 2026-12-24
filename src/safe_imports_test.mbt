@@ -254,7 +254,7 @@ test "safe, attack: levels of abstract types of interfaces" {
       ),
     ),
     content=(
-      #|t.mbtpp:24:29: error: @lib.mk is not imported: the interface (.mbti) of its package does not say what it is (it mentions @lib.W, which the imported interfaces do not define)
+      #|t.mbtpp:24:29: error: @lib.mk cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other universe levels: its type there is [A : Type](x : A) -> Option[@lib.W[A]])
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -316,7 +316,7 @@ test "safe, attack: levels of abstract types of interfaces" {
       ),
     ),
     content=(
-      #|t.mbtpp:24:29: error: @lib.mk is not imported: the interface (.mbti) of its package does not say what it is (it mentions @lib.W, which the imported interfaces do not define)
+      #|t.mbtpp:23:13: error: @lib.Small cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other universe levels: its type there is (z : Type(u), a : Type(v)) -> Prop)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -565,7 +565,7 @@ test "safe, attack: names in the types of interfaces" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: bad uses @lib.W, which cannot be imported: its interface does not say what it means in its package
+      #|t.mbtpp:3:1: error: bad uses @lib.W, which cannot be imported: the interface (.mbti) of its package does not say what it is (in its source, mk has the type (g : match true { true => (x : @lib.Nat, y : @lib.Nat) -> x === y; _ => (x : @lib.Nat) -> x === x }) -> @lib.W)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -673,7 +673,7 @@ test "safe, attack: names in the types of interfaces" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: bad uses @lib.W, which cannot be imported: its interface does not say what it means in its package
+      #|t.mbtpp:3:1: error: bad uses @lib.W, which cannot be imported: the interface (.mbti) of its package does not say what it is (in its source, mk has the type (g : (x : @lib.Nat, y : @lib.Nat) -> x === y) -> @lib.W)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -725,7 +725,7 @@ test "safe, attack: what interfaces leave out" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: bad uses @lib.W, which cannot be imported: its interface does not say what it means in its package
+      #|t.mbtpp:3:1: error: bad uses @lib.W, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions @lib.T::val, which is not in the interface)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -766,7 +766,7 @@ test "safe, attack: what interfaces leave out" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: bad uses @lib.W, which cannot be imported: its interface does not say what it means in its package
+      #|t.mbtpp:3:1: error: bad uses @lib.W, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions impl @lib.Val for Bool, which is not in the interface)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -818,7 +818,7 @@ test "safe, attack: what interfaces leave out" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: bad uses @b.W, which cannot be imported: its interface does not say what it means in its package
+      #|t.mbtpp:3:1: error: bad uses @b.W, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions impl Neg for Nat, which is not in the interface)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -850,7 +850,7 @@ test "safe, attack: what interfaces leave out" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: bad uses @lib.W, which cannot be imported: its interface does not say what it means in its package
+      #|t.mbtpp:3:1: error: bad uses @lib.W, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions &@lib.Show, which is not in the interface)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -892,7 +892,8 @@ test "safe, attack: `mut` fields of imported structs" {
       ),
     ),
     content=(
-      #|t.mbtpp:2:60: error: type @lib.M has no field p
+      #|t.mbtpp:2:12: error: @lib.M cannot be imported: the interface (.mbti) of its package does not say what it is (the type of one of its fields mentions a `mut` field)
+      #|hint: this is an error because of #extension(safe)
     ),
   )
   inspect(
@@ -960,7 +961,7 @@ test "safe, attack: labels in interfaces" {
       ),
     ),
     content=(
-      #|t.mbtpp:2:30: error: @lib.f is not imported: the interface (.mbti) of its package does not say what it is (its source has other labelled parameters)
+      #|t.mbtpp:2:30: error: @lib.f cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other labelled parameters)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -1337,7 +1338,651 @@ test "safe: importing indexed types" {
       ),
     ),
     content=(
-      #|t.mbtpp:2:9: error: @lib.Is is not imported: the interface (.mbti) of its package does not say what it is (its source has other types for Zero)
+      #|t.mbtpp:2:9: error: @lib.Is cannot be imported: the interface (.mbti) of its package does not say what it is (in its source, Zero has the type @lib.Is(0))
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// A proof can speak of the default of a parameter. An interface may give another
+/// one, or mean something else by it.
+test "safe, attack: the defaults of labelled parameters" {
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub enum T {
+            #|  A
+            #|}
+            #|
+            #|pub fn T::f(x~ : Nat = 1) -> Nat
+            #|
+            #|pub struct W {
+            #|  p : T::f() === 0
+            #|  q : (n : Nat) -> T::f(x=n) === n
+            #|}
+            #|
+            #|pub let w : Option[W]
+          ),
+          (
+            #|pub enum T { A }
+            #|pub fn T::f(x~ : Nat = 0) -> Nat { x }
+            #|pub struct W { p : T::f() === 0; q : (n : Nat) -> T::f(x=n) === n }
+            #|pub let w : Option[W] = Some({ p: Refl, q: (n) => Refl })
+          ),
+        ),
+      ],
+      (
+        #|struct B { p : (0 : Nat) === (1 : Nat) }
+        #|let bad : Option[B] = match @lib.w { Some(w) => Some({ p: w.p.sym().trans((w.q)(1)) })
+        #| None => None }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: bad uses @lib.T::f, which cannot be imported: the interface (.mbti) of its package does not say what it is (its source has something else for the default of x)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub enum T {
+            #|  A
+            #|}
+            #|
+            #|pub fn T::f(x~ : Bool = not(true)) -> Bool
+            #|
+            #|pub struct W {
+            #|  p : T::f() === true
+            #|  q : (n : Bool) -> T::f(x=n) === n
+            #|}
+            #|
+            #|pub let w : Option[W]
+          ),
+          (
+            #|pub enum T { A }
+            #|fn not(b : Bool) -> Bool { b }
+            #|pub fn T::f(x~ : Bool = not(true)) -> Bool { x }
+            #|pub struct W { p : T::f() === true; q : (n : Bool) -> T::f(x=n) === n }
+            #|pub let w : Option[W] = Some({ p: Refl, q: (n) => Refl })
+          ),
+        ),
+      ],
+      (
+        #|struct B { p : true === false }
+        #|let bad : Option[B] = match @lib.w { Some(w) => Some({ p: w.p.sym().trans((w.q)(false)) })
+        #| None => None }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: bad uses @lib.T::f, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions @lib.not, which is not in the interface)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub enum T {
+            #|  A
+            #|}
+            #|
+            #|pub fn T::f(x~ : Nat = 0) -> Nat
+            #|
+            #|pub struct W {
+            #|  p : T::f() === 0
+            #|  q : (n : Nat) -> T::f(x=n) === n
+            #|}
+            #|
+            #|pub let w : Option[W]
+          ),
+          (
+            #|pub enum T { A }
+            #|pub fn T::f(x~ : Nat = 0) -> Nat { x }
+            #|pub struct W { p : T::f() === 0; q : (n : Nat) -> T::f(x=n) === n }
+            #|pub let w : Option[W] = Some({ p: Refl, q: (n) => Refl })
+          ),
+        ),
+      ],
+      (
+        #|struct B { p : (0 : Nat) === (0 : Nat) }
+        #|let good : Option[B] = match @lib.w { Some(w) => Some({ p: w.p.sym().trans((w.q)(0)) })
+        #| None => None }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The instance of a supertrait, and those of the bounds of an impl, may be
+/// others where the interface is read.
+test "safe, attack: the instances that an impl uses" {
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(all) enum T {
+            #|  K
+            #|}
+            #|
+            #|pub(open) trait A {
+            #|  m(Self) -> Nat
+            #|}
+            #|
+            #|pub(open) trait B : A {
+            #|  b(Self) -> Nat
+            #|}
+            #|
+            #|pub fn[X : B] T::g(X) -> Nat
+            #|
+            #|pub struct R[X : B] {
+            #|  r : (x : X) -> T::g(x) === A::m(x)
+            #|}
+            #|
+            #|pub struct W {
+            #|  p : T::g(T::K) === 0
+            #|  r : R[T]
+            #|  s : (X : Type, x : X) -> A::m(x) === 1
+            #|}
+            #|
+            #|pub let w : Option[W]
+            #|
+            #|pub impl[X] A for X
+            #|
+            #|pub impl A for T
+            #|
+            #|pub impl B for T
+          ),
+          (
+            #|pub(all) enum T { K }
+            #|pub(open) trait A { m(Self) -> Nat }
+            #|pub(open) trait B : A { b(Self) -> Nat }
+            #|pub impl A for T with m(_) { 0 }
+            #|pub impl[X] A for X with m(_) { 1 }
+            #|pub impl B for T with b(_) { 0 }
+            #|pub fn[X : B] T::g(x : X) -> Nat { A::m(x) }
+            #|pub struct R[X : B] { r : (x : X) -> T::g(x) === A::m(x) }
+            #|pub struct W { p : T::g(T::K) === 0; r : R[T]; s : (X : Type, x : X) -> A::m(x) === 1 }
+            #|pub let w : Option[W] = Some({ p: Refl, r: { r: (x) => Refl }, s: (X, x) => Refl })
+          ),
+        ),
+      ],
+      (
+        #|struct Z { p : (0 : Nat) === 1 }
+        #|let bad : Option[Z] = match @lib.w { Some(w) => Some({ p: w.p.sym().trans((w.r.r)(@lib.T::K)).trans((w.s)(@lib.T, @lib.T::K)) })
+        #| None => None }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: bad uses impl$@lib.B$@lib.T, which cannot be imported: the interface (.mbti) of its package does not say what it is (its source has something else for the instance of the supertrait 0)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(all) enum T {
+            #|  K
+            #|}
+            #|
+            #|pub(open) trait A {
+            #|  m(Self) -> Nat
+            #|}
+            #|
+            #|pub(open) trait B : A {
+            #|  b(Self) -> Nat
+            #|}
+            #|
+            #|pub fn[X : B] T::g(X) -> Nat
+            #|
+            #|pub struct R[X : B] {
+            #|  r : (x : X) -> T::g(x) === A::m(x)
+            #|}
+            #|
+            #|pub struct W {
+            #|  p : T::g(T::K) === 0
+            #|  r : R[T]
+            #|  s : (X : Type, x : X) -> A::m(x) === 1
+            #|}
+            #|
+            #|pub let w : Option[W]
+            #|
+            #|pub impl[X] A for X
+            #|
+            #|pub impl B for T
+          ),
+          (
+            #|pub(all) enum T { K }
+            #|pub(open) trait A { m(Self) -> Nat }
+            #|pub(open) trait B : A { b(Self) -> Nat }
+            #| impl A for T with m(_) { 0 }
+            #|pub impl[X] A for X with m(_) { 1 }
+            #|pub impl B for T with b(_) { 0 }
+            #|pub fn[X : B] T::g(x : X) -> Nat { A::m(x) }
+            #|pub struct R[X : B] { r : (x : X) -> T::g(x) === A::m(x) }
+            #|pub struct W { p : T::g(T::K) === 0; r : R[T]; s : (X : Type, x : X) -> A::m(x) === 1 }
+            #|pub let w : Option[W] = Some({ p: Refl, r: { r: (x) => Refl }, s: (X, x) => Refl })
+          ),
+        ),
+      ],
+      (
+        #|struct Z { p : (0 : Nat) === 1 }
+        #|let bad : Option[Z] = match @lib.w { Some(w) => Some({ p: w.p.sym().trans((w.r.r)(@lib.T::K)).trans((w.s)(@lib.T, @lib.T::K)) })
+        #| None => None }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: bad uses impl$@lib.B$@lib.T, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions impl @lib.A for @lib.T, which is not in the interface)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(open) trait A {
+            #|  m(Self) -> Nat
+            #|}
+            #|
+            #|pub(all) struct Bx[X] {
+            #|  a : X
+            #|}
+            #|
+            #|pub(open) trait B {
+            #|  b(Self) -> Nat
+            #|}
+            #|
+            #|pub struct W {
+            #|  p : (x : Bx[Bool]) -> B::b(x) === 1
+            #|  q : (X : Type, x : Bx[X]) -> B::b(x) === 0
+            #|}
+            #|
+            #|pub let w : Option[W]
+            #|
+            #|pub impl A for Bool
+            #|
+            #|pub impl[X] A for X
+            #|
+            #|pub impl[X : A] B for Bx[X]
+          ),
+          (
+            #|pub(open) trait A { m(Self) -> Nat }
+            #|pub impl A for Bool with m(_) { 1 }
+            #|pub impl[X] A for X with m(_) { 0 }
+            #|pub(all) struct Bx[X] { a : X }
+            #|pub(open) trait B { b(Self) -> Nat }
+            #|pub impl[X : A] B for Bx[X] with b(x) { A::m(x.a) }
+            #|pub struct W { p : (x : Bx[Bool]) -> B::b(x) === 1; q : (X : Type, x : Bx[X]) -> B::b(x) === 0 }
+            #|pub let w : Option[W] = Some({ p: (x) => Refl, q: (X, x) => Refl })
+          ),
+        ),
+      ],
+      (
+        #|struct Z { p : (0 : Nat) === 1 }
+        #|let bad : Option[Z] = match @lib.w { Some(w) => Some({ p: (w.q)(Bool, { a: true }).sym().trans((w.p)({ a: true })) })
+        #| None => None }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:101: error: type mismatch
+      #|  expected: @lib.B::b(mk(true)) === ?885(w)
+      #|  actual:   @lib.B::b(mk(true)) === 1
+    ),
+  )
+}
+
+///|
+/// `"one"` is not the package that is imported as `@one`.
+test "safe, attack: a package whose path is the alias of another one" {
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "one"
+            #|
+            #|pub(all) struct Zr {
+            #|  n : Nat
+            #|  z : n === 0
+            #|}
+          ),
+          (
+            #|pub(all) struct Zr { n : Nat; z : n === 0 }
+          ),
+        ),
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|import {
+            #|  "one",
+            #|}
+            #|
+            #|pub struct W {
+            #|  g : (x : @one.Zr) -> x.n === 0
+            #|}
+            #|
+            #|pub let w : Option[W]
+          ),
+          (
+            #|pub struct W { g : (x : @m.Zr) -> x.n === 0 }
+            #|pub let w : Option[W] = Some({ g: (x) => x.z })
+          ),
+        ),
+        (
+          "one",
+          (
+            #|package "u/geo/one"
+            #|
+            #|pub(all) struct Zr {
+            #|  n : Nat
+            #|  z : n === 1
+            #|}
+          ),
+          (
+            #|pub(all) struct Zr { n : Nat; z : n === 1 }
+          ),
+        ),
+      ],
+      only=Some(["lib", "one"]),
+      path=a => if a == "m" { "one" } else { "u/geo/" + a },
+      (
+        #|struct B { p : (1 : Nat) === 0 }
+        #|let bad : Option[B] = match @lib.w { Some(w) => Some({ p: (w.g)({ n: 1, z: Refl }) })
+        #| None => None }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:62: error: unknown name @lib.W::g
+    ),
+  )
+}
+
+///|
+/// Types that mention functions of the package, or match on its constructors,
+/// functions with callbacks, lemmas, dependent methods, and impls for tuples.
+test "safe: what interfaces can say" {
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn dbl(Nat) -> Nat
+            #|
+            #|pub struct W {
+            #|  p : dbl(1) === 2
+            #|}
+          ),
+          (
+            #|pub fn dbl(n : Nat) -> Nat { n + n }
+            #|pub struct W { p : dbl(1) === 2 }
+          ),
+        ),
+      ],
+      (
+        #|fn f(w : @lib.W) -> @lib.dbl(1) === 2 { w.p }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(all) enum C {
+            #|  R
+            #|  G
+            #|}
+            #|
+            #|pub struct W {
+            #|  f : (c : C) -> match c { R => Nat; G => Bool }
+            #|}
+          ),
+          (
+            #|pub(all) enum C { R; G }
+            #|pub struct W { f : (c : C) -> match c { R => Nat; G => Bool } }
+          ),
+        ),
+      ],
+      (
+        #|fn a(w : @lib.W) -> Nat { (w.f)(@lib.C::R) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn[A, B] map((A) -> B, List[A]) -> List[B]
+            #|
+            #|pub fn[A, B, e] map2((A) -> B!e, List[A]) -> List[B]!e
+            #|
+            #|pub fn iter((Nat) -> Unit) -> Unit
+          ),
+          (
+            #|pub fn[A, B] map(f : (A) -> B, xs : List[A]) -> List[B] { match xs { Nil => Nil; Cons(x, r) => Cons(f(x), map(f, r)) } }
+            #|pub fn[A, B, e] map2(f : (A) -> B!e, xs : List[A]) -> List[B]!e { match xs { Nil => Nil; Cons(x, r) => Cons(f(x), map2(f, r)) } }
+            #|pub fn iter(f : (Nat) -> Unit) -> Unit { f(0) }
+          ),
+        ),
+      ],
+      (
+        #|fn f() -> List[Nat] { @lib.map((x : Nat) => x + 1, Cons(1, Nil)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn l(n : Nat) -> n + 0 === n
+            #|
+            #|pub fn Nat::hl(Nat) -> Nat
+            #|
+            #|pub fn Nat::hle(n : Nat) -> n.hl() === n
+          ),
+          (
+            #|pub lemma l(n : Nat) -> n + 0 === n { match n { Z => Refl; S(k) => Id::cong(m => S(m), l(k)) } }
+            #|pub fn Nat::hl(n : Nat) -> Nat { n }
+            #|pub fn Nat::hle(n : Nat) -> n.hl() === n { Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma k(n : Nat) -> n + 0 === n { @lib.l(n) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(open) trait Tr {
+            #|  m(x : Self, y : Self, h : x === y) -> y === x
+            #|  k(Self, n : Nat) -> n === n
+            #|}
+            #|
+            #|pub(all) enum C {
+            #|  R
+            #|  G
+            #|}
+            #|
+            #|pub impl Tr for C
+          ),
+          (
+            #|pub(open) trait Tr { m(x : Self, y : Self, h : x === y) -> y === x; k(Self, n : Nat) -> n === n }
+            #|pub(all) enum C { R; G }
+            #|pub impl Tr for C with m(x, y, h) { h.sym() }
+            #|pub impl Tr for C with k(x, n) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma f(a : @lib.C, b : @lib.C, h : a === b) -> b === a { @lib.Tr::m(a, b, h) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(open) trait Tr {
+            #|  m(Self) -> Nat
+            #|}
+            #|
+            #|pub impl[X, Y] Tr for (X, Y)
+          ),
+          (
+            #|pub(open) trait Tr { m(Self) -> Nat }
+            #|pub impl[X, Y] Tr for (X, Y) with m(x) { 1 }
+          ),
+        ),
+      ],
+      (
+        #|fn f(p : (Nat, Bool)) -> Nat { @lib.Tr::m(p) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// Also the ends of the path constructors are compared.
+test "safe: imports of higher inductive types" {
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(all) enum S {
+            #|  C(Bool)
+            #|  L : Path(S::C(true), S::C(true))
+            #|}
+            #|
+            #|pub struct W {
+            #|  ne : (Path(S::C(true), S::C(false))) -> Path(true, false)
+            #|}
+            #|
+            #|pub let w : Option[W]
+          ),
+          (
+            #|pub(all) enum S { C(Bool); L : Path(S::C(true), S::C(true)) }
+            #|fn code(s : S) -> Type { match s { C(b) => if b { Unit } else { False2 }; L(i) => Unit } }
+            #|enum False2 { }
+            #|fn tr(p : Path(S::C(true), S::C(false))) -> False2 { transp((i) => code(p(i)), i0, ()) }
+            #|pub struct W { ne : (Path(S::C(true), S::C(false))) -> Path(true, false) }
+            #|pub let w : Option[W] = Some({ ne: (p) => match tr(p) { } })
+          ),
+        ),
+      ],
+      exts=_ => ["safe", "cubical"],
+      (
+        #|fn f(s : @lib.S) -> Nat { 0 }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(all) enum S {
+            #|  C(Bool)
+            #|  L : Path(S::C(true), S::C(false))
+            #|}
+          ),
+          (
+            #|pub(all) enum S { C(Bool); L : Path(S::C(true), S::C(true)) }
+          ),
+        ),
+      ],
+      exts=_ => ["safe", "cubical"],
+      (
+        #|fn f() -> Path(@lib.S::C(true), @lib.S::C(false)) { @lib.S::L }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: f uses @lib.S, which cannot be imported: the interface (.mbti) of its package does not say what it is (its source has something else for the ends of L)
       #|hint: this is an error because of #extension(safe)
     ),
   )

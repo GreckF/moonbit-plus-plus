@@ -229,7 +229,7 @@ fn split_pat(cxt : Cxt, p : CPat, v : Val) -> Split {
     CPCon(c, ps) =>
       match w {
         VCon(c2, sp) => {
-          if c2 != c {
+          if !same_con(c2, c) {
             return SNo
           }
           let np = nparams_of(c)
@@ -248,12 +248,35 @@ fn split_pat(cxt : Cxt, p : CPat, v : Val) -> Split {
       }
     CPLit(l) =>
       match (w, l) {
-        (VLit(l2), _) => if lit_same(l, l2) { SYes } else { SNo }
+        (VLit(l2), _) => if l == l2 { SYes } else { SNo }
         (_, LUnit) => SYes
         (VRigid(x, []), LBool(_)) if cxt.bound[x] => SVar(x)
         (VRigid(x, []), _) if cxt.bound[x] => SLit(x, l)
         _ => SUnknown
       }
+  }
+}
+
+///|
+/// The pattern `p` for the value `v`, where the variable `l` is known to match
+/// the literal `lit`.
+fn without_lit(cxt : Cxt, p : CPat, v : Val, l : Int32, lit : Lit) -> CPat {
+  match (p, force(cxt.subst(v))) {
+    (CPLit(l2), VRigid(x, [])) if x == l && l2 == lit => CPWild
+    (CPCon(c, ps), VCon(_, sp)) => {
+      let np = nparams_of(c)
+      CPCon(
+        c,
+        ps.mapi((k, p) => {
+          if np + k < sp.length() {
+            without_lit(cxt, p, sp[np + k].0, l, lit)
+          } else {
+            p
+          }
+        }),
+      )
+    }
+    _ => p
   }
 }
 
@@ -355,14 +378,28 @@ fn split_tree(
       SLit(l, lit) => {
         let slot = cxt.lvl
         let ty = cxt.types[l]
-        let yes = cxt.define_var(l, VLit(lit)).define_local("_", ty, VLit(lit))
+        // (`0.0` also matches `-0.0`: then the variable is not the literal,
+        // and only the pattern is done)
+        let (yes, clause) = if is_float(lit) {
+          (
+            cxt.define_local("_", ty, v_var(l)),
+            {
+              ..cl,
+              pats: cl.pats.mapi((k, p) => {
+                without_lit(cxt, p, problem[k], l, lit)
+              }),
+            },
+          )
+        } else {
+          (cxt.define_var(l, VLit(lit)).define_local("_", ty, VLit(lit)), cl)
+        }
         let no = cxt.define_local("_", ty, v_var(l))
         return leaf_of(
           Match([node.at(l)], [
             {
               pats: [CPLit(lit)],
               cond: None,
-              body: rest(node.bind(yes, [slot]), clauses[j:].to_owned()),
+              body: rest(node.bind(yes, [slot]), [clause, ..after]),
             },
             {
               pats: [CPWild],
@@ -406,9 +443,10 @@ fn names_in_patterns(
 ) -> Array[String?] {
   fn find(v : Val, p : CPat) -> Array[String?]? {
     match (force(cxt.subst(v)), p) {
-      (VRigid(l2, []), CPCon(c2, qs)) if l2 == l && c2 == c =>
+      (VRigid(l2, []), CPCon(c2, qs)) if l2 == l && same_con(c2, c) =>
         Some(qs.map(q => if q is CPVar(x) { Some(x) } else { None }))
-      (VCon(c1, sp), CPCon(c2, qs)) if c1 == c2 && sp.length() >= qs.length() => {
+      (VCon(c1, sp), CPCon(c2, qs)) if same_con(c1, c2) &&
+        sp.length() >= qs.length() => {
         let skip = sp.length() - qs.length()
         for k in 0..<qs.length() {
           if find(sp[skip + k].0, qs[k]) is Some(r) {

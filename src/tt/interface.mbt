@@ -1,169 +1,412 @@
 ///|
-/// The interface of a MoonBit++ package that a safe package imports, against
-/// its source (doc/mbtpp/safe.md). An `.mbti` file says less than the source,
-/// or something else: it may be out of date, and `moon info` makes it from the
-/// compiled program, where the proofs that a function takes, or that a struct
-/// holds, are erased. For the importer,
+/// What the items of a MoonBit++ package mean, for the safe packages that
+/// import it (doc/mbtpp/safe.md). They read its interface, an `.mbti` file,
+/// which says less than the source, or something else: it may be out of date,
+/// `moon info` makes it from the compiled program, where proofs are erased,
+/// and what a name in it means depends on where it is read. For the importer,
 ///
 ///   pub fn f(x : Int, h : 0 === 1) -> Void
 ///
-/// would be a function `(Int) -> Void`. So a safe package only gets the items
-/// that have the same type in the source.
+/// would be a function `(Int) -> Void`. So the package says what the
+/// elaborator (and the kernel) made of each of its definitions, and the
+/// importer compares this with what it made of the interface. There is only
+/// this comparison: whatever an importer can know about an item must be in
+/// its `Meaning`.
 
 ///|
-/// For each declaration and each `impl` of an interface (in the order of
-/// `@parser.parse_mbti`), why it is not what the source says (`None`: it is).
-pub(all) struct Checked {
-  decls : Array[String?]
-  impls : Array[String?]
-  /// For the types that each declaration mentions: may one who does not know
-  /// its definition take it for an abstract type?
-  abstract_ok : Array[Map[String, Bool]]
-  /// What the declarations and the impls mean in the source: their types, and
-  /// those of their constructors, where the names of definitions say in which
-  /// package these are (`full_name`).
-  decl_types : Array[Array[Tm]]
-  impl_types : Array[Array[Tm]]
+/// What a definition means. In the terms, the name of a definition says in
+/// which package it is (`full_name`).
+pub(all) struct Meaning {
+  /// What is compared as it is, and what it says: the fields, the labels, ..
+  shape : Array[(String, String)]
+  /// The terms, by what they are: the type, the types of the constructors,
+  /// the defaults of the labelled parameters, ..
+  parts : Map[String, Tm]
+  /// The terms that have universe levels, as the kernel found them, and the
+  /// levels of the definition.
+  leveled : Map[String, Tm]
+  levels : Array[String]
+  /// How many type parameters it has, if one who does not know its definition
+  /// may take it for an abstract type (`is_plain_type`).
+  abstract_arity : Int32?
+  effects : CallEffects
+  /// Why no other package can use it.
+  problem : String?
 }
 
 ///|
-/// The items that safe packages do not import, with the reasons, for the
-/// errors. Cleared by `check_package` after the prelude, not by `setup`.
-let unchecked_items : Map[String, String] = Map([])
+/// What calling a function of another package may do.
+pub(all) struct CallEffects {
+  /// It writes data, or prints (see `acts`).
+  acts : Bool
+  /// It may give another value each time, or a closure that does.
+  reads : Bool
+}
 
 ///|
-/// Compare the interface `im` with the package just checked, which is its
-/// source.
-pub fn check_interface(im : Import) -> Checked {
-  let aliases : Map[String, String] = Map([])
-  for a, path in import_paths {
-    aliases.set(path, a)
-  }
-  let r = @parser.parse_mbti(im.mbti, im.pkg_alias, im.path, aliases, prefix="")
-  // the names that the interface gives to types
-  for d in r.decls {
-    if d is DDef(p, n, bs, ty, body) && !globals.contains(n) {
-      elab_def_sig(p, n, bs, ty, body) catch {
-        _ => continue
-      }
-      elab_def_body(p, n, body) catch {
-        _ => globals.remove(n)
+/// The items of the imported interfaces that safe packages cannot use, and
+/// why. Cleared by `load_imports`.
+let unusable : Map[String, String] = Map([])
+
+///|
+/// What the functions of the imported packages do when they are called, as
+/// their packages say; anything for the others. Cleared by `load_imports`.
+let foreign_effects : Map[String, CallEffects] = Map([])
+
+///|
+/// The functions whose type got an effect variable from `auto_effects`, and
+/// its place among the parameters. Interfaces do not say it.
+let auto_effect_vars : Map[String, Int32] = @percheck.map()
+
+///|
+/// What the definitions of the package just checked, which is at `path`, mean,
+/// and those of other packages that they mention.
+pub fn package_meanings(path : String) -> Map[String, Meaning] {
+  let out : Map[String, Meaning] = Map([])
+  let todo = globals.keys().filter(is_user_def).to_array()
+  let seen : Map[String, Bool] = Map([])
+  let name = (n : String) => full_name(n, path, is_user_def)
+  while todo.pop() is Some(n) {
+    if seen.contains(n) {
+      continue
+    }
+    seen.set(n, true)
+    guard globals.get(n) is Some(g) && !(g.kind is GCon(_)) else { continue }
+    let own = is_user_def(n)
+    if !own && !n.has_prefix("@") && !imported_from.contains(n) {
+      // (of the Prelude)
+      continue
+    }
+    let m = meaning(n)
+    if own {
+      for _, t in m.parts {
+        let used : Map[String, Bool] = Map([])
+        collect_globals(t, used)
+        for u in used.keys() {
+          todo.push(u)
+        }
       }
     }
-  }
-  // the types and the functions of the interface
-  let types : Map[String, Bool] = Map([])
-  for d in r.decls {
-    match d.inner() {
-      DEnum({ name, .. })
-      | DStruct({ name, .. })
-      | DTrait({ name, .. })
-      | DOpaque(_, name, _)
-      | DDef(_, name, _, _, _)
-      | DFn({ name, .. }) => types.set(name, true)
-      _ => ()
-    }
-  }
-  let why = (f : () -> String? raise ElabError) => {
-    f() catch {
-      ElabError(_, msg) => Some(msg)
-    }
-  }
-  let decls = r.decls.mapi((k, d) => {
-    why(() => {
-      let x = item_name(k)
-      match interface_problem(d.inner(), x) {
-        None => private_name(x, types)
-        w => w
+    let rename = (ts : Map[String, Tm]) => {
+      let out : Map[String, Tm] = Map([])
+      for k, t in ts {
+        out.set(k, rename_globals(t, name))
       }
+      out
+    }
+    out.set(name(n), {
+      ..m,
+      effects: call_effects(n),
+      parts: rename(m.parts),
+      leveled: rename(m.leveled),
     })
-  })
-  let impls = r.impls.mapi((k, i) => {
-    why(() => {
-      let x = "%impl" + k.to_string()
-      match interface_impl_problem(i, x) {
-        None => private_name(x, types)
-        w => w
-      }
-    })
-  })
-  // the elaborator does not compare universe levels
-  if checks.val.universes {
-    in_kernel(() => {
-      for k, d in r.decls {
-        if decls[k] is None {
-          decls[k] = why(() => level_problem(d.inner(), item_name(k)))
-        }
-      }
-      for k, i in r.impls {
-        if impls[k] is None {
-          let n = "impl$" + i.trait_name + "$" + impl_head(i.for_ty)
-          impls[k] = why(() => level_problem_fn("%impl" + k.to_string(), n))
-        }
-      }
-    }) catch {
-      ElabError(_, msg) => {
-        for k in 0..<decls.length() {
-          decls[k] = Some(decls[k].unwrap_or(msg))
-        }
-        for k in 0..<impls.length() {
-          impls[k] = Some(impls[k].unwrap_or(msg))
-        }
-      }
-    }
   }
-  let abstract_ok = r.decls.map(d => {
-    let arities = @parser.decl_type_names(d)
-    let ok : Map[String, Bool] = Map([])
-    for n in mentioned_types(d) {
-      ok.set(
-        n,
-        match (arities.get(n), globals.get(n)) {
-          (Some(k), Some(g)) => k == type_arity(n) && is_plain_type(g, k)
-          // a trait
-          _ => false
+  out
+}
+
+///|
+/// What the global `n` means, with the names that are used here.
+fn meaning(n : String) -> Meaning {
+  let g = globals[n]
+  let shape : Array[(String, String)] = []
+  let parts : Map[String, Tm] = Map([("type", g.ty)])
+  let mut problem : String? = None
+  let say = (what : String, xs : Array[String]) => {
+    shape.push((what, xs.join(", ")))
+  }
+  match g.kind {
+    GData(di) => {
+      let fields = di.fields.unwrap_or([])
+      say("kind of definition", [
+        if di.is_trait {
+          "trait"
+        } else if di.is_error {
+          "suberror"
+        } else if di.fields is Some(_) {
+          "struct"
+        } else {
+          "enum"
         },
+        if di.is_prop {
+          "Prop"
+        } else {
+          "Type"
+        },
+      ])
+      say("parameters", [di.nparams.to_string(), di.nindices.to_string()])
+      // (the types say which are the supertraits)
+      say(
+        "fields",
+        fields.map(f => if f.has_prefix("super$") { "super" } else { f }),
+      )
+      say("`mut` fields", fields.filter(f => is_mut_field(n + "::" + f)))
+      say(
+        "constructors",
+        di.cons.map(c => {
+          match con_info(c) {
+            Some(ci) =>
+              short_name(c) +
+              "/" +
+              ci.nargs.to_string() +
+              "/" +
+              ci.nimpl.to_string()
+            None => short_name(c)
+          }
+        }),
+      )
+      say(
+        "labels of its constructors",
+        di.cons.map(c => show_labels(st.labels.get(c).unwrap_or([]))),
+      )
+      let boxes = fields.map(f => mut_fields.contains(n + "::" + f))
+      for c in di.cons {
+        guard globals.get(c) is Some(g) else { continue }
+        match unboxed(g.ty, di.nparams, boxes) {
+          Some(t) => parts.set(short_name(c), t)
+          None =>
+            problem = Some(
+              "the type of one of its fields mentions a `mut` field",
+            )
+        }
+        if globals.get(path_wrapper(c)) is Some(g) {
+          parts.set("the ends of " + short_name(c), g.ty)
+        }
+      }
+    }
+    GFunc(Some(b), _, k) =>
+      if n.has_prefix("impl$") {
+        supertrait_instances(b, parts)
+      } else if ends_in_type(g.ty, k) {
+        // (an alias)
+        parts.set("definition", b)
+      }
+    _ => ()
+  }
+  let labels = st.labels.get(n).unwrap_or([])
+  if !(g.kind is GData(_)) {
+    say("labelled parameters", [show_labels(labels)])
+  }
+  for l in labels {
+    if l is LDefault(x, helper) &&
+      globals.get(helper) is Some({ kind: GFunc(Some(b), _, _), .. }) {
+      parts.set("the default of " + x, b)
+    }
+  }
+  let leveled = leveled_parts(n, g.kind)
+  if auto_effect_vars.get(n) is Some(k) {
+    for ts in [parts, leveled] {
+      for x in ts.keys().to_array() {
+        ts.set(x, without_effects(ts[x], k))
+      }
+    }
+  }
+  for x in parts.keys().to_array() {
+    let t = zonk(0, parts[x])
+    parts.set(x, t)
+    if has_metas(t) {
+      problem = Some("its type is not completely known")
+    }
+  }
+  let arity = type_arity(n)
+  {
+    shape,
+    parts,
+    leveled,
+    levels: match kentries.get(n) {
+      Some(e) => e.levels
+      None => []
+    },
+    abstract_arity: if is_plain_type(g, arity) {
+      Some(arity)
+    } else {
+      None
+    },
+    effects: { acts: true, reads: true, },
+    problem,
+  }
+}
+
+///|
+/// What the kernel says of the definition `n` (`kind`): the terms of `meaning`
+/// that have levels, with all their levels.
+fn leveled_parts(n : String, kind : GKind) -> Map[String, Tm] {
+  let out : Map[String, Tm] = Map([])
+  guard kentries.get(n) is Some(e) else { return out }
+  out.set("type", explicit_levels(e.ty))
+  match kind {
+    GFunc(_, _, k) =>
+      if ends_in_type(e.ty, k) && e.body is Some(b) {
+        out.set("definition", explicit_levels(b))
+      }
+    GData(di) => {
+      let boxes = di.fields
+        .unwrap_or([])
+        .map(f => mut_fields.contains(n + "::" + f))
+      for c in di.cons {
+        if kentries.get(c) is Some(e) &&
+          unboxed(explicit_levels(e.ty), di.nparams, boxes) is Some(t) {
+          out.set(short_name(c), t)
+        }
+        if kentries.get(path_wrapper(c)) is Some(e) {
+          out.set("the ends of " + short_name(c), explicit_levels(e.ty))
+        }
+      }
+    }
+    _ => ()
+  }
+  out
+}
+
+///|
+fn show_labels(ls : Array[LabelInfo]) -> String {
+  ls
+  .map(l => {
+    match l {
+      LPos => "_"
+      LReq(x) => x + "~"
+      LDefault(x, _) => x + "~ = .."
+      LOpt(x) => x + "?"
+    }
+  })
+  .join(" ")
+}
+
+///|
+/// Is `ty` the type of a type, or of a function with `k` parameters that gives
+/// one?
+fn ends_in_type(ty : Tm, k : Int32) -> Bool {
+  let mut ty = ty
+  for _ in 0..<k {
+    guard ty is Pi(_, _, _, _, b) else { return false }
+    ty = b
+  }
+  while ty is Pi(_, _, _, _, b) {
+    ty = b
+  }
+  ty is (U(_) | PropU)
+}
+
+///|
+/// The instances of the supertraits in `b`, the definition of an instance, as
+/// functions of its parameters. (They are searched for again where the
+/// interface is read; its methods are foreign functions there.)
+fn supertrait_instances(b : Tm, parts : Map[String, Tm]) -> Unit {
+  let bs : Array[(String, Icit, Bool)] = []
+  let mut t = b
+  while t is Lam(x, i, g, b) {
+    bs.push((x, i, g))
+    t = b
+  }
+  guard flatten_app(t) is (Global(mk), args) &&
+    con_info(mk) is Some(ci) &&
+    data_info(ci.data) is Some({ fields: Some(fs), nparams, .. }) else {
+    return
+  }
+  for k, f in fs {
+    if f.has_prefix("super$") && args.get(nparams + k) is Some(a) {
+      parts.set(
+        "the instance of the supertrait " + k.to_string(),
+        wrap_lams(bs, a.0),
       )
     }
-    ok
-  })
-  let decl_types = r.decls.mapi((k, d) => {
-    guard decls[k] is None else { return [] }
-    let (ts, problem) = item_types(item_name(k), declared_name(d), im.path)
-    decls[k] = problem
-    ts
-  })
-  let impl_types = r.impls.mapi((k, i) => {
-    guard impls[k] is None else { return [] }
-    let n = "impl$" + i.trait_name + "$" + impl_head(i.for_ty)
-    let (ts, problem) = item_types("%impl" + k.to_string(), n, im.path)
-    impls[k] = problem
-    ts
-  })
-  // (the importer has these names otherwise)
-  let abstract_ok = abstract_ok.map(ok => {
-    let out : Map[String, Bool] = Map([])
-    for n, b in ok {
-      out.set(full_name(n, im.path, is_user_def), b)
-    }
-    out
-  })
-  { decls, impls, abstract_ok, decl_types, impl_types, }
-}
-
-///|
-/// The name under which the declaration `k` of an interface is elaborated.
-fn item_name(k : Int32) -> String {
-  "%item" + k.to_string()
-}
-
-///|
-fn declared_name(d : @parser.Decl) -> String {
-  match decl_global_names(d) {
-    [n, ..] => n
-    [] => ""
   }
 }
+
+///|
+/// `t`, the type of a function (or a function of the same parameters), without
+/// its parameter `k`, an effect variable: it stands for no effects.
+fn without_effects(t : Tm, k : Int32) -> Tm {
+  match t {
+    Lam(x, i, g, b) if k > 0 => Lam(x, i, g, without_effects(b, k - 1))
+    Lam(_, _, _, b) if k == 0 =>
+      without_effects(Pi("_", Impl, false, PropU, b), 0)
+    Pi(x, i, g, a, b) if k > 0 => Pi(x, i, g, a, without_effects(b, k - 1))
+    Pi(_, _, _, _, b) if k == 0 =>
+      drop_pure_rows(
+        tm_subst(b, 0, (ix, d) => {
+          if ix == 0 {
+            Global("%RowNil")
+          } else {
+            Var(ix - 1 + d)
+          }
+        }),
+      )
+    _ => t
+  }
+}
+
+///|
+/// `T` for `T!pure`.
+fn drop_pure_rows(t : Tm) -> Tm {
+  match t {
+    Raises(a, e) if flatten_app(e)
+      is (Global("%Effs"), [(Global("%RowNil"), _), (Global("%NoRaise"), _)]) =>
+      drop_pure_rows(a)
+    _ => tm_map(t, drop_pure_rows)
+  }
+}
+
+///|
+/// What calling `n` may do, for the packages that do not see its body.
+fn call_effects(n : String) -> CallEffects {
+  if foreign_effects.get(n) is Some(e) {
+    return e
+  }
+  {
+    acts: reaches_prim(n, acting_globals, acts),
+    reads: reads_state(n) ||
+    purity_of(n) != pure ||
+    (
+      globals[n].kind is GFunc(_, _, _) &&
+      !n.has_prefix("impl$") &&
+      gives_closure(n)
+    ),
+  }
+}
+
+///|
+/// `t`, a term of the kernel, where the levels of the instances are written
+/// (`with_levels`).
+fn explicit_levels(t : Tm) -> Tm {
+  match t {
+    Global(n) if kinstances.get(n) is Some((b, ls)) =>
+      with_levels(Global(b), ls)
+    _ => tm_map(t, explicit_levels)
+  }
+}
+
+///|
+/// The converse, with the definitions of the kernel here.
+fn implicit_levels(t : Tm) -> Tm {
+  let ls : Array[Level] = []
+  let mut f = t
+  while f is App(App(Global("%levels"), U(l), _), g, _) {
+    ls.push(l)
+    f = g
+  }
+  match f {
+    Global(n) =>
+      match kentries.get(n) {
+        Some(e) if !e.plain =>
+          // (where its package does not say its levels, any will do)
+          Global(
+            k_instance(
+              n,
+              if ls.length() == e.levels.length() {
+                ls
+              } else {
+                e.levels.map(_ => fresh_level())
+              },
+            ),
+          )
+        _ => f
+      }
+    _ => tm_map(f, implicit_levels)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Names
 
 ///|
 /// The path of the package that an import alias means (also for the packages
@@ -194,14 +437,31 @@ fn imported_name(n : String, path : String) -> Unit {
 /// `@u/lib.T::f`. An instance `impl$Tr$T` has the full names of its trait and
 /// of its type, and the path. The names of the Prelude are as they are.
 fn full_name(n : String, path : String, own : (String) -> Bool) -> String {
-  if n.contains("$") {
-    let parts = n.split("$").map(p => full_name(p.to_owned(), path, own))
-    let m = parts.join("$")
-    guard n.has_prefix("impl$") else { return m }
+  if n.strip_prefix("%path:") is Some(c) {
+    return "%path:" + full_name(c.to_owned(), path, own)
+  }
+  if n.has_prefix("impl$") {
+    let m = n.split("$").map(p => full_name(p.to_owned(), path, own)).join("$")
     return match imported_from.get(n) {
       Some(p) => m + "$" + p
       None => if own(n) { m + "$" + path } else { m }
     }
+  }
+  if n.find("super$") is Some(k) {
+    // (the instance of a supertrait: a field of a trait)
+    let k = k + "super$".length()
+    let field = n.unsafe_substring(start=0, end=k)
+    let field = match field.strip_suffix("::super$") {
+      Some(tr) => full_name(tr.to_owned(), path, own) + "::super$"
+      None => field
+    }
+    return field +
+      full_name(n.unsafe_substring(start=k, end=n.length()), path, own)
+  }
+  if n.find("$") is Some(k) && k > 0 {
+    // (made for the function before the `$`)
+    return full_name(n.unsafe_substring(start=0, end=k), path, own) +
+      n.unsafe_substring(start=k, end=n.length())
   }
   if n.strip_prefix("&") is Some(tr) {
     return "&" + full_name(tr.to_owned(), path, own)
@@ -224,9 +484,39 @@ fn full_name(n : String, path : String, own : (String) -> Bool) -> String {
 }
 
 ///|
+/// The `full_name` of the item `n` of the interface of the package `path`.
+fn item_name(n : String, path : String) -> String {
+  let full = (p : String) => full_name(p, path, _ => false)
+  if n.has_prefix("impl$") {
+    n.split("$").map(p => full(p.to_owned())).join("$") + "$" + path
+  } else if n.has_prefix("@") {
+    full(n)
+  } else {
+    "@" + path + "." + n
+  }
+}
+
+///|
 /// The converse of `full_name`, here.
 fn name_here(n : String, aliases : Map[String, String]) -> String {
-  if n.contains("$") {
+  if n.strip_prefix("%path:") is Some(c) {
+    return "%path:" + name_here(c.to_owned(), aliases)
+  }
+  if n.find("super$") is Some(k) {
+    let k = k + "super$".length()
+    let field = n.unsafe_substring(start=0, end=k)
+    let field = match field.strip_suffix("::super$") {
+      Some(tr) => name_here(tr.to_owned(), aliases) + "::super$"
+      None => field
+    }
+    return field +
+      name_here(n.unsafe_substring(start=k, end=n.length()), aliases)
+  }
+  if n.find("$") is Some(k) && k > 0 && !n.has_prefix("impl$") {
+    return name_here(n.unsafe_substring(start=0, end=k), aliases) +
+      n.unsafe_substring(start=k, end=n.length())
+  }
+  if n.has_prefix("impl$") {
     let parts = n
       .split("$")
       .map(p => name_here(p.to_owned(), aliases))
@@ -259,55 +549,6 @@ fn name_here(n : String, aliases : Map[String, String]) -> String {
 }
 
 ///|
-/// The types of the global `x` (which is the item `n` of an interface), of
-/// its constructors, and what it is if it is an alias; or why another package
-/// cannot use it.
-fn item_types(x : String, n : String, path : String) -> (Array[Tm], String?) {
-  guard globals.get(x) is Some(g) else { return ([], None) }
-  let out : Array[Tm] = [g.ty]
-  match g.kind {
-    GData(di) => {
-      let boxes = di.fields
-        .unwrap_or([])
-        .map(f => mut_fields.contains(x + "::" + f))
-      for c in di.cons {
-        guard globals.get(c) is Some(g) else { continue }
-        match unboxed(g.ty, di.nparams, boxes) {
-          Some(t) => out.push(t)
-          None =>
-            return (
-              [],
-              Some("the type of one of its fields mentions a `mut` field"),
-            )
-        }
-      }
-    }
-    GFunc(Some(b), _, _) => out.push(b)
-    _ => ()
-  }
-  let full = (m : String) => {
-    if m == x {
-      full_name(n, path, is_user_def)
-    } else if m.strip_prefix(x + "::") is Some(f) {
-      full_name(n + "::" + f.to_owned(), path, is_user_def)
-    } else {
-      full_name(m, path, is_user_def)
-    }
-  }
-  letrec rename = (t : Tm) => {
-    match t {
-      Global(m) => Global(full(m))
-      _ => tm_map(t, rename)
-    }
-  }
-  let ts = out.map(t => zonk(0, t))
-  if ts.iter().any(has_metas) {
-    return ([], Some("its type is not completely known"))
-  }
-  (ts.map(rename), None)
-}
-
-///|
 /// The type of the constructor of a struct, where a `mut` field `x : T`,
 /// which is `x : Array[T]` in the package of the struct (`boxes`), has the
 /// type `T` that the other packages give it; `None` if another type mentions
@@ -334,66 +575,201 @@ fn unboxed(t : Tm, nparams : Int32, boxes : Array[Bool]) -> Tm? {
   go(t, 0)
 }
 
-///|
-/// The items of the imported interfaces that do not mean here what they mean
-/// in their package, and why. Cleared by `load_imports`.
-let other_meaning : Map[String, String] = Map([])
+// ---------------------------------------------------------------------------
+// The comparison
 
 ///|
-/// An interface is a text, and what a name in it means depends on where it is
-/// read: a method, an instance or a trait object of the source may be
-/// another one for the importer, or one of the Prelude, if the interface does
-/// not mention the first one. So what the item `x` was elaborated to is
-/// compared with what the source says (`types`, see `item_types`); `aliases`
-/// are the import aliases of the packages.
-fn check_meaning(
-  x : String,
-  types : Array[Tm],
+/// Compare the items of the interfaces with what their packages say (`None`:
+/// they do not define it): those that are not the same are `unusable`.
+/// `aliases` are the import aliases of the packages.
+fn compare_items(
+  items : Array[(String, Meaning?)],
   aliases : Map[String, String],
 ) -> Unit {
-  guard globals.get(x) is Some(g) && !types.is_empty() else { return }
-  letrec rename = (t : Tm) => {
-    match t {
-      Global(m) => Global(name_here(m, aliases))
-      _ => tm_map(t, rename)
+  let leveled : Array[(String, Meaning)] = []
+  for item in items {
+    let (x, source) = item
+    if !globals.contains(x) || unusable.contains(x) {
+      continue
+    }
+    let why = match source {
+      None => Some("its source does not define it")
+      Some({ problem: Some(p), .. }) => Some(p)
+      Some(m) => {
+        leveled.push((x, m))
+        item_difference(x, m, aliases)
+      }
+    }
+    if why is Some(why) {
+      unusable.set(x, why)
     }
   }
-  let here : Array[Tm] = [g.ty]
-  match g.kind {
-    GData(di) =>
-      for c in di.cons {
-        if globals.get(c) is Some(g) {
-          here.push(g.ty)
+  compare_levels(leveled, aliases)
+}
+
+///|
+/// Is `x` a type that the interface does not define?
+fn is_abstract_import(x : String) -> Bool {
+  data_info(x) is Some({ builtin: true, .. })
+}
+
+///|
+fn item_difference(
+  x : String,
+  m : Meaning,
+  aliases : Map[String, String],
+) -> String? {
+  let there = (t : Tm) => rename_globals(t, n => name_here(n, aliases))
+  let shown = (what : String) => {
+    let t = there(erase_levels(m.leveled.get(what).unwrap_or(m.parts[what])))
+    show_tm([], t)
+  }
+  // the importer takes it for a type of this kind, in the first universe
+  if is_abstract_import(x) {
+    if m.abstract_arity == Some(type_arity(x)) {
+      return None
+    }
+    return Some("in its source, its type is " + shown_levels(m))
+  }
+  let here = meaning(x)
+  for k, s in here.shape {
+    if m.shape.get(k) != Some(s) {
+      return Some("its source has other " + s.0)
+    }
+  }
+  for what, t in here.parts {
+    let other = match what {
+      "type" => "in its source, its type is "
+      "definition" => "in its source, it is "
+      _ => "in its source, " + what + " has the type "
+    }
+    guard m.parts.get(what) is Some(t2) else {
+      return Some("its source does not say what it is")
+    }
+    let t2 = there(t2)
+    if unknown_global(t2) is Some(n) {
+      let shown = match n.split("$").to_array() {
+        ["impl", tr, t, ..] => "impl " + tr.to_owned() + " for " + t.to_owned()
+        _ => n
+      }
+      return Some("it mentions " + shown + ", which is not in the interface")
+    }
+    if !same_type(eval([], t), eval([], t2)) {
+      return Some(
+        if what.has_prefix("the ") {
+          "its source has something else for " + what
+        } else {
+          other + shown(what)
+        },
+      )
+    }
+  }
+  None
+}
+
+///|
+/// The type of `m`, with its levels.
+fn shown_levels(m : Meaning) -> String {
+  show_tm([], m.leveled.get("type").unwrap_or(m.parts["type"]))
+}
+
+///|
+/// A global that `t` mentions and that is not defined here.
+fn unknown_global(t : Tm) -> String? {
+  let used : Map[String, Bool] = Map([])
+  collect_globals(t, used)
+  used.keys().find_first(n => !globals.contains(n) && !is_k_mark(n))
+}
+
+///|
+/// The levels of the items `xs` of the interfaces, as the kernel finds them,
+/// must be those of the sources: the elaborator does not compare them.
+fn compare_levels(
+  xs : Array[(String, Meaning)],
+  aliases : Map[String, String],
+) -> Unit {
+  if !checks.val.universes {
+    return
+  }
+  in_kernel(() => {
+    for item in xs {
+      let (x, m) = item
+      if unusable.contains(x) || is_abstract_import(x) {
+        continue
+      }
+      let (group, goals) = (kgroup.copy(), level_goals.length())
+      let same = same_levels(x, m, aliases) catch {
+        _ => {
+          kgroup.clear()
+          kgroup.append(group)
+          level_goals.truncate(goals)
+          false
         }
       }
-    // (an alias; the methods of an instance are external functions here)
-    GFunc(Some(b), _, _) if types.length() > 1 => here.push(b)
-    _ => ()
-  }
-  let same = here.length() == types.length() &&
-    here
-    .iter()
-    .zip(types.iter())
-    .all(p => same_type(eval([], p.0), eval([], rename(p.1))))
-  if !same {
-    let there = rename(types[0])
-    other_meaning.set(
-      x,
-      "its interface does not say what it means in its package" +
-      (if here.length() == 1 {
-        ": its type there is " + show_tm([], there)
-      } else {
-        ""
-      }),
-    )
+      if !same {
+        unusable.set(
+          x,
+          "its source has other universe levels: its type there is " +
+          shown_levels({
+            ..m,
+            leveled: {
+              "type": rename_globals(
+                m.leveled.get("type").unwrap_or(m.parts["type"]),
+                n => name_here(n, aliases),
+              ),
+            },
+          }),
+        )
+      }
+    }
+  }) catch {
+    ElabError(_, msg) =>
+      for item in xs {
+        if !unusable.contains(item.0) {
+          unusable.set(item.0, msg)
+        }
+      }
   }
 }
 
 ///|
+/// Are the types of `x` instances of those in `m`? A datatype must have the
+/// same level parameters: its uses may say them.
+fn same_levels(
+  x : String,
+  m : Meaning,
+  aliases : Map[String, String],
+) -> Bool raise ElabError {
+  k_definitions([x])
+  let is_data = elab_globals[x].kind is GData(_)
+  let e = kentries[x]
+  guard !m.leveled.is_empty() &&
+    (!is_data || e.levels.length() == m.levels.length()) else {
+    return false
+  }
+  let from = level_goals.length()
+  let first = metas.length()
+  let ls = m.levels.map(_ => fresh_level())
+  for what, t in leveled_parts(x, elab_globals[x].kind) {
+    guard m.leveled.get(what) is Some(t2) else { return false }
+    let t2 = rename_globals(t2, n => name_here(n, aliases))
+    let t2 = implicit_levels(subst_levels(t2, m.levels, ls))
+    k_cxt(x).unify(eval([], implicit_levels(t)), eval([], t2))
+  }
+  solve_level_goals(from, first, [], None)
+  // (in the same order)
+  !is_data ||
+  ls
+  .iter()
+  .zip(e.levels.iter())
+  .all(p => p.0.resolve() == level_var(LParam(p.1)))
+}
+
+///|
 /// The definitions of the package must not use, not even through what they
-/// use, an imported item that means something else (`other_meaning`).
+/// use, an imported item that means something else (`unusable`).
 fn check_uses_of_imports() -> Unit raise ElabError {
-  guard !other_meaning.is_empty() else { return }
+  guard !unusable.is_empty() else { return }
   for n, _ in globals {
     if !is_user_def(n) {
       continue
@@ -401,15 +777,10 @@ fn check_uses_of_imports() -> Unit raise ElabError {
     let seen : Map[String, Bool] = Map([(n, true)])
     let todo = [n]
     while todo.pop() is Some(m) {
-      if other_meaning.get(m) is Some(why) {
+      if unusable.get(m) is Some(why) {
         raise ElabError(
           def_pos(n),
-          show_def(n) +
-          " uses " +
-          m +
-          ", which cannot be imported: " +
-          why +
-          safe_hint("safe"),
+          show_def(n) + " uses " + m + ", which" + cannot_import(why),
         )
       }
       guard globals.get(m) is Some(g) else { continue }
@@ -431,240 +802,6 @@ fn check_uses_of_imports() -> Unit raise ElabError {
         }
       }
     }
-  }
-}
-
-///|
-/// The item `x` of the interface was elaborated with the names of the source.
-/// If it mentions one that is not in `types`, those that the interface
-/// declares, then the importer does not know it. (`check_meaning` finds what
-/// it takes for something else.)
-fn private_name(x : String, types : Map[String, Bool]) -> String? {
-  let found : Map[String, Bool] = Map([])
-  fn go(t : Tm) -> Unit {
-    if t is Global(n) {
-      let base = match n.find("::") {
-        Some(k) => n.unsafe_substring(start=0, end=k)
-        None => n
-      }
-      // (an instance is searched for by its type)
-      if is_user_def(n) &&
-        !n.has_prefix("impl$") &&
-        !n.has_prefix("%item") &&
-        !n.has_prefix("%impl") &&
-        !types.contains(base) &&
-        !types.contains(n) {
-        found.set(n, true)
-      }
-    } else {
-      ignore(
-        tm_map(t, x => {
-          go(x)
-          x
-        }),
-      )
-    }
-  }
-
-  guard globals.get(x) is Some(g) else { return None }
-  go(zonk(0, g.ty))
-  match g.kind {
-    GData(di) =>
-      for c in di.cons {
-        if globals.get(c) is Some(g) {
-          go(zonk(0, g.ty))
-        }
-      }
-    GFunc(Some(b), _, _) => go(zonk(0, b))
-    _ => ()
-  }
-  match found.keys().to_array() {
-    [] => None
-    [n, ..] => Some("it mentions " + n + ", which is not in the interface")
-  }
-}
-
-///|
-/// Why the levels of the declaration `d` of the interface, elaborated under
-/// the name `x`, are not those of the source, as the kernel finds them.
-fn level_problem(d : @parser.Decl, x : String) -> String? raise ElabError {
-  match d {
-    DFn(fd) => level_problem_fn(x, fd.name)
-    DDef(_, n, _, _, _) => {
-      k_signature(x, with_body=true)
-      k_body(x)
-      level_problem_fn(x, n, body=true)
-    }
-    DEnum(ed) => level_problem_data(x, ed.name)
-    DStruct(sd) => level_problem_data(x, sd.name)
-    DTrait(td) => level_problem_data(x, td.name)
-    // (see `interface_problem`)
-    _ => None
-  }
-}
-
-///|
-/// Is the type of `x` an instance of that of `n`?
-fn level_problem_fn(
-  x : String,
-  n : String,
-  body~ : Bool = false,
-) -> String? raise ElabError {
-  k_signature(x)
-  k_signature(n)
-  let (e, g) = (kentries[x], kentries[n])
-  let shown = if body && g.body is Some(b) { b } else { g.ty }
-  let other = "in its source, " +
-    (if body { "it is " } else { "its type is " }) +
-    show_tm([], shown)
-  let from = level_goals.length()
-  let first = metas.length()
-  let ls = g.levels.map(_ => fresh_level())
-  let same = (a : Tm, b : Tm) => {
-    k_cxt(x).unify(eval([], a), eval([], subst_levels(b, g.levels, ls)))
-  }
-  try {
-    same(e.ty, g.ty)
-    if body {
-      guard (e.body, g.body) is (Some(a), Some(b)) else { return Some(other) }
-      same(a, b)
-    }
-    solve_level_goals(from, first, [], None)
-  } catch {
-    _ => return Some(other)
-  }
-  None
-}
-
-///|
-/// Do the datatypes `x` and `n` have the same types at the same levels? Their
-/// level parameters may have other names.
-fn level_problem_data(x : String, n : String) -> String? raise ElabError {
-  k_signature(x)
-  k_signature(n)
-  let other = Some("its source has other universe levels")
-  let (e, g) = (kentries[x], kentries[n])
-  guard e.levels.length() == g.levels.length() &&
-    (elab_data(x), elab_data(n)) is (Some(d1), Some(d2)) else {
-    return other
-  }
-  let from = level_goals.length()
-  let first = metas.length()
-  let ls = g.levels.map(_ => fresh_level())
-  let at = (t : Tm) => eval([], subst_levels(t, g.levels, ls))
-  try {
-    k_cxt(x).unify(eval([], e.ty), at(g.ty))
-    for k = 0; k < d1.cons.length(); k = k + 1 {
-      let (c1, c2) = (d1.cons[k], d2.cons[k])
-      guard elab_globals[c1].kind is GCon(ci) else { continue }
-      if !same_fields(
-          eval([], kentries[c1].ty),
-          at(kentries[c2].ty),
-          ci.nparams + ci.nargs,
-        ) {
-        return other
-      }
-    }
-    solve_level_goals(from, first, [], None)
-  } catch {
-    _ => return other
-  }
-  let seen : Array[Level] = []
-  for l in ls {
-    let l = l.resolve()
-    guard l is LMax(0, [(LParam(_), 0)]) && !seen.contains(l) else {
-      return other
-    }
-    seen.push(l)
-  }
-  None
-}
-
-///|
-fn elab_data(n : String) -> DataInfo? {
-  match elab_globals.get(n) {
-    Some({ kind: GData(di), .. }) => Some(di)
-    _ => None
-  }
-}
-
-///|
-/// Why the declaration `d` of the interface is not what the source says. It
-/// is elaborated under the name `x`, with the names of the source, and the
-/// types are compared.
-fn interface_problem(d : @parser.Decl, x : String) -> String? raise ElabError {
-  let not_defined = Some("its source does not define it")
-  match d {
-    DFn(fd) => {
-      guard globals.get(fd.name) is Some(g) else { return not_defined }
-      elab_fn_sig({ ..fd, name: x, })
-      let labels = (n : String) => {
-        param_labels(n).unwrap_or([]).map(l => l.map(l => l.0))
-      }
-      if labels(x) != labels(fd.name) {
-        Some("its source has other labelled parameters")
-      } else if same_type(globals[x].vty, g.vty) {
-        None
-      } else {
-        Some("in its source, its type is " + show_tm([], g.ty))
-      }
-    }
-    // nothing is known of the values of an abstract type, but the importer
-    // takes it for a type of this kind, in the first universe
-    DOpaque(_, n, k) => {
-      guard globals.get(n) is Some(g) else { return not_defined }
-      if is_plain_type(g, k) {
-        None
-      } else {
-        Some("in its source, its type is " + show_tm([], kernel_type(g)))
-      }
-    }
-    DDef(p, n, bs, ty, body) => {
-      guard globals.get(n) is Some(_) else { return not_defined }
-      elab_def_sig(p, x, bs, ty, body)
-      elab_def_body(p, x, body)
-      if same_type(global_val(x), global_val(n)) {
-        None
-      } else {
-        Some("its source defines it as another type")
-      }
-    }
-    DEnum(ed) => {
-      elab_enum({ ..ed, name: x, })
-      for c in ed.cons {
-        let c = { ..c, ret: c.ret.map(t => with_head(t, ed.name, x)), }
-        elab_con(x, c, ed.is_error)
-      }
-      same_data(x, ed.name)
-    }
-    DStruct(sd) => {
-      elab_struct_decl({ ..sd, name: x, })
-      if sd.fields
-        .iter()
-        .any(f => {
-          mut_fields.contains(x + "::" + f.1) !=
-          mut_fields.contains(sd.name + "::" + f.1)
-        }) {
-        return Some("its source has other `mut` fields")
-      }
-      same_data(x, sd.name)
-    }
-    DTrait(td) => {
-      elab_trait({ ..td, name: x, })
-      same_data(x, td.name)
-    }
-    _ => not_defined
-  }
-}
-
-///|
-/// The type `from[..](..)`, for the datatype `to`.
-fn with_head(t : @parser.Expr, from : String, to : String) -> @parser.Expr {
-  match t {
-    EVar(p, n) if n == from => EVar(p, to)
-    EApp(p, h, i, e) => EApp(p, with_head(h, from, to), i, e)
-    ELevels(p, h, ls) => ELevels(p, with_head(h, from, to), ls)
-    _ => t
   }
 }
 
@@ -708,100 +845,9 @@ fn is_plain_type(g : GEntry, k : Int32) -> Bool {
 }
 
 ///|
-fn interface_impl_problem(
-  i : @parser.MbtiImpl,
-  x : String,
-) -> String? raise ElabError {
-  let key = "impl$" + i.trait_name + "$" + impl_head(i.for_ty)
-  guard globals.get(key) is Some(g) else {
-    return Some("its source does not define it")
-  }
-  elab_impl_sig(x, {
-    pos: i.pos,
-    impl_params: i.params,
-    trait_name: i.trait_name,
-    for_ty: i.for_ty,
-    meth: "",
-    params: [],
-    body: EVar(i.pos, "_"),
-  })
-  if same_type(globals[x].vty, g.vty) {
-    None
-  } else {
-    Some("in its source, it is for " + show_tm([], g.ty))
-  }
-}
-
-///|
 fn same_type(a : Val, b : Val) -> Bool {
   unify([], a, b) catch {
     _ => return false
-  }
-  true
-}
-
-///|
-/// Do the datatypes (structs, traits) `a` and `b` have the same parameters,
-/// and constructors with the same names and the same fields?
-fn same_data(a : String, b : String) -> String? {
-  guard data_info(a) is Some(x) && data_info(b) is Some(y) else {
-    return Some("its source does not define it")
-  }
-  if x.is_trait != y.is_trait ||
-    x.is_error != y.is_error ||
-    x.is_prop != y.is_prop ||
-    x.nparams != y.nparams ||
-    x.nindices != y.nindices ||
-    x.fields != y.fields ||
-    x.cons.map(short_name) != y.cons.map(short_name) ||
-    !same_type(globals[a].vty, globals[b].vty) {
-    return Some("its source defines it otherwise")
-  }
-  for k = 0; k < x.cons.length(); k = k + 1 {
-    let (c1, c2) = (x.cons[k], y.cons[k])
-    guard con_info(c1) is Some(i1) && con_info(c2) is Some(i2) else {
-      return Some("its source defines it otherwise")
-    }
-    if i1.nargs != i2.nargs ||
-      i1.nimpl != i2.nimpl ||
-      !same_fields(globals[c1].vty, globals[c2].vty, i1.nparams + i1.nargs) {
-      return Some(
-        "its source has other types for " +
-        (if x.fields is Some(_) { "its fields" } else { short_name(c1) }),
-      )
-    }
-  }
-  None
-}
-
-///|
-/// Do the first `n` binders of two types of constructors have the same types,
-/// and do the constructors give elements with the same indices?
-fn same_fields(a : Val, b : Val, n : Int32) -> Bool {
-  let mut ts : LTypes = []
-  let mut a = a
-  let mut b = b
-  for k = 0; k < n; k = k + 1 {
-    guard (force(a), force(b)) is (VPi(_, i, _, s, f), VPi(_, j, _, t, g)) &&
-      i == j else {
-      return false
-    }
-    unify(ts, s, t) catch {
-      _ => return false
-    }
-    ts = types_push(ts, Some(s))
-    a = inst(f, v_var(k))
-    b = inst(g, v_var(k))
-  }
-  // (of the item and of its source, which have other names)
-  guard (force(a), force(b)) is (VData(_, xs), VData(_, ys)) &&
-    xs.length() == ys.length() else {
-    return false
-  }
-  for k = 0; k < xs.length(); k = k + 1 {
-    unify(ts, xs[k].0, ys[k].0) catch {
-      _ => return false
-    }
   }
   true
 }

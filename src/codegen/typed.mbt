@@ -94,8 +94,8 @@ fn Gen::typed_check(
         Err(_) => raise NotTyped
       }
       ignore(unify_t(tb, r))
-      // `{ x }` would be a record
-      let cb = if is_ident(cb) { "(" + cb + ")" } else { cb }
+      // `{ x }` would be a record (and `moon fmt` drops parentheses)
+      let cb = if is_ident(cb) { "let r_ = " + cb + "\nr_" } else { cb }
       // `() -> T`: no parameter in MoonBit, the variable is `()`
       let (xs, cb) = if unit_only(ps) {
         ([], "let " + xs[0] + " = ()\n" + cb)
@@ -1028,7 +1028,8 @@ fn Gen::typed_term(
         Some(r) => ignore(unify_t(r, tv))
         None => raise NotTyped
       }
-      ("return " + cv, NAny)
+      // (not an expression without the braces: `let x = return y`)
+      ("{\nreturn " + cv + "\n}", NAny)
     }
     // errors are `Value`s (`CRaise(v)`), as in uniform code
     Raise(v) => {

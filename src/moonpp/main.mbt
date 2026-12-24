@@ -181,7 +181,7 @@ fn check_dependencies(
     }
     for im in imported {
       if im.path == path {
-        im.checked = Some(@tt.check_interface(im))
+        im.meanings = Some(@tt.package_meanings(im.path))
       }
     }
   }

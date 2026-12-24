@@ -42,6 +42,7 @@ fn check_block(
             _ => "_"
           }
           let effects = run_effects.length()
+          let lambdas = lambda_effects.length()
           let (t, a) = match ty {
             Some(ty) => {
               let a = c.eval(check_type(c, ty))
@@ -54,6 +55,11 @@ fn check_block(
             cxt.bind_loose(x, a)
           } else {
             cxt.define_local(x, a, cxt.eval(t))
+          }
+          let c2 = if acts_silently(cxt, effects, lambdas) {
+            { ..c2, acting: push1(cxt.acting, cxt.lvl), }
+          } else {
+            c2
           }
           let (r, rty) = check_block(c2, rest, goal)
           (Let(x, cxt.quote(a), t, r), rty)
@@ -222,7 +228,7 @@ fn check_block(
     SWhile(p, cond, body) => {
       let c = cxt.at(p)
       let tc = check(c, cond, bool_ty())
-      let tb = check({ ..c, in_loop: true, }, body, unit_ty())
+      let tb = check_loop_body(c, body)
       let (r, rty) = check_block(cxt, rest, goal)
       (Seq(While(tc, tb, Lit(LUnit)), r), rty)
     }
@@ -244,7 +250,7 @@ fn check_block(
       for k = 0; k < lets.length(); k = k + 1 {
         cb = cb.bind(lets[k].0, c.types[c.lvl - lets.length() + k])
       }
-      let mut tb = check({ ..cb, in_loop: true, }, body, unit_ty())
+      let mut tb = check_loop_body(cb, body)
       for k = lets.length() - 1; k >= 0; k = k - 1 {
         // under the variables and the copies 0 .. k-1: variable `k` is n-1
         let (x, a, _) = lets[k]
@@ -540,4 +546,13 @@ fn desugar_stmts(stmts : Array[@parser.Stmt]) -> @parser.Expr {
     inner = monad_bind(p, m, pat_lam(p, PVar(p, x), inner))
   }
   inner
+}
+
+///|
+/// The body of a loop (`break` and `continue` do not leave more than it).
+fn check_loop_body(cxt : Cxt, body : @parser.Expr) -> Tm raise ElabError {
+  let before = run_effects.length()
+  let t = check({ ..cxt, in_loop: true, }, body, unit_ty())
+  forget_effects(before, e => e is Breaks)
+  t
 }
