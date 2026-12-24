@@ -162,6 +162,7 @@ fn main {
   `Option` 或数组，或者作为实参传给别的函数，也是如此。
 - 函数带有 trait 约束的类型参数（`fn[T : Show] f(x : T)`）或 trait 对象时，它的方法可能读取可变的内容，所以
   `let a = x.to_string()` 每次得到新的未知数。类型已知时，方法仍然可以计算。
+- 由这样的计算得到的常量（`let c = counter()`）在类型中也是未知数，`c` 只等于它自己。
 - 匹配这样的值时，值只读取一次，所以 `match (x, f(), x) { .. }` 中的两个 `x` 不一定相同，需要写出所有情形。
 - 类型中不计算 `hash`：解释器与编译后的程序给出的哈希不同。
 - 同样的原因，把这样的 lambda 传给一个假定参数是纯函数的函数时，不会报错：`f(()) === f(())` 的证明在运行时
@@ -179,16 +180,17 @@ error: a package with #extension(safe) can only import packages with #extension(
 moonbitlang/core/math is a MoonBit package, which has no such checks
 ```
 
-导入的包的接口（`.mbti`）会与它的源码比较，只导入两者相同的部分。使用其他部分时，错误会说明原因：接口是旧的，
-或者少了一个是证明的参数，因为接口里证明已经擦除。带有这种参数的函数目前不能被其他安全的包使用。宇宙层级也要
-相同；提到包的私有类型或函数的项不导入，提到另一个包的类型时，要一起导入那个包，除非那个类型在 `Type` 中，
-这时它是抽象类型。
-
-导入者对一项的理解还必须与它自己的包相同。如果它依赖接口中没有的东西，例如私有的 `impl`，使用它就是错误：
+导入的包的每一项，从接口（`.mbti`）读出的含义都要与源码中的比较，包括宇宙层级、标签参数的默认值和 `impl` 用到的
+其他实例。不同的项不能使用，错误会说明原因：
 
 ```text
-error: bad uses @lib.W, which cannot be imported: its interface does not say what it means in its package
+error: bad uses @lib.W, which cannot be imported: the interface (.mbti) of its package does not say what it is
+(it mentions @lib.not, which is not in the interface)
 ```
+
+常见的原因有三种：接口是旧的，重新生成即可；它提到包的私有类型、函数或 `impl`，把它们改成公开的；它少了一个是证明的
+参数，因为编译器生成的接口里证明已经擦除，带有这种参数的函数目前不能被其他安全的包使用。提到另一个包的类型时，要
+一起导入那个包，除非那个类型在 `Type` 中，这时它是抽象类型。
 
 打开了 `cubical` 的包与没有打开的包不能互相导入，因为泛等公理与 K 规则矛盾。一起检查的包，用到同一个包时必须是
 同一个版本（目录）。

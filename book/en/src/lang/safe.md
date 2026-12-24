@@ -170,6 +170,8 @@ fn main {
 - In a function that takes a type with a trait bound (`fn[T : Show] f(x : T)`) or a trait object, the methods of
   the trait may read something mutable, so `let a = x.to_string()` gives a new unknown each time. The methods of
   a type that is known are computed.
+- A constant that comes from such a computation (`let c = counter()`) is also unknown in types: `c` only equals
+  itself.
 - A match reads such a value once, so the two `x` in `match (x, f(), x) { .. }` may differ, and all the cases
   have to be written.
 - Types do not compute `hash`: the interpreter and compiled programs give different hashes.
@@ -191,19 +193,20 @@ error: a package with #extension(safe) can only import packages with #extension(
 moonbitlang/core/math is a MoonBit package, which has no such checks
 ```
 
-The interface of the imported package (`.mbti`) is compared with its source, and only what is the same in both
-is imported. If you use something else, the error says why: the interface may be old, or it lacks a parameter
-that is a proof, as proofs are erased in it. A function with such a parameter cannot be used by other safe
-packages yet. The universe levels must be the same as well. Items that mention private types or functions of
-the package are not imported. If they mention a type of another package, import that package too, unless the
-type is in `Type`: then it is an abstract type.
-
-The importer must also read an item as its own package does. If it depends on something that the interface
-leaves out, such as a private `impl`, a use of it is an error:
+What the interface (`.mbti`) says about each item of the imported package is compared with what it is in the
+source, including its universe levels, the defaults of labelled parameters, and the other instances that an
+`impl` uses. If they differ, the item cannot be used, and the error says why:
 
 ```text
-error: bad uses @lib.W, which cannot be imported: its interface does not say what it means in its package
+error: bad uses @lib.W, which cannot be imported: the interface (.mbti) of its package does not say what it is
+(it mentions @lib.not, which is not in the interface)
 ```
+
+There are three common reasons. The interface is old: generate it again. The item mentions a private type,
+function or `impl` of the package: make it public. Or the item lacks a parameter that is a proof, as proofs are
+erased in the interfaces that the compiler generates: a function with such a parameter cannot be used by other
+safe packages yet. If an item mentions a type of another package, import that package too, unless the type is
+in `Type`: then it is an abstract type.
 
 A package with `cubical` and one without it cannot import each other, as univalence contradicts the K rule. All
 the packages that are checked together must use the same version (directory) of a package.
