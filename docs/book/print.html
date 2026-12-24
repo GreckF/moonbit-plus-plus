@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-a83a4dbb.js";
+            window.path_to_searchindex_js = "searchindex-1e7436b3.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-2f7a5de3.js"></script>
@@ -1605,6 +1605,8 @@ fn main {
 size-change 原理，所以 Ackermann 函数和归并都能通过。局部递归函数、方法和 <code>impl</code> 也在检查范围内。
 <code>impl</code> 的方法把 <code>impl</code> 自己传给泛型函数（在 <code>b</code> 中调用 <code>twice(self)</code>，而 <code>twice</code> 只用到方法 <code>a</code>）时，检查器
 认为所有方法都会被调用，可能因此拒绝；这时把用到的方法直接写在 <code>b</code> 里。</p>
+<p>在 <code>cubical</code> 中，“一部分”的类型还必须在函数签名中就是数据类型，不能是类型变量：类型之间的路径可以说明一部分的
+类型就是整体的类型。</p>
 <p>在数上递归（<code>f(n - 1)</code>，<code>n : Int</code>）不会被接受，因为 <code>Int</code> 没有“部分”。可以改用 <code>Nat</code> 或循环，或者写
 <code>#partial</code>：</p>
 <pre><code class="language-moonbit">#extension(safe)
@@ -1682,6 +1684,8 @@ fn main {
 <pre><code class="language-text">error: a package with #extension(safe) can only import packages with #extension(safe), but
 moonbitlang/core/math is a MoonBit package, which has no such checks
 </code></pre>
+<p>导入的包的接口（<code>.mbti</code>）会与它的源码比较，只导入两者相同的部分。使用其他部分时，错误会说明原因：接口是旧的，
+或者少了一个是证明的参数，因为接口里证明已经擦除。带有这种参数的函数目前不能被其他安全的包使用。</p>
 <p>需要用到 MoonBit 包时，把证明和算法放在安全的包里，由另一个不安全的包导入它。</p>
 <h2 id="与其他特性的关系"><a class="header" href="#与其他特性的关系">与其他特性的关系</a></h2>
 <div class="table-wrapper">
@@ -1706,7 +1710,8 @@ moonbitlang/core/math is a MoonBit package, which has no such checks
 <h2 id="可信的部分"><a class="header" href="#可信的部分">可信的部分</a></h2>
 <p>这些检查没有经过机器验证。结论依赖于类型检查器本身的正确性，其中覆盖检查、效应行和路径构造子的边界只检查
 一次；此外还依赖 Prelude 中关于基本类型的公理（如 <code>==</code> 与 <code>===</code> 一致）和几个人工审查过的数值递归函数。
-对于导入的包，类型来自它的 <code>.mbti</code>，所以这个文件必须是最新的。</p>
+对于导入的包，接口（<code>.mbti</code>）
+与源码比较，不必相信它。</p>
 <p>设计理由见仓库中的 <code>doc/mbtpp/safe.md</code>。</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="trait"><a class="header" href="#trait">trait</a></h1>
@@ -2186,6 +2191,8 @@ fn main {
 <li>函数只在参数已知不抛出时展开。<code>const0(head(xs))</code> 中 <code>xs</code> 是变量，无法确定 <code>head(xs)</code> 是否
 抛出，所以这个调用不展开，<code>const0(head(xs)) === 0</code> 不能用 <code>Refl</code> 证明。变量总是代表值，
 <code>const0(x) === 0</code> 可以。</li>
+<li>调用类型带 <code>raise</code> 的变量 <code>u : () -&gt; Int raise E</code>，或字段、trait 的方法，在知道是哪个函数之前也无法确定是否
+抛出，所以 <code>try { let _ = u(); 1 } catch { _ =&gt; 0 }</code> 不等于 <code>1</code>。</li>
 <li><code>raise e</code> 与任何构造子和字面量都不同；<code>raise e1</code> 与 <code>raise e2</code> 相等当且仅当 <code>e1</code> 与 <code>e2</code> 相等。</li>
 <li>会抛出的调用和 <code>raise e</code> 只能写在类型中，例如引理的结论 <code>head(Nil) === raise Empty</code>。证明本身
 是纯的项，不能调用会抛出的函数，所以证明中造不出错误，逻辑不会因此不一致。</li>
@@ -3302,7 +3309,8 @@ fn[A : Type, R : (A, A) -&gt; Type] effective_set(x : Quotient(A, R), y : Quotie
 <h1 id="prelude"><a class="header" href="#prelude">Prelude</a></h1>
 <p>每个程序都自动加载 Prelude（<code>moonpp --no-prelude</code> 可以关闭）。程序中与 Prelude 的类型或 trait 同名的
 声明取代它：Prelude 中这个类型的方法、实例和用到它的定义都不再存在（例如自己定义的 <code>HashMap</code>）。
-同名的函数只在程序中取代它，Prelude 的其余部分仍使用原来的函数。内置类型（下表第一行）不能重新声明。</p>
+同名的函数只在程序中取代它，Prelude 的其余部分仍使用原来的函数。内置类型（下表第一行）不能重新声明。
+一个包中每个名字只能声明一次。</p>
 <div class="table-wrapper">
 <table>
 <thead>

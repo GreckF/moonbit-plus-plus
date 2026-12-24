@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-f8e4f050.js";
+            window.path_to_searchindex_js = "../searchindex-d0c14e5f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -299,6 +299,8 @@ is a value. Implicit arguments are erased at run time and do not propagate error
 is a variable, so whether <code>head(xs)</code> raises is unknown: the call is not unfolded, and
 <code>const0(head(xs)) === 0</code> cannot be proved by <code>Refl</code>. Variables always stand for values, so
 <code>const0(x) === 0</code> can.</li>
+<li>A call of a variable <code>u : () -&gt; Int raise E</code>, of a field or of a trait method may raise until it is known
+which function it is, so <code>try { let _ = u(); 1 } catch { _ =&gt; 0 }</code> is not equal to <code>1</code>.</li>
 <li><code>raise e</code> differs from every constructor and literal; <code>raise e1</code> equals <code>raise e2</code> exactly when <code>e1</code>
 equals <code>e2</code>.</li>
 <li>Raising calls and <code>raise e</code> can only be written in types, as in the statement
