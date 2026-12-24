@@ -125,6 +125,8 @@ The rules follow call-by-value evaluation at run time:
   is a variable, so whether `head(xs)` raises is unknown: the call is not unfolded, and
   `const0(head(xs)) === 0` cannot be proved by `Refl`. Variables always stand for values, so
   `const0(x) === 0` can.
+- A call of a variable `u : () -> Int raise E`, of a field or of a trait method may raise until it is known
+  which function it is, so `try { let _ = u(); 1 } catch { _ => 0 }` is not equal to `1`.
 - `raise e` differs from every constructor and literal; `raise e1` equals `raise e2` exactly when `e1`
   equals `e2`.
 - Raising calls and `raise e` can only be written in types, as in the statement

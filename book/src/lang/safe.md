@@ -72,6 +72,9 @@ size-change 原理，所以 Ackermann 函数和归并都能通过。局部递归
 `impl` 的方法把 `impl` 自己传给泛型函数（在 `b` 中调用 `twice(self)`，而 `twice` 只用到方法 `a`）时，检查器
 认为所有方法都会被调用，可能因此拒绝；这时把用到的方法直接写在 `b` 里。
 
+在 `cubical` 中，“一部分”的类型还必须在函数签名中就是数据类型，不能是类型变量：类型之间的路径可以说明一部分的
+类型就是整体的类型。
+
 在数上递归（`f(n - 1)`，`n : Int`）不会被接受，因为 `Int` 没有“部分”。可以改用 `Nat` 或循环，或者写
 `#partial`：
 
@@ -164,6 +167,9 @@ error: a package with #extension(safe) can only import packages with #extension(
 moonbitlang/core/math is a MoonBit package, which has no such checks
 ```
 
+导入的包的接口（`.mbti`）会与它的源码比较，只导入两者相同的部分。使用其他部分时，错误会说明原因：接口是旧的，
+或者少了一个是证明的参数，因为接口里证明已经擦除。带有这种参数的函数目前不能被其他安全的包使用。
+
 需要用到 MoonBit 包时，把证明和算法放在安全的包里，由另一个不安全的包导入它。
 
 ## 与其他特性的关系
@@ -185,6 +191,7 @@ moonbitlang/core/math is a MoonBit package, which has no such checks
 
 这些检查没有经过机器验证。结论依赖于类型检查器本身的正确性，其中覆盖检查、效应行和路径构造子的边界只检查
 一次；此外还依赖 Prelude 中关于基本类型的公理（如 `==` 与 `===` 一致）和几个人工审查过的数值递归函数。
-对于导入的包，类型来自它的 `.mbti`，所以这个文件必须是最新的。
+对于导入的包，接口（`.mbti`）
+与源码比较，不必相信它。
 
 设计理由见仓库中的 `doc/mbtpp/safe.md`。

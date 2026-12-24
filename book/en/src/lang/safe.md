@@ -76,6 +76,9 @@ When a method of an `impl` passes that `impl` to a generic function (`b` calls `
 uses the method `a`), the checker assumes that all its methods are called, and may reject it; write the calls
 in `b` itself then.
 
+With `cubical`, a part must also have a type that is a datatype in the signature of the function, not a type
+variable: a path between types may say that the type of a part is the type of the whole.
+
 Recursion on numbers (`f(n - 1)` with `n : Int`) is not accepted, as an `Int` has no "parts". Use `Nat` or a
 loop, or write `#partial`:
 
@@ -172,6 +175,11 @@ error: a package with #extension(safe) can only import packages with #extension(
 moonbitlang/core/math is a MoonBit package, which has no such checks
 ```
 
+The interface of the imported package (`.mbti`) is compared with its source, and only what is the same in both
+is imported. If you use something else, the error says why: the interface may be old, or it lacks a parameter
+that is a proof, as proofs are erased in it. A function with such a parameter cannot be used by other safe
+packages yet.
+
 When you need a MoonBit package, put the proofs and algorithms in a safe package, and import that from another
 package that is not safe.
 
@@ -195,6 +203,7 @@ package that is not safe.
 The checks are not machine-verified. The claim rests on the type checker itself being correct, where coverage,
 effect rows and the boundaries of path constructors are only checked once; and on the axioms of the Prelude
 about basic types (such as `==` agreeing with `===`) and a few recursive functions on numbers, which were
-reviewed by hand. For an imported package, the types are those of its `.mbti`, so this file must be up to date.
+reviewed by hand. The interface (`.mbti`) of an imported package is compared with
+its source, so it need not be trusted.
 
 The design is explained in `doc/mbtpp/safe.md` in the repository.

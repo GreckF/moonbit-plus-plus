@@ -5,6 +5,7 @@ declaration of the program with the name of a Prelude type or trait replaces it:
 methods and instances of that type, and its definitions using it, are gone (your own `HashMap`,
 say). A function of the same name replaces the Prelude's only in the program: the rest of the Prelude
 keeps using the original. The built-in types (the first row below) cannot be declared again.
+In a package, each name is declared once.
 
 | Name | Description |
 | --- | --- |
