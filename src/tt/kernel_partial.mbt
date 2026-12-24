@@ -136,7 +136,13 @@ fn inhabited(c : Cxt, ty0 : Val, depth : Int32) -> Bool {
       _
     ) => true
     VData("Code", [(a, _)]) => inhabited(c, a, depth + 1)
-    VData("%PathP", [(_, _), (x, _), (y, _)]) => c.try_unify(x, y)
+    // a constant path, if the line of types is constant (`x` in a line from
+    // `A` to `B` may be sent to another element than `x`)
+    VData("%PathP", [(line, _), (x, _), (y, _)]) =>
+      !var_exists(c.bind("i", interval()).quote(ap(line, v_var(c.lvl))), 0, ix => {
+        ix == 0
+      }) &&
+      c.try_unify(x, y)
     VData(d, sp) =>
       match data_info(d) {
         Some(di) =>

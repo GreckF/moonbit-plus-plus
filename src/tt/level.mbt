@@ -30,6 +30,11 @@ pub(all) enum Level {
   /// composition (the interval, `IsOne(phi)`, `Extension(..)`, and the
   /// functions of these). A variable cannot stand for one of them.
   LPre
+  /// The universe of `PreType` and of the functions into it. It cannot be
+  /// written, and no variable has such a type: `PreType` is closed under
+  /// functions from any type, so if it were in itself, or if one could take
+  /// functions from a type that it is in, there would be a paradox.
+  LPreType
 } derive(Eq, Debug)
 
 ///|
@@ -78,7 +83,8 @@ fn level_var(x : LVar) -> Level {
 ///|
 fn Level::succ(self : Level, k : Int32) -> Level {
   match self {
-    LAny | LPre => self
+    LAny => self
+    LPre | LPreType => LPreType
     LMax(n, atoms) =>
       level_norm(
         // (`max(0, x + 1)`: the 0 stands for nothing)
@@ -95,6 +101,7 @@ fn Level::succ(self : Level, k : Int32) -> Level {
 ///|
 fn Level::max(self : Level, other : Level) -> Level {
   match (self, other) {
+    (LPreType, _) | (_, LPreType) => LPreType
     (LPre, _) | (_, LPre) => LPre
     (LAny, _) | (_, LAny) => LAny
     (LMax(n, a), LMax(m, b)) => level_norm(if n > m { n } else { m }, a + b)
@@ -105,7 +112,7 @@ fn Level::max(self : Level, other : Level) -> Level {
 /// Replace the variables of a level.
 fn Level::subst(self : Level, f : (LVar) -> Level?) -> Level {
   match self {
-    LAny | LPre => self
+    LAny | LPre | LPreType => self
     LMax(n, atoms) => {
       let mut out = LMax(n, [])
       for a in atoms {
@@ -124,7 +131,7 @@ fn Level::subst(self : Level, f : (LVar) -> Level?) -> Level {
 ///|
 fn Level::has_var(self : Level, p : (LVar) -> Bool) -> Bool {
   match self {
-    LAny | LPre => false
+    LAny | LPre | LPreType => false
     LMax(_, atoms) => atoms.iter().any(a => p(a.0))
   }
 }
@@ -134,6 +141,7 @@ pub fn Level::show(self : Level) -> String {
   match self {
     LAny => "_"
     LPre => "pre"
+    LPreType => "pre + 1"
     LMax(n, atoms) => {
       let parts = atoms.map(a => {
         let x = match a.0 {
@@ -165,6 +173,7 @@ pub fn show_universe(l : Level) -> String {
   match l {
     LAny | LMax(0, []) => "Type"
     LPre => "PreType"
+    LPreType => "the universe of `PreType`"
     _ => "Type(" + l.show() + ")"
   }
 }

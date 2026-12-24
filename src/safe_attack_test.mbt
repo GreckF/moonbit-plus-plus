@@ -587,7 +587,7 @@ test "safe, attack: types without transport" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: in f: a match on a higher inductive type has a type in `PreType` (the interval, `Partial`, `Extension`), which has no transport
+      #|t.mbtpp:3:1: error: in f: a match on a higher inductive type or on a type with indices has a type in `PreType` (the interval, `Partial`, `Extension`), which has no transport
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -2367,6 +2367,390 @@ test "safe, attack: `ctl` handlers in types" {
     ),
     content=(
       #|ok
+    ),
+  )
+}
+
+///|
+/// `i || !i` is `i1` at both ends of `i`, but only the elements of types with
+/// transport are equal then.
+test "safe, attack: boundary separation of dimensions" {
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|fn[A : Type] total(u : Partial(i1, A)) -> A {
+        #|  hcomp[A]((_) => u, _)
+        #|}
+        #|fn line(i : I) -> Bool {
+        #|  let u : Partial(i || !i, Bool) = [i = i0 => true, i = i1 => false]
+        #|  total(u)
+        #|}
+        #|fn tf() -> Path(true, false) {
+        #|  (i) => line(i)
+        #|}
+        #|lemma no(p : true === false) -> False {
+        #|  match p { }
+        #|}
+        #|lemma bad() -> False {
+        #|  no(Path::to_id(tf()))
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:9: error: type mismatch
+      #|  expected: (IsOne(i1)) -> Bool
+      #|  actual:   Partial(i || !i, Bool)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|fn[A : Type] total(u : Partial(i1, A)) -> A { hcomp[A]((_) => u, _) }
+        #|fn P(b : Bool, i : I) -> PreType { match b { true => Partial(i || !i, Bool); false => Partial(i1, Bool) } }
+        #|fn line(b : Bool, i : I, u : P(b, i)) -> P(b, i1) { u }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:53: error: type mismatch
+      #|  expected: P(b, i1)
+      #|  actual:   P(b, i)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|fn[A : Type] total(u : Partial(i1, A)) -> A { hcomp[A]((_) => u, _) }
+        #|fn sep(A : Type, x : A, y : A, p : Path(x, y), q : Path(x, y)) -> Path(p, q) { (i) => p }
+        #|fn lam(A : Type, p : (I) -> A, q : Path(p(i0), p(i1))) -> Path((b : Bool) => p(i0), (b : Bool) => p(i1)) { (i) => (b) => q(i) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The elements of a datatype move along its indices: these are not dimensions,
+/// and matches on them give types with transport.
+test "safe, attack: matches into `PreType`" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Empty { }
+        #|enum E : I -> Type {
+        #|  A : E(i0)
+        #|}
+        #|fn a1() -> E(i1) {
+        #|  transp((i) => E(i), i0, E::A)
+        #|}
+        #|fn f(i : I, e : E(i)) -> Partial(i, Empty) {
+        #|  match e { A => [] }
+        #|}
+        #|fn[A : Type] total(u : Partial(i1, A)) -> A {
+        #|  hcomp[A]((_) => u, _)
+        #|}
+        #|fn empty() -> Empty {
+        #|  total(f(i1, a1()))
+        #|}
+        #|lemma bad() -> False {
+        #|  match empty() { }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in E: an index of a datatype has a type in `PreType` (the interval, `Partial`, `Extension`), which has no transport
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|enum Empty { }
+        #|enum E : I -> Type {
+        #|  A : E(i0)
+        #|}
+        #|fn a1() -> E(i1) {
+        #|  transp((i) => E(i), i0, E::A)
+        #|}
+        #|fn f(i : I, e : E(i)) -> Partial(i, Empty) {
+        #|  match e { A => [] }
+        #|}
+        #|fn[A : Type] total(u : Partial(i1, A)) -> A {
+        #|  hcomp[A]((_) => u, _)
+        #|}
+        #|fn empty() -> Empty {
+        #|  total(f(i1, a1()))
+        #|}
+        #|lemma bad() -> False {
+        #|  match empty() { }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in E: an index of a datatype has a type in `PreType` (the interval, `Partial`, `Extension`), which has no transport
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|fn[A : Type, x : A, y : A] f(e : x === y, i : I, B : (A) -> Type, u : Partial(i, B(x))) -> Partial(i, B(y)) { match e { Refl => u } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in f: a match on a higher inductive type or on a type with indices has a type in `PreType` (the interval, `Partial`, `Extension`), which has no transport
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum EqT[A : Type(1)] : Partial(i1, Type(1)) -> Prop {
+        #|  R : EqT[A]((_) => A)
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in EqT: an index of a datatype has a type in `PreType` (the interval, `Partial`, `Extension`), which has no transport
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// The ends of a path in a line of types can be equal and not connected.
+test "safe, attack: partial functions that give a `PathP`" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|let swap : Iso(Bool, Bool) = {
+        #|  f: (b) => not(b),
+        #|  g: (b) => not(b),
+        #|  right: (b) => match b { true => (_) => true; false => (_) => false },
+        #|  left: (b) => match b { true => (_) => true; false => (_) => false },
+        #|}
+        #|fn sw(i : I) -> Type { Equiv::ua(Equiv::from_iso(swap))(i) }
+        #|#partial
+        #|fn p() -> PathP((i) => sw(i), true, true) { p() }
+        #|fn q() -> Path(false, true) {
+        #|  (i) => transp((j) => sw(i || j), i, p()(i))
+        #|}
+        #|lemma no(e : false === true) -> False { match e { } }
+        #|lemma bad() -> False { no(Path::to_id(q())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:1: error: in p: it is partial, and the type (Unit) -> PathP((i) => sw(i), true, true) is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|#partial
+        #|fn f(x : Int) -> PathP((_) => Int, x, x) { f(x) }
+        #|#partial
+        #|fn g(x : Int) -> Path(x, x) { g(x) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// `PreType` is not in `PreType`: it is closed under functions from any type
+/// (Hurkens' paradox).
+test "safe, attack: `PreType` in `PreType`" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|fn D0() -> PreType { Partial(i1, Unit) }
+        #|fn d0() -> D0() { (_) => () }
+        #|fn V(b : Bool) -> PreType { match b { true => PreType; false => D0() } }
+        #|fn El(b : Bool, X : V(b)) -> PreType { match b { true => X; false => D0() } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in V: type mismatch
+      #|  expected: PreType
+      #|  actual:   the universe of `PreType`
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|trait T { ty(Self) -> PreType }
+        #|enum A { A }
+        #|impl T for A with ty(x) { PreType }
+        #|fn[X : T] f(x : X) -> Bool { true }
+        #|fn g() -> Bool { f(A::A) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in T::mk: an argument of T::mk has a type in `PreType` (the interval, `Partial`, `Extension`), which has no transport
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|fn[A : Type(1)] id(x : A) -> A { x }
+        #|fn V(b : Bool) -> PreType { id(PreType) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in V: type mismatch
+      #|  expected: Type(1)
+      #|  actual:   the universe of `PreType`
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|fn T(n : Nat) -> PreType { match n { Z => IsOne(i1); S(m) => (T(m)) -> IsOne(i1) } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// Running code twice may give two values: it may read arrays.
+test "safe, attack: the values of unknown code" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct P { a : Bool; b : Bool; p : a === b }
+        #|fn gen(c : Code[Bool]) -> Code[P] {
+        #|  code { { a: ${c}, b: ${c}, p: Refl } }
+        #|}
+        #|fn f(xs : Array[Bool]) -> P {
+        #|  ${ gen(code { { xs[0] = !xs[0]; xs[0] } }) }
+        #|}
+        #|fn use(a : Bool, b : Bool, p : a === b) -> String {
+        #|  match a {
+        #|    true => match b { true => "both true"; false => match p { } }
+        #|    false => match b { false => "both false"; true => match p { } }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in gen: type mismatch
+      #|  expected: <unknown $c> === <unknown $c>
+      #|  actual:   $c === $c
+      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct P { a : Bool; b : Bool; p : a === b }
+        #|fn g(c : Code[Bool]) -> P { { a: c.run(), b: c.run(), p: Refl } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in g: type mismatch
+      #|  expected: <unknown Code::run(c)> === <unknown Code::run(c)>
+      #|  actual:   Code::run(c) === Code::run(c)
+      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn inc(c : Code[Int]) -> Code[Int] { code { ${c} + 1 } }
+        #|lemma inc_run(c : Code[Int]) -> inc(c).run() === c.run() + 1 { Refl }
+        #|struct P { a : Int; b : Int; p : a === b }
+        #|fn g(c : Code[Int]) -> P { let x = c.run()
+        #|  { a: x, b: x, p: Refl } }
+        #|fn h(c : Code[Int]) -> Code[P] { code { { let x = ${c}
+        #|  { a: x, b: x, p: Refl } } } }
+        #|fn k() -> P { { a: ${inc(code { 2 })}, b: ${inc(code { 2 })}, p: Refl } }
+        #|fn m() -> P { ${h(code { 5 })} }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The boundaries of a match in a type are checked if the program has only types;
+/// a case for a face that is never true needs no type.
+test "safe, cubical: boundaries in types, and cases that never apply" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Circle { Base; Loop : Path(Circle::Base, Circle::Base) }
+        #|enum K(c : Circle) { K(match c { Base => Int; Loop(i) => Bool }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:24: error: the case of Loop(i) does not agree with its boundary when i = i0:
+      #|  expected: Int
+      #|  actual:   Bool
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|struct S { t : Type }
+        #|fn back(a : S, b : S, p : Path(a, b), x : b.t) -> a.t { transport(p.cong((x) => x.t).sym(), x) }
+        #|fn f(e : Equiv(S, S), s : S, x : e.f(s).t, h : (transport(Equiv::ua(e), s).t) -> Int) -> Int {
+        #|  h(transport(Equiv::ua_beta(e, s).cong((x) => x.t).sym(), x))
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// Only the impls that `derive` makes can be partial without `#partial`.
+test "safe: an impl on the line of a `derive`" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|trait Tr { m(Self) -> Nat }
+        #|enum B { B } derive(Eq); impl Tr for B with m(self) { S(self.m()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:26: error: cannot show that impl Tr for B terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
     ),
   )
 }

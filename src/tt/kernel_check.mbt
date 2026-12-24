@@ -9,6 +9,8 @@ priv enum KSort {
   KProp
   /// `PreType`: no transport nor composition.
   KPre
+  /// The universe of `PreType`: only for the results of functions.
+  KPreType
 }
 
 ///|
@@ -109,6 +111,7 @@ fn k_sort(c : Cxt, t : Tm) -> (Tm, KSort) raise ElabError {
     VU(l) =>
       match l.resolve() {
         LPre => (t, KPre)
+        LPreType => (t, KPreType)
         l => (t, KType(l))
       }
     VProp => (t, KProp)
@@ -123,27 +126,18 @@ fn sort_val(s : KSort) -> Val {
     KType(l) => VU(l)
     KProp => VProp
     KPre => VU(LPre)
+    KPreType => VU(LPreType)
   }
 }
 
 ///|
 /// Elements of types without transport can only be passed to functions.
 fn k_no_pre(c : Cxt, s : KSort, what : String) -> Unit raise ElabError {
-  if s is KPre && checks.val.universes {
+  if s is (KPre | KPreType) && checks.val.universes {
     c.fail(
       what +
       " has a type in `PreType` (the interval, `Partial`, `Extension`), which has no transport",
     )
-  }
-}
-
-///|
-/// Is `v` a type of functions into `PreType`?
-fn into_pre(lvl : Int32, v : Val) -> Bool {
-  match force(v) {
-    VU(LPre) => true
-    VPi(_, _, _, _, cl) => into_pre(lvl + 1, inst(cl, v_var(lvl)))
-    _ => false
   }
 }
 
@@ -278,13 +272,14 @@ fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       }
       let (a, s1) = k_sort(c, a)
       let av = c.eval(a)
-      if into_pre(c.lvl, av) {
+      if s1 is KPreType {
         c.fail(
           "`PreType` can only be the result of a function, not the type of a parameter",
         )
       }
       let (b, s2) = k_sort(c.bind(x, av), b)
       let s = match (s1, s2) {
+        (KPreType, _) | (_, KPreType) => VU(LPreType)
         (KPre, _) if is_interval(av) => sort_val(s2)
         (KPre, _) | (_, KPre) => VU(LPre)
         (_, KProp) => VProp
@@ -607,7 +602,7 @@ fn k_apply(
             k_value(c, x, dom, run)
           },
         )
-        if performs(r) {
+        if performs(r) || runs_unknown_code(c, t) {
           krun.val.unknown = true
         }
         if force(r) is VRaises(_, _) {
@@ -653,6 +648,22 @@ fn k_check(c : Cxt, t : Tm, ty0 : Val) -> Tm raise ElabError {
       ])
     }
     Global("%nil") if ty is VPi(_, _, _, _, _) => t
+    App(App(App(App(Global("%sys"), f, _), u, _), rest, _), o, i) => {
+      let o = k_check(c, o, VData("%IsOne", [(c.eval(f), Expl)])) catch {
+        _ => o
+      }
+      let dom = VData("%IsOne", [(i1(), Expl)])
+      let pty = VPi("_", Expl, true, dom, native(_ => ty))
+      App(k_system(c, f, u, rest, pty), o, i)
+    }
+    // the empty system applied to a proof of a face that is never true
+    App(Global("%nil"), o, i) => {
+      let (o, oty) = k_infer(c, o)
+      guard force(oty) is VData("%IsOne", [(phi, _)]) && never_true(c, phi) else {
+        c.fail("the system has no case for " + c.show(oty))
+      }
+      App(t, o, i)
+    }
     App(App(App(Global("%sys"), f, _), u, _), rest, _) if ty
       is VPi(_, _, _, _, _) => k_system(c, f, u, rest, ty)
     App(Lam(x, _, _, b), a, _) => {
@@ -869,21 +880,32 @@ fn k_match(
 }
 
 ///|
-/// The elements of a higher inductive type are also compositions, so a
-/// function of them has to have compositions in its result.
+/// The elements of a higher inductive type are also compositions, and those
+/// of a datatype with indices are also transported along them, so a function
+/// of them has to have compositions and transport in its result.
 fn k_no_pre_match(
   c : Cxt,
   cls : Array[Clause],
   sort : () -> KSort raise ElabError,
 ) -> Unit raise ElabError {
-  letrec path = (p : CPat) => {
+  if !cubical() {
+    return
+  }
+  letrec moves = (p : CPat) => {
     match p {
-      CPCon(con, ps) => path_cons.contains(k_base(con)) || ps.iter().any(path)
+      CPCon(con, ps) =>
+        path_cons.contains(k_base(con)) ||
+        (data_info(con_data(con)) is Some(di) && di.nindices > 0) ||
+        ps.iter().any(moves)
       _ => false
     }
   }
-  if cls.iter().any(cl => cl.pats.iter().any(path)) {
-    k_no_pre(c, sort(), "a match on a higher inductive type")
+  if cls.iter().any(cl => cl.pats.iter().any(moves)) {
+    k_no_pre(
+      c,
+      sort(),
+      "a match on a higher inductive type or on a type with indices",
+    )
   }
 }
 

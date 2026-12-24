@@ -449,6 +449,7 @@ pub(all) enum Level {
   LAny
   LMax(Int32, Array[(LVar, Int32)])
   LPre
+  LPreType
 } derive(Eq, @debug.Debug)
 pub fn Level::equal(Self, Self) -> Bool
 pub fn Level::not_equal(Self, Self) -> Bool

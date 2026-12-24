@@ -15,7 +15,8 @@ fn k_line(c : Cxt, t : Tm) -> (Tm, Val, Level) raise ElabError {
       match s {
         KType(l2) => k_unify(c2, VU(l), VU(l2))
         KProp => ()
-        KPre => k_no_pre(c2, s, "a path, a transport or a composition")
+        KPre | KPreType =>
+          k_no_pre(c2, s, "a path, a transport or a composition")
       }
       Lam(x, i, g, b)
     }
@@ -25,14 +26,30 @@ fn k_line(c : Cxt, t : Tm) -> (Tm, Val, Level) raise ElabError {
 }
 
 ///|
-/// A partial element, of the type `a(o)` where `phi` is true.
+/// Is the face `phi` never true?
+fn never_true(c : Cxt, phi : Val) -> Bool raise ElabError {
+  for f in faces_of(phi) {
+    if restrict(c, f) is Some(_) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// A partial element, of the type `a(o)` where `phi` is true. If it never is,
+/// there is only one: what the evaluator leaves there may have no type.
 fn k_partial(
   c : Cxt,
   t : Tm,
   phi : Val,
   a : (Val) -> Val,
 ) -> Tm raise ElabError {
-  k_check(c, t, partial_type(phi, a))
+  if never_true(c, phi) {
+    Global("%nil")
+  } else {
+    k_check(c, t, partial_type(phi, a))
+  }
 }
 
 ///|
@@ -172,8 +189,17 @@ fn k_cubical(
     }
     // a system applied to a proof that a face is true
     "%sys" => {
-      let (u, ty) = k_infer(c, App(a(1), a(3), Expl))
-      ignore(u)
+      // (a case whose face is never true may not have a type)
+      let mut sys = prim(n, [a(0), a(1), a(2)])
+      while flatten_app(sys) is (Global("%sys"), [(f, _), _, (rest, _)]) &&
+            never_true(c, c.eval(f)) {
+        sys = rest
+      }
+      let head = match flatten_app(sys) {
+        (Global("%sys"), [_, (u, _), _]) => u
+        _ => sys
+      }
+      let (_, ty) = k_infer(c, App(head, a(3), Expl))
       let o = k_check(c, a(3), VData("%IsOne", [(c.eval(a(0)), Expl)])) catch {
         _ => a(3)
       }

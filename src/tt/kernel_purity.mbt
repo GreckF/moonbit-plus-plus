@@ -219,6 +219,17 @@ fn reads_state(n : String) -> Bool {
 }
 
 ///|
+/// Is `t` a splice `${ c }` or a `c.run()` whose code is not known? The code
+/// may read arrays, so each one may give another value.
+fn runs_unknown_code(c : Cxt, t : Tm) -> Bool {
+  if !checks.val.purity ||
+    !(flatten_app(t).0 is Global(n) && splice_arity(n) is Some(_)) {
+    return false
+  }
+  spliced_code(force(c.eval(t))) is Some(_)
+}
+
+///|
 /// Is the value of `t` only known when it runs? What the elaborator can say
 /// of it: `let x = t` does not define `x` then.
 fn runs_unknown(cxt : Cxt, t : Tm) -> Bool {
@@ -242,7 +253,10 @@ fn runs_unknown(cxt : Cxt, t : Tm) -> Bool {
             calls_effect(Some(cxt.types[cxt.lvl - 1 - (ix - d)]), args)
           _ => false
         }
-        head || go(h, d) || args.iter().any(a => go(a.0, d))
+        head ||
+        (d == 0 && runs_unknown_code(cxt, t)) ||
+        go(h, d) ||
+        args.iter().any(a => go(a.0, d))
       }
       Let(_, _, v, b) | LetMut(_, _, v, b) => go(v, d) || go(b, d + 1)
       Seq(a, b) | Defer(a, b) => go(a, d) || go(b, d)

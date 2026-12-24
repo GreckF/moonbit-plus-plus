@@ -1179,6 +1179,12 @@ pub fn check_decls(
       run_later_checks()
     }
   }
+  // (those of the types, if there is nothing else)
+  if lenient {
+    later_checks.clear()
+  } else {
+    run_later_checks()
+  }
   check_positivity(datatypes, true)
   check_termination()
   check_mbt_impls(mbt_impls, lenient)

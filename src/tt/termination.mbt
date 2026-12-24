@@ -788,9 +788,7 @@ fn diverges(nodes : Array[String]) -> Unit raise ElabError {
     }
     return
   }
-  if users
-    .iter()
-    .all(o => is_impl(o) && derived_lines.contains(def_pos(o).line)) {
+  if users.iter().all(o => is_impl(o) && impls_by_derive.contains(o)) {
     for o in owners {
       partial_fns.set(o, true)
       unfold_modes.set(o, true)

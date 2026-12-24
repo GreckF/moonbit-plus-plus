@@ -965,8 +965,41 @@ fn separated_paths(ts : LTypes, t : Val, u : Val) -> Bool raise UnifyError {
 }
 
 ///|
+/// Has the type `a` transport? Not the interval nor the types made of it:
+/// `i || !i` is `i1` at both ends of `i`, and yet another dimension, and so
+/// are `Partial(i || !i, A)` and `Partial(i1, A)` different types.
+fn is_fibrant(ts : LTypes, a : Val) -> Bool {
+  match force(a) {
+    VData("%I" | "%IsOne" | "%Sub", _) | VU(LPre | LPreType) => false
+    VU(_) | VProp | VData(_, _) => true
+    VRaises(r, _) => is_fibrant(ts, r)
+    VPi(_, _, _, a, cl) =>
+      (force(a) is VData("%I", _) || is_fibrant(ts, a)) &&
+      is_fibrant(types_push(ts, Some(a)), inst(cl, v_var(types_lvl(ts))))
+    // a variable does not stand for a type without transport
+    VRigid(_, _) => true
+    // a type on a path of types
+    VPrim(n, _, ..) => is_cubical_prim(n)
+    _ => false
+  }
+}
+
+///|
+/// Can boundary separation be used for `v`?
+fn is_separated(ts : LTypes, v : Val) -> Bool {
+  match type_of(ts, v).map(force) {
+    Some(VU(_) | VProp) => is_fibrant(ts, v)
+    Some(VPi(_, _, _, _, cl)) =>
+      // (functions of proofs of faces, too)
+      is_fibrant(ts, inst(cl, v_var(types_lvl(ts))))
+    Some(a) => is_fibrant(ts, a)
+    None => v is VPi(_, _, _, _, _) && is_fibrant(ts, v)
+  }
+}
+
+///|
 /// Boundary separation (XTT): elements that agree at both ends of a
-/// dimension are equal.
+/// dimension are equal, if their type has transport.
 fn separated(ts : LTypes, t : Val, u : Val) -> Bool {
   let snap0 = snapshot_metas()
   let equal = separated_paths(ts, t, u) catch { _ => false }
@@ -974,6 +1007,9 @@ fn separated(ts : LTypes, t : Val, u : Val) -> Bool {
     return true
   }
   restore_metas(snap0)
+  if !is_separated(ts, t) || !is_separated(ts, u) {
+    return false
+  }
   let lvl = types_lvl(ts)
   for k = ts.length() - 1; k >= 0; k = k - 1 {
     let l = lvl_base.val + k

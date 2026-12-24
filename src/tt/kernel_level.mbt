@@ -292,7 +292,7 @@ fn unify_levels(l1 : Level, l2 : Level) -> Unit raise UnifyError {
   }
   let a = l1.resolve()
   let b = l2.resolve()
-  if a != b && (a is LPre || b is LPre) {
+  if a != b && (a is (LPre | LPreType) || b is (LPre | LPreType)) {
     raise UnifyError("a type without transport")
   }
   if a == b || solve_level(a, b) || solve_level(b, a) {

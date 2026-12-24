@@ -237,7 +237,7 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
         in_def(n, () => k_unify(c, VU(level_zero), eval([], result_sort(t))))
       }
     }
-    if elab_globals[n].kind is GData(di) && di.is_prop && cubical_level.val == 1 {
+    if elab_globals[n].kind is GData(di) && cubical() {
       in_def(n, () => small_indices(c, di, t))
     }
     types.set(n, t)
@@ -398,7 +398,7 @@ fn builtin_level(c : Cxt, ty : Tm) -> Unit raise ElabError {
     }
     t = b
   }
-  if t is U(r) && !(r is LPre) {
+  if t is U(r) && !(r is (LPre | LPreType)) {
     k_unify(c, VU(r), VU(l))
   }
 }
@@ -407,14 +407,19 @@ fn builtin_level(c : Cxt, ty : Tm) -> Unit raise ElabError {
 /// With univalence, a proposition is not less than its proofs: the equations
 /// in a universe are the equivalences of its types. So the types of the
 /// indices of a proposition have to be in `Type` (Coq's `-indices-matter`),
-/// or it would have copies of larger types.
+/// or it would have copies of larger types. No index is in `PreType`: matches
+/// and transport move the elements of a datatype along its indices.
 fn small_indices(c : Cxt, di : DataInfo, ty : Tm) -> Unit raise ElabError {
   let mut c = c
   let mut t = ty
   for k = 0; k < di.nparams + di.nindices; k = k + 1 {
     guard t is Pi(x, _, _, a, b) else { return }
-    if k >= di.nparams && k_sort(c, a).1 is KType(l) {
-      k_unify(c, VU(level_zero), VU(l))
+    if k >= di.nparams {
+      let (_, s) = k_sort(c, a)
+      k_no_pre(c, s, "an index of a datatype")
+      if s is KType(l) && di.is_prop && cubical_level.val == 1 {
+        k_unify(c, VU(level_zero), VU(l))
+      }
     }
     c = c.bind(x, c.eval(a))
     t = b
@@ -463,7 +468,8 @@ fn k_constructor(
       _ if a is Global("%I") &&
         path_cons.contains(k_base(con)) &&
         only_dimensions(b) => ()
-      (KPre, _) => k_no_pre(c, s, "an argument of " + short_name(con))
+      (KPre | KPreType, _) =>
+        k_no_pre(c, s, "an argument of " + short_name(con))
       (KType(l), U(l2)) =>
         require_below(l, l2, () => {
           "the constructor " +

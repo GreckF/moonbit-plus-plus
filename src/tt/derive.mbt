@@ -28,6 +28,10 @@ let mbt_derivable : Array[String] = ["ToJson", "FromJson", "Debug"]
 pub let mbt_derives : Map[String, Array[String]] = @percheck.map()
 
 ///|
+/// The impls that `derive` makes.
+let impls_by_derive : Array[String] = @percheck.array()
+
+///|
 /// Lines with generated code: no editor information is recorded there.
 pub let derived_lines : Array[Int32] = @percheck.array()
 
@@ -180,6 +184,7 @@ fn derived_impls(
   }
   let src = impl_head + body
   derived_lines.push(p.line)
+  impls_by_derive.push("impl$" + tr + "$" + name)
   let ds = @parser.parse_program(src, line0=p.line) catch {
     @parser.ParseError(_, msg) =>
       cx.fail("internal error in derive(" + tr + "): " + msg + "\n" + src)
