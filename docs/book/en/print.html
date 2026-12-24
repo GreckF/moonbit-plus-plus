@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-bbbecba8.js";
+            window.path_to_searchindex_js = "searchindex-e0252e9c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-57fce5d9.js"></script>
@@ -1694,6 +1694,9 @@ fn main {
 (as for <code>partial</code> in Lean). In proofs it only stands for some unknown value of that type.</p>
 <p><code>abort</code>, <code>panic</code> and <code>xs[i]</code> may not return either, so the type must also have a value where they are used. For
 an array whose element type is unknown, use <code>xs.get(i)</code>, which returns an <code>Option</code>.</p>
+<p>The check is about the calls that are written. A function that calls itself through a mutable field or an array
+(<code>r.f = x =&gt; (r.f)(x)</code>) is accepted, and may run forever. The type checker never computes such a call, so
+nothing false can be proved with it.</p>
 <h2 id="purity"><a class="header" href="#purity">Purity</a></h2>
 <p>A <code>let mut</code> variable, an element of an array, a mutable field or a call with effects may give another value
 each time. The type checker computes with equations, so it would go wrong if types could speak of these:</p>
@@ -1738,6 +1741,8 @@ fn main {
 <li>If a function has a lambda that uses an outer <code>let mut</code> variable, the type checker does not compute that
 function: the type of the lambda does not say that it changes variables. The arms of effect handlers are not
 restricted.</li>
+<li>The result of calling a lambda that reads an array or a mutable field is an unknown, too.</li>
+<li>Types do not compute <code>hash</code>: the interpreter and compiled programs give different hashes.</li>
 <li>For the same reason, there is no error when such a lambda is given to a function that takes its parameter to
 be pure: at run time, a proof of <code>f(()) === f(())</code> may then be about two different values. The type checker
 does not compute such calls, so this proves no false proposition; but in the running program, an equation
@@ -1767,7 +1772,7 @@ package that is not safe.</p>
 <tbody>
 <tr><td><a href="#propositions-and-proofs">Propositions</a></td><td><code>Prop</code> stays impredicative. Proofs cannot be eliminated into data, including proofs inside of data</td></tr>
 <tr><td><a href="#error-handling">Errors</a></td><td>Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught. <code>Nat raise E</code> can only be the result of a function, and cannot stand for a type variable</td></tr>
-<tr><td><a href="#algebraic-effects">Algebraic effects</a></td><td>Allowed, and handlers are computed in types as usual; the results of operations are unknowns</td></tr>
+<tr><td><a href="#algebraic-effects">Algebraic effects</a></td><td>Allowed, and handlers are computed in types as usual; the results of operations are unknowns. A <code>try</code> that handles <code>ctl</code> operations cannot be written in a type: put it in a function</td></tr>
 <tr><td><a href="#async-functions">async</a></td><td>Allowed; the type checker never runs async functions</td></tr>
 <tr><td><a href="#staged-metaprogramming">Staging</a></td><td>Allowed; generators have to pass the checks too</td></tr>
 <tr><td><a href="#controlled-unfolding">Controlled unfolding</a></td><td>Does not affect consistency. The checks see the definitions of opaque functions</td></tr>
@@ -2090,7 +2095,7 @@ fn main {
 <ul>
 <li><strong>Mutable variables</strong>: <code>let mut x = e</code>, assignment <code>x = e</code>, and <code>+=</code>, <code>-=</code>, <code>*=</code>, <code>/=</code>.</li>
 <li><strong>Loops</strong>: <code>while c { … }</code>; C-style <code>for i = 0; i &lt; n; i = i + 1 { … }</code>; <code>for x in xs { … }</code>
-iterates over an array; <code>for k in a..&lt;b</code> and <code>for k in a..=b</code> iterate over a range. As in
+iterates over an array, or over the characters of a string; <code>for k in a..&lt;b</code> and <code>for k in a..=b</code> iterate over a range. As in
 MoonBit, loop variables cannot be assigned in the body, and each iteration binds them anew (a
 closure keeps the value of its iteration).</li>
 <li><strong><code>break</code></strong> and <strong><code>continue</code></strong> apply to the innermost loop; <strong><code>return</code></strong> returns from the current
@@ -2630,14 +2635,21 @@ proof for every input that a handler dropping the log does not change the result
 search computed during type checking.</p>
 <h2 id="limitations"><a class="header" href="#limitations">Limitations</a></h2>
 <ul>
-<li>The arm of a tail-resumptive operation cannot perform <code>ctl</code> operations, nor raise errors.</li>
-<li>A function performing an effect cannot leave the <code>try</code> that handles it (as the result of the
-<code>try</code>, say): handlers are lexical, and that one is gone afterwards. Such programs are rejected.</li>
+<li>The arm of a tail-resumptive operation cannot perform <code>ctl</code> operations, raise errors that it does not
+handle itself, or call async functions; nor can it call functions with an effect variable, which may
+stand for these. A callback without a written effect is pure when such an arm uses it.</li>
+<li>A function performing an effect cannot leave the <code>try</code> that handles it: handlers are lexical, and that
+one is gone afterwards. It cannot be the result of the <code>try</code>; with <code>ctl</code> operations, neither can a value
+that may contain it, nor can it be assigned to a variable outside. An array or another handler can still
+take it out; performing a <code>ctl</code> operation then stops the program with an error.</li>
+<li>For the same reason, a function with a parameter of type <code>() -&gt; T!E</code> cannot handle the <code>ctl</code> operations
+of that parameter in a <code>try</code> of its own: they belong to the handler of the caller. Put <code>!E</code> in the type
+of the function.</li>
 <li>A <code>try</code> cannot handle errors and <code>ctl</code> operations together; a <code>try … catch</code> (catching errors) and
 <code>defer</code> cannot enclose code that performs <code>ctl</code> operations.</li>
 <li>Functions returning propositions (such as <code>lemma</code>s) have no effects. Nor do the arguments of proofs:
-proofs are erased from the compiled program, and the assignments, errors, operations and calls that
-return <code>Unit</code> in them would not run. Give the value a name with <code>let</code> first, and pass that to the proof.</li>
+proofs are erased from the compiled program, and the assignments, errors and operations in them, and
+the calls of functions that write arrays or fields, print or return <code>Unit</code>, would not run. Give the value a name with <code>let</code> first, and pass that to the proof.</li>
 <li>Types cannot perform operations that they do not handle.</li>
 <li>Async functions cannot declare other effects.</li>
 <li>Effects cannot be used across packages.</li>
@@ -4373,6 +4385,8 @@ pure.</li>
 <h2 id="compiler"><a class="header" href="#compiler">Compiler</a></h2>
 <ul>
 <li><code>Hash</code> values differ between the interpreter and the compiled program (which uses MoonBit’s hashes).</li>
+<li>A datatype that contains itself at larger types (<code>enum T[A] { L(A); N(T[(A, A)]) }</code>), and functions that call
+themselves at larger types, are compiled with the uniform representation.</li>
 <li>Values are converted by value between the uniform representation and native code, so frequently passing large data across the boundary is slow.</li>
 <li>A runtime error in native code (an index out of bounds, a division by zero, …) stops the program
 without running <code>defer</code>s; the interpreter and the uniform code run them first.</li>

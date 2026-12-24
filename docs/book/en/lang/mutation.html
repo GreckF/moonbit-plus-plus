@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-bbbecba8.js";
+            window.path_to_searchindex_js = "../searchindex-e0252e9c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -222,7 +222,7 @@ fn main {
 <ul>
 <li><strong>Mutable variables</strong>: <code>let mut x = e</code>, assignment <code>x = e</code>, and <code>+=</code>, <code>-=</code>, <code>*=</code>, <code>/=</code>.</li>
 <li><strong>Loops</strong>: <code>while c { … }</code>; C-style <code>for i = 0; i &lt; n; i = i + 1 { … }</code>; <code>for x in xs { … }</code>
-iterates over an array; <code>for k in a..&lt;b</code> and <code>for k in a..=b</code> iterate over a range. As in
+iterates over an array, or over the characters of a string; <code>for k in a..&lt;b</code> and <code>for k in a..=b</code> iterate over a range. As in
 MoonBit, loop variables cannot be assigned in the body, and each iteration binds them anew (a
 closure keeps the value of its iteration).</li>
 <li><strong><code>break</code></strong> and <strong><code>continue</code></strong> apply to the innermost loop; <strong><code>return</code></strong> returns from the current

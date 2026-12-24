@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-bbbecba8.js";
+            window.path_to_searchindex_js = "../searchindex-e0252e9c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -275,6 +275,9 @@ fn main {
 (as for <code>partial</code> in Lean). In proofs it only stands for some unknown value of that type.</p>
 <p><code>abort</code>, <code>panic</code> and <code>xs[i]</code> may not return either, so the type must also have a value where they are used. For
 an array whose element type is unknown, use <code>xs.get(i)</code>, which returns an <code>Option</code>.</p>
+<p>The check is about the calls that are written. A function that calls itself through a mutable field or an array
+(<code>r.f = x =&gt; (r.f)(x)</code>) is accepted, and may run forever. The type checker never computes such a call, so
+nothing false can be proved with it.</p>
 <h2 id="purity"><a class="header" href="#purity">Purity</a></h2>
 <p>A <code>let mut</code> variable, an element of an array, a mutable field or a call with effects may give another value
 each time. The type checker computes with equations, so it would go wrong if types could speak of these:</p>
@@ -319,6 +322,8 @@ fn main {
 <li>If a function has a lambda that uses an outer <code>let mut</code> variable, the type checker does not compute that
 function: the type of the lambda does not say that it changes variables. The arms of effect handlers are not
 restricted.</li>
+<li>The result of calling a lambda that reads an array or a mutable field is an unknown, too.</li>
+<li>Types do not compute <code>hash</code>: the interpreter and compiled programs give different hashes.</li>
 <li>For the same reason, there is no error when such a lambda is given to a function that takes its parameter to
 be pure: at run time, a proof of <code>f(()) === f(())</code> may then be about two different values. The type checker
 does not compute such calls, so this proves no false proposition; but in the running program, an equation
@@ -348,7 +353,7 @@ package that is not safe.</p>
 <tbody>
 <tr><td><a href="proofs.html">Propositions</a></td><td><code>Prop</code> stays impredicative. Proofs cannot be eliminated into data, including proofs inside of data</td></tr>
 <tr><td><a href="errors.html">Errors</a></td><td>Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught. <code>Nat raise E</code> can only be the result of a function, and cannot stand for a type variable</td></tr>
-<tr><td><a href="effects.html">Algebraic effects</a></td><td>Allowed, and handlers are computed in types as usual; the results of operations are unknowns</td></tr>
+<tr><td><a href="effects.html">Algebraic effects</a></td><td>Allowed, and handlers are computed in types as usual; the results of operations are unknowns. A <code>try</code> that handles <code>ctl</code> operations cannot be written in a type: put it in a function</td></tr>
 <tr><td><a href="async.html">async</a></td><td>Allowed; the type checker never runs async functions</td></tr>
 <tr><td><a href="staging.html">Staging</a></td><td>Allowed; generators have to pass the checks too</td></tr>
 <tr><td><a href="unfolding.html">Controlled unfolding</a></td><td>Does not affect consistency. The checks see the definitions of opaque functions</td></tr>

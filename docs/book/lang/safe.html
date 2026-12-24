@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-4cbc3229.js";
+            window.path_to_searchindex_js = "../searchindex-15e90619.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-2f7a5de3.js"></script>
@@ -270,6 +270,8 @@ fn main {
 于是它在证明里只代表那个类型的某个未知的值。</p>
 <p><code>abort</code>、<code>panic</code>、<code>xs[i]</code> 也可能不返回，因此使用它们的地方，类型也必须有值。对元素类型未知的数组，用
 <code>xs.get(i)</code>，它返回 <code>Option</code>。</p>
+<p>检查的是写出来的调用。通过可变字段或数组调用自己的函数（<code>r.f = x =&gt; (r.f)(x)</code>）可以通过，运行时可能不终止。
+类型检查器从不计算这样的调用，所以不能用它证明假命题。</p>
 <h2 id="纯粹性"><a class="header" href="#纯粹性">纯粹性</a></h2>
 <p><code>let mut</code> 变量、数组的元素、可变字段、有效应的调用，每次得到的值可能不同。类型检查器却按等式计算，
 如果允许类型谈论它们，就会出错：</p>
@@ -313,6 +315,8 @@ fn main {
 <li>带循环和 <code>let mut</code> 的函数仍然可以在类型里计算，例如 <code>sum_to(5) === 10</code> 可以用 <code>Refl</code> 证明。</li>
 <li>函数里如果有 lambda 使用了外层的 <code>let mut</code> 变量，类型检查器就不计算这个函数：从 lambda 的类型看不出
 它会改变变量。效应处理器的分支不受此限制。</li>
+<li>读取数组或可变字段的 lambda，它的调用结果同样是未知数。</li>
+<li>类型中不计算 <code>hash</code>：解释器与编译后的程序给出的哈希不同。</li>
 <li>同样的原因，把这样的 lambda 传给一个假定参数是纯函数的函数时，不会报错：<code>f(()) === f(())</code> 的证明在运行时
 可能对应两个不同的值。类型检查器不计算这样的调用，所以这不能证明假命题；但在运行的程序中，由此得到的等式
 不一定成立。</li>
@@ -336,7 +340,7 @@ moonbitlang/core/math is a MoonBit package, which has no such checks
 <tbody>
 <tr><td><a href="proofs.html">命题</a></td><td><code>Prop</code> 仍是非直谓的。证明不能消去到数据，包括作为数据一部分的证明</td></tr>
 <tr><td><a href="errors.html">错误</a></td><td>允许。返回证明的函数不能抛出错误，也不能有未捕获的错误。<code>Nat raise E</code> 只能是函数的结果，不能代入类型变量</td></tr>
-<tr><td><a href="effects.html">代数效应</a></td><td>允许，处理器在类型里照常计算；操作的结果是未知数</td></tr>
+<tr><td><a href="effects.html">代数效应</a></td><td>允许，处理器在类型里照常计算；操作的结果是未知数。类型中不能直接写处理 <code>ctl</code> 操作的 <code>try</code>，要放进函数</td></tr>
 <tr><td><a href="async.html">async</a></td><td>允许；类型检查器从不运行 async 函数</td></tr>
 <tr><td><a href="staging.html">分阶段元编程</a></td><td>允许；生成器也要通过这些检查</td></tr>
 <tr><td><a href="unfolding.html">受控展开</a></td><td>不影响可靠性。这些检查会看不透明函数的定义</td></tr>

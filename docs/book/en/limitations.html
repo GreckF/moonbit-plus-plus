@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-bbbecba8.js";
+            window.path_to_searchindex_js = "searchindex-e0252e9c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-57fce5d9.js"></script>
@@ -228,6 +228,8 @@ pure.</li>
 <h2 id="compiler"><a class="header" href="#compiler">Compiler</a></h2>
 <ul>
 <li><code>Hash</code> values differ between the interpreter and the compiled program (which uses MoonBit’s hashes).</li>
+<li>A datatype that contains itself at larger types (<code>enum T[A] { L(A); N(T[(A, A)]) }</code>), and functions that call
+themselves at larger types, are compiled with the uniform representation.</li>
 <li>Values are converted by value between the uniform representation and native code, so frequently passing large data across the boundary is slow.</li>
 <li>A runtime error in native code (an index out of bounds, a division by zero, …) stops the program
 without running <code>defer</code>s; the interpreter and the uniform code run them first.</li>
