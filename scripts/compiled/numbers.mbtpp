@@ -16,4 +16,13 @@ fn main {
   let op : Op = { run: div }
   println(try? (op.run)(least(1), -1))
   println(try? (op.run)(1, 0))
+  // a method of a negative number, and the negative zero
+  println((-1.0).compare(-2.0))
+  println((-1.0).to_string())
+  println(1.0 / (-0.0))
+  let z = -0.0
+  println(1.0 / z)
+  println((-5).compare(-7))
+  println((-5L).to_string())
+  println(2.0 - -1.0)
 }

@@ -259,11 +259,13 @@ fn push_local(env : Array[Local], l : Local) -> Array[Local] {
 
 ///|
 fn double_lit(d : Double) -> String {
+  // (`-1.0.abs()` is `-(1.0.abs())`; and `-0.0` is written `0`)
+  if d < 0.0 || (d == 0.0 && 1.0 / d < 0.0) {
+    return "(-" + double_lit(-d) + ")"
+  }
   let s = d.to_string()
   if s == "Infinity" {
     "(1.0 / 0.0)"
-  } else if s == "-Infinity" {
-    "(-1.0 / 0.0)"
   } else if s == "NaN" {
     "(0.0 / 0.0)"
   } else if s.contains(".") {
