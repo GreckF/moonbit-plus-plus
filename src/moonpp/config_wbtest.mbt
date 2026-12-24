@@ -344,3 +344,19 @@ test "config: a safe package imports safe packages" {
     ),
   )
 }
+
+///|
+test "the directories above a relative path" {
+  let here = normalize_path(current_dir())
+  assert_eq(parent_dir("a/b"), Some("a"))
+  assert_eq(parent_dir("a"), Some("."))
+  // (only known where moonpp runs)
+  if is_absolute(here) {
+    assert_eq(parent_dir("."), parent_dir(here))
+    assert_eq(parent_dir(".."), parent_dir(join_path(here, "..")))
+  } else {
+    assert_eq(parent_dir("."), None)
+  }
+  assert_eq(parent_dir("C:"), None)
+  assert_eq(normalize_path("a/.."), ".")
+}

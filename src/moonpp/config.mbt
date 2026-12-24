@@ -47,7 +47,11 @@ fn normalize_path(path : String) -> String {
       parts.push(s)
     }
   }
-  parts.join("/")
+  if parts.is_empty() {
+    "."
+  } else {
+    parts.join("/")
+  }
 }
 
 ///|

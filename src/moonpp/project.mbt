@@ -25,18 +25,23 @@ fn[T] die(msg : String) -> T raise Failure {
 }
 
 ///|
+/// The directory above `dir`, if any.
 fn parent_dir(dir : String) -> String? {
-  let d = dir_of(dir)
-  if d == dir || d == "" || d == "/" {
-    None
-  } else if d == "." {
-    // `src` is in the current directory
-    if dir == "." || dir == "./" {
-      None
+  let is_top = dir == "." || dir == "./" || dir == ".." || dir.has_suffix("/..")
+  if is_top && !is_absolute(dir) {
+    // above the current directory
+    let here = current_dir()
+    return if is_absolute(here) {
+      parent_dir(join_path(here, dir))
     } else {
-      Some(".")
+      None
     }
+  }
+  let d = dir_of(dir)
+  if d == dir || d == "" || d == "/" || (d == "." && is_absolute(dir)) {
+    None
   } else {
+    // (`src` is in the current directory, `.`)
     Some(d)
   }
 }
