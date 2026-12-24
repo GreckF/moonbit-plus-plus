@@ -298,7 +298,8 @@ fn tm_subst(t : Tm, k : Int32, f : (Int32, Int32) -> Tm) -> Tm {
     Assign(ix, v) =>
       match v_at(ix) {
         Var(jx) => Assign(jx, go(v))
-        _ => t
+        // a value: what is assigned is a copy of it
+        w => Let("_", Lit(LUnit), w, Assign(0, tm_shift(go(v), 1, 0)))
       }
     While(c, b, s) => While(go(c), go(b), go(s))
     Return(v) => Return(go(v))

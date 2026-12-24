@@ -1054,6 +1054,32 @@ test "safe: the switches" {
 }
 
 ///|
+/// Check `src`, which imports as `@geo` a package with the interface `mbti`
+/// and the source `lib`.
+fn import_from(
+  mbti : String,
+  lib : String,
+  extensions~ : Array[String]? = Some(["safe"]),
+  src : String,
+) -> String {
+  let im : @tt.Import = {
+    pkg_alias: "geo",
+    path: "u/geo",
+    mbti,
+    extensions,
+    checked: None,
+  }
+  try {
+    @tt.check_package([("geo.mbtpp", lib)], extensions=extensions.unwrap_or([]))
+    im.checked = Some(@tt.check_interface(im, []))
+    @tt.check_program("t.mbtpp", src, imports=[im])
+  } catch {
+    @tt.CheckError(msg) => return msg
+  }
+  "ok"
+}
+
+///|
 test "safe: imports" {
   let mbti =
     #|package "u/geo"
@@ -1061,12 +1087,7 @@ test "safe: imports" {
     #|pub fn area(Int) -> Int
     #|
   let check = (extensions : Array[String]?, src : String) => {
-    @tt.check_program("t.mbtpp", src, imports=[
-      { pkg_alias: "geo", path: "u/geo", mbti, extensions, },
-    ]) catch {
-      @tt.CheckError(msg) => return msg
-    }
-    "ok"
+    import_from(mbti, "pub fn area(x : Int) -> Int { x * x }", extensions~, src)
   }
   let user = "#extension(safe)\nfn f(x : Int) -> Int { @geo.area(x) }"
   inspect(
@@ -1110,6 +1131,101 @@ test "safe: imports" {
   )
   inspect(
     check(None, "fn f(x : Int) -> Int { @geo.area(x) }"),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The interface of a package is not proof: `moon info` writes it from the
+/// compiled code, where proofs are erased, and it may be old. A safe package
+/// imports the items that are as in the source.
+test "safe: an interface is compared with the source" {
+  let user = (body : String) => "#extension(safe)\n" + body
+  // the parameter `h` is a proof, so the interface does not have it
+  inspect(
+    import_from(
+      (
+        #|package "u/geo"
+        #|
+        #|pub fn pos(Int) -> Int
+        #|pub fn twice(Int) -> Int
+        #|
+      ),
+      (
+        #|pub fn pos(x : Int, h : x === 1) -> Int { x }
+        #|pub fn twice(x : Int) -> Int { x + x }
+      ),
+      user("fn f() -> Int { @geo.pos(0) }"),
+    ),
+    content=(
+      #|t.mbtpp:2:17: error: @geo.pos is not imported: the interface (.mbti) of its package does not say what it is (in its source, its type is (x : Int, h : x === 1) -> Int)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    import_from(
+      (
+        #|package "u/geo"
+        #|
+        #|pub fn pos(Int) -> Int
+        #|pub fn twice(Int) -> Int
+        #|
+      ),
+      (
+        #|pub fn pos(x : Int, h : x === 1) -> Int { x }
+        #|pub fn twice(x : Int) -> Int { x + x }
+      ),
+      user("fn f() -> Int { @geo.twice(0) }"),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  // an old interface: other constructors, and a function that is gone
+  let old =
+    #|package "u/geo"
+    #|
+    #|pub fn gone() -> Int
+    #|
+    #|pub(all) enum Shape {
+    #|  Dot
+    #|}
+    #|
+  let lib = "pub(all) enum Shape { Dot; Line(Int) }"
+  inspect(
+    import_from(old, lib, user("fn f() -> Int { @geo.gone() }")),
+    content=(
+      #|t.mbtpp:2:17: error: @geo.gone is not imported: the interface (.mbti) of its package does not say what it is (its source does not define it)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    import_from(
+      old,
+      lib,
+      user("fn f(s : @geo.Shape) -> Int { match s { Dot => 0 } }"),
+    ),
+    content=(
+      #|t.mbtpp:2:10: error: @geo.Shape is not imported: the interface (.mbti) of its package does not say what it is (its source defines it otherwise)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  let shape =
+    #|package "u/geo"
+    #|
+    #|pub(all) enum Shape {
+    #|  Dot
+    #|  Line(Int)
+    #|}
+    #|
+  inspect(
+    import_from(
+      shape,
+      lib,
+      user("fn f(s : @geo.Shape) -> Int { match s { Dot => 0; Line(n) => n } }"),
+    ),
     content=(
       #|ok
     ),

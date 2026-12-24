@@ -731,3 +731,623 @@ test "safe: `PreType`" {
     ),
   )
 }
+
+///|
+/// A path of `ua` says that the type of a part is the type of the whole, so in
+/// `cubical` a part only counts as smaller if its type says less (Agda's
+/// `--cubical-compatible`, issues 1023 and 1264).
+test "safe, attack: termination across a path between types" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum W { I2(f : (False) -> W) }
+        #|let iso : Iso(W, (False) -> W) = {
+        #|  f: (w) => match w { I2(f) => f },
+        #|  g: (f) => W::I2(f),
+        #|  right: (f) => (_) => f,
+        #|  left: (w) => match w { I2(f) => (_) => W::I2(f) },
+        #|}
+        #|enum IsW : Type -> Type(1) { Is : IsW(W) }
+        #|fn eq() -> IsW((False) -> W) {
+        #|  transp((i) => IsW(Equiv::ua(Equiv::from_iso(iso))(i)), i0, Is)
+        #|}
+        #|fn lp(P : Type, h : IsW(P), x : P) -> False {
+        #|  match h { Is => match x { I2(f) => lp((False) -> W, eq(), f) } }
+        #|}
+        #|lemma bad() -> False { lp(W, Is, W::I2((e) => absurd(e))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:13:1: error: cannot show that lp terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum W { Mk(o : Option[W]) }
+        #|let iso : Iso(W, Option[W]) = {
+        #|  f: (w) => match w { Mk(f) => f },
+        #|  g: (f) => W::Mk(f),
+        #|  right: (f) => (_) => f,
+        #|  left: (w) => match w { Mk(f) => (_) => W::Mk(f) },
+        #|}
+        #|enum H { L; R; P : Path(H::L, H::R) }
+        #|fn el(h : H) -> Type { match h { L => W; R => Option[W]; P(i) => Equiv::ua(Equiv::from_iso(iso))(i) } }
+        #|fn eq() -> H::L === H::R { Path::to_id(H::P) }
+        #|fn lp(c : H, h : H::L === c, x : el(c)) -> False {
+        #|  match h { Refl => match x { Mk(o) => lp(H::R, eq(), o) } }
+        #|}
+        #|lemma bad() -> False { lp(H::L, Refl, W::Mk(None)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:1: error: cannot show that lp terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum W { Mk(o : Option[W]) }
+        #|let iso : Iso(W, Option[W]) = {
+        #|  f: (w) => match w { Mk(f) => f },
+        #|  g: (f) => W::Mk(f),
+        #|  right: (f) => (_) => f,
+        #|  left: (w) => match w { Mk(f) => (_) => W::Mk(f) },
+        #|}
+        #|enum IsW : Type -> Type(1) { Is : IsW(W) }
+        #|fn eq() -> IsW(Option[W]) { transp((i) => IsW(Equiv::ua(Equiv::from_iso(iso))(i)), i0, Is) }
+        #|fn g(A : Type, h : IsW(A), x : Option[A]) -> False {
+        #|  match h { Is => match x { Some(w) => match w { Mk(o) => g(Option[W], eq(), Some(o)) }
+        #|    None => g(W, Is, Some(W::Mk(None))) } }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:11:1: error: cannot show that g terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum W { Mk(o : Option[W]) }
+        #|let iso : Iso(W, Option[W]) = {
+        #|  f: (w) => match w { Mk(f) => f },
+        #|  g: (f) => W::Mk(f),
+        #|  right: (f) => (_) => f,
+        #|  left: (w) => match w { Mk(f) => (_) => W::Mk(f) },
+        #|}
+        #|enum IsW : Type -> Type(1) { Is : IsW(W) }
+        #|fn eq() -> IsW(Option[W]) { transp((i) => IsW(Equiv::ua(Equiv::from_iso(iso))(i)), i0, Is) }
+        #|fn g1(x : Option[W], n : Nat) -> Nat {
+        #|  match x { Some(w) => match w { Mk(o) => g2(Option[W], eq(), Some(o), n) }
+        #|    None => n }
+        #|}
+        #|fn g2(A : Type, h : IsW(A), x : Option[A], n : Nat) -> Nat { match h { Is => g1(x, S(n)) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:11:1: error: cannot show that g1, g2 terminate: when they call each other, it must be on parts of their arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Rose { Node(List[Rose]) }
+        #|fn size(t : Rose) -> Nat { match t { Node(ts) => S(sizes(ts)) } }
+        #|fn sizes(ts : List[Rose]) -> Nat { match ts { Nil => 0
+        #| Cons(t, r) => size(t) + sizes(r) } }
+        #|enum Perfect[T] { Leaf(T)
+        #| Succ(Perfect[(T, T)]) }
+        #|fn[T] depth(p : Perfect[T]) -> Nat { match p { Leaf(_) => 0
+        #| Succ(q) => S(depth(q)) } }
+        #|enum V[T] : Nat -> Type { VN : V[T](0)
+        #| VC[n : Nat](T, V[T](n)) : V[T](S(n)) }
+        #|fn[T, n : Nat] len(v : V[T](n)) -> Nat { match v { VN => 0
+        #| VC(_, r) => S(len(r)) } }
+        #|fn merge(a : List[Nat], b : List[Nat]) -> List[Nat] { match (a, b) { (Nil, _) => b
+        #| (_, Nil) => a
+        #| (Cons(x, xs), Cons(y, ys)) => if x <= y { Cons(x, merge(xs, Cons(y, ys))) } else { Cons(y, merge(Cons(x, xs), ys)) } } }
+        #|fn ack(m : Nat, n : Nat) -> Nat { match (m, n) { (Z, _) => S(n)
+        #| (S(m), Z) => ack(m, 1)
+        #| (S(m), S(n)) => ack(m, ack(S(m), n)) } }
+        #|enum Ord { OZ
+        #| OL((Nat) -> Ord) }
+        #|fn oh(o : Ord) -> Nat { match o { OZ => 0
+        #| OL(f) => S(oh(f(0))) } }
+        #|trait Sz { sz(Self) -> Nat }
+        #|impl Sz for Nat with sz(self) { self }
+        #|impl[T : Sz] Sz for List[T] with sz(self) { match self { Nil => 0
+        #| Cons(x, xs) => x.sz() + xs.sz() } }
+        #|enum S1 { Base
+        #| Loop : Path(Base, Base) }
+        #|struct Cell { hd : Nat
+        #| tl : Option[Cell] }
+        #|fn cl(c : Cell) -> Nat { match c.tl { None => 0
+        #| Some(d) => S(cl(d)) } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// A declaration of any kind replaces what the Prelude has of its name, with what
+/// uses it: `absurd` is not about another `False`.
+test "safe, attack: names of the Prelude" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Empty { }
+        #|let False : Prop = 0 === 0
+        #|lemma g() -> 0 === 1 { absurd(Refl) }
+        #|fn P(n : Int) -> Type { match n { 0 => Unit
+        #| _ => Empty } }
+        #|fn bad() -> Empty { Id::subst(g(), P, ()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:24: error: unknown name absurd
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect False { Get() -> Unit }
+        #|lemma bad() -> 0 === 1 { absurd(False::mk(() => ())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:26: error: unknown name absurd
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|struct Fake(A : Type, B : Type) { f : (A) -> B }
+        #|fn Equiv(A : Type, B : Type) -> Type { Fake(A, B) }
+        #|enum Empty { }
+        #|fn e() -> Fake(Empty, Unit) { { f: (_) => () } }
+        #|fn p() -> Path(Empty, Unit) { Equiv::ua(e()) }
+        #|fn to(x : Unit) -> Empty { transport(p().sym(), x) }
+        #|lemma bad() -> False { match to(()) { } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:31: error: unknown name Equiv::ua
+    ),
+  )
+}
+
+///|
+/// The coverage of `el` was checked with the first `c`, the proof with the last.
+test "safe, attack: a name is declared once" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn c() -> Bool { true }
+        #|fn el(e : c() === false) -> 0 === 1 { match e { } }
+        #|fn c() -> Bool { false }
+        #|lemma bad() -> 0 === 1 { el(Refl) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: c is declared twice
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Em { }
+        #|fn G(b : Bool) -> Type { match b { true => Em
+        #| false => Unit } }
+        #|fn c() -> Bool { true }
+        #|fn el(e : G(c())) -> 0 === 1 { match e { } }
+        #|fn c() -> Bool { false }
+        #|lemma bad() -> 0 === 1 { el(()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:1: error: c is declared twice
+    ),
+  )
+}
+
+///|
+/// An effect variable may stand for errors, and an error type may be empty.
+test "safe, attack: what shows that a type is inhabited" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Empty { }
+        #|suberror Er { Er }
+        #|fn[e] f(u : () -> Empty!e) -> Empty { abort("") }
+        #|fn r() -> Empty raise Er { raise Er }
+        #|fn g() -> Empty { f(r) }
+        #|lemma bad() -> False { match g() { } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in f: abort may not return a value, and the type Empty is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Empty { }
+        #|suberror N { }
+        #|#partial
+        #|fn h() -> Empty raise N { h() }
+        #|fn bad() -> Empty { try { h() } catch { } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:1: error: in h: it is partial, and the type (Unit) -> Empty raise N is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Empty { }
+        #|fn[E] f(u : () -> Empty raise E) -> Empty { abort("") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in f: abort may not return a value, and the type Empty is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Empty { }
+        #|#partial
+        #|fn[E] f(u : () -> Nat raise E) -> Empty raise E { f(u) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in f: it is partial, and the type [E : Type, e : Type](u : (Unit) -> Nat!e raise E) -> Empty!e raise E is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror E { E }
+        #|struct NoI { p : 0 === 1 }
+        #|#partial
+        #|fn h(n : Int) -> NoI raise E { if n == 0 { raise E } else { h(n - 1) } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// Conversion compares the patterns of two matches, not only the arms.
+test "safe, attack: matches with other patterns are not equal" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn f(b : Bool) -> Int { match b { true => 1; false => 2 } }
+        #|fn g(b : Bool) -> Int { match b { false => 1; true => 2 } }
+        #|lemma eq(b : Bool) -> f(b) === g(b) { Refl }
+        #|lemma bad() -> 1 === 2 { eq(true) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:39: error: type mismatch
+      #|  expected: f(b) === g(b)
+      #|  actual:   ?870(b) === ?870(b)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn f(b : Nat) -> Nat { match b { S(S(_)) => 1
+        #| _ => 2 } }
+        #|fn g(b : Nat) -> Nat { match b { S(_) => 1
+        #| _ => 2 } }
+        #|lemma eq(b : Nat) -> f(b) === g(b) { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:38: error: type mismatch
+      #|  expected: f(b) === g(b)
+      #|  actual:   ?870(b) === ?870(b)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn f(b : Int) -> Int { match b { 1 => 1
+        #| _ => 2 } }
+        #|fn g(b : Int) -> Int { match b { 2 => 1
+        #| _ => 2 } }
+        #|lemma eq(b : Int) -> f(b) === g(b) { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:38: error: type mismatch
+      #|  expected: f(b) === g(b)
+      #|  actual:   ?870(b) === ?870(b)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { A
+        #| B }
+        #|fn h(b : Bool) -> Int raise Er { if b { raise A } else { raise B } }
+        #|fn f(b : Bool) -> Int { try { h(b) } catch { A => 1
+        #| B => 2 } }
+        #|fn g(b : Bool) -> Int { try { h(b) } catch { B => 1
+        #| A => 2 } }
+        #|lemma eq(b : Bool) -> f(b) === g(b) { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:39: error: type mismatch
+      #|  expected: f(b) === g(b)
+      #|  actual:   ?870(b) === ?870(b)
+    ),
+  )
+}
+
+///|
+/// The variables of a `try` that cannot run were captured by those of the place
+/// where it was written again.
+test "safe, attack: a stuck run keeps its environment" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|fn f(n : Nat) -> Nat raise Er { match n { Z => raise Er
+        #| S(_) => 5 } }
+        #|lemma lem(n : Nat, h : (try { f(n) } catch { _ => 0 }) === 5, k : Nat) -> (match k { Z => (0 : Nat)
+        #| S(_) => 5 }) === 5 {
+        #|  match k { Z => h
+        #|   S(_) => Refl }
+        #|}
+        #|lemma bad() -> (0 : Nat) === 5 { lem(1, Refl, 0) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:18: error: type mismatch
+      #|  expected: 0 === 5
+      #|  actual:   (try { f(n) } catch { _ => 0 }) === 5
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn f(n : Nat) -> Nat { let mut x = n
+        #| while x > 5 { x = x - 1 }
+        #| x }
+        #|lemma lem(n : Nat, h : f(n) === 5, k : Nat) -> (match k { Z => (0 : Nat)
+        #| S(_) => 5 }) === 5 {
+        #|  match k { Z => h
+        #|   S(_) => Refl }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:18: error: type mismatch
+      #|  expected: 0 === 5
+      #|  actual:   f(n) === 5
+    ),
+  )
+}
+
+///|
+/// The call `u()` of a variable, a field, a method or a function with an effect
+/// variable is an error that is not known yet (calls.mbt).
+test "safe, attack: an unknown function may raise" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|lemma l(u : () -> Nat raise Er) -> (try { let _ = u()
+        #| 1 } catch { _ => 0 }) === 1 { Refl }
+        #|fn r() -> Nat raise Er { raise Er }
+        #|lemma bad() -> 0 === 1 { l(r) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:32: error: type mismatch
+      #|  expected: (try { let _ = u(()); 1 } catch { _ => 0 }) === 1
+      #|  actual:   ?870(u) === ?870(u)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|fn g(u : () -> Nat raise Er) -> Nat { try { let _ = u()
+        #| 1 } catch { _ => 0 } }
+        #|lemma l(u : () -> Nat raise Er) -> g(u) === 1 { Refl }
+        #|fn r() -> Nat raise Er { raise Er }
+        #|lemma bad() -> 0 === 1 { l(r) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:49: error: type mismatch
+      #|  expected: g(u) === 1
+      #|  actual:   ?872(u) === ?872(u)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|struct Op { run : () -> Nat raise Er }
+        #|fn g(u : Op) -> Nat { try { let _ = (u.run)()
+        #| 1 } catch { _ => 0 } }
+        #|lemma l(u : Op) -> g(u) === 1 { Refl }
+        #|fn r() -> Nat raise Er { raise Er }
+        #|lemma bad() -> 0 === 1 { l({ run: r }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:33: error: type mismatch
+      #|  expected: g(u) === 1
+      #|  actual:   ?870(u) === ?870(u)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|trait T { t(Self) -> Nat raise Er }
+        #|fn[A : T] g(x : A) -> Nat { try { let _ = x.t()
+        #| 1 } catch { _ => 0 } }
+        #|lemma[A : T] l(x : A) -> g(x) === 1 { Refl }
+        #|impl T for Nat with t(self) { raise Er }
+        #|lemma bad() -> 0 === 1 { l((0 : Nat)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:39: error: type mismatch
+      #|  expected: g(x) === 1
+      #|  actual:   ?874(A, _inst_A, x) === ?874(A, _inst_A, x)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn[e] g(u : () -> Nat!e) -> Nat!e { let _ = u()
+        #| 1 }
+        #|lemma[e] l(u : () -> Nat!e) -> g(u) === 1 { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:45: error: type mismatch
+      #|  expected: g(u) === 1
+      #|  actual:   ?873(e, u) === ?873(e, u)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|fn r() -> Nat raise Er { raise Er }
+        #|lemma l(o : Option[() -> Nat raise Er]) -> (match o { None => 1
+        #| Some(u) => try { let _ = u()
+        #| 1 } catch { _ => 0 } }) === 1 { match o { None => Refl
+        #| Some(_) => Refl } }
+        #|lemma bad() -> 0 === 1 { l(Some(r)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:13: error: type mismatch
+      #|  expected: (try { let _ = _(()); 1 } catch { _ => 0 }) === 1
+      #|  actual:   ?873(_) === ?873(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|fn r() -> Nat raise Er { raise Er }
+        #|fn g(u : () -> Nat raise Er) -> Int { let mut x = 0
+        #| try { let mut i = 0
+        #| while i < 1 { let _ = u()
+        #| i = i + 1 }
+        #| x = 1 } catch { _ => x = 2 }
+        #| x }
+        #|lemma l(u : () -> Nat raise Er) -> g(u) === 1 { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:49: error: type mismatch
+      #|  expected: g(u) === 1
+      #|  actual:   ?872(u) === ?872(u)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|fn r() -> Nat raise Er { raise Er }
+        #|fn g(u : (Nat) -> Nat raise Er, n : Nat) -> Nat { try { match n { Z => { let _ = u(n)
+        #| 1 }
+        #| S(_) => 1 } } catch { _ => 0 } }
+        #|lemma l(u : (Nat) -> Nat raise Er, n : Nat) -> g(u, n) === 1 { match n { Z => Refl
+        #| S(_) => Refl } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:79: error: type mismatch
+      #|  expected: g(u, 0) === 1
+      #|  actual:   ?872(u) === ?872(u)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Er { Er }
+        #|fn[A, B, e] mp(f : (A) -> B!e, xs : List[A]) -> List[B]!e { match xs { Nil => Nil
+        #| Cons(x, r) => { let y = f(x)
+        #| Cons(y, mp(f, r)) } } }
+        #|fn[A] len(xs : List[A]) -> Nat { match xs { Nil => 0
+        #| Cons(_, r) => S(len(r)) } }
+        #|lemma[A, B] mp_len(f : (A) -> B, xs : List[A]) -> len(mp(f, xs)) === len(xs) { match xs { Nil => Refl
+        #| Cons(_, r) => Id::cong((n) => S(n), mp_len(f, r)) } }
+        #|fn half(n : Nat) -> Nat raise Er { match n { Z => Z
+        #| _ => raise Er } }
+        #|fn g(u : (Nat) -> Nat raise Er) -> Nat { try { let _ = u(S(Z))
+        #| 1 } catch { _ => 0 } }
+        #|lemma a() -> g(half) === 0 { Refl }
+        #|lemma b() -> g((_) => 3) === 1 { Refl }
+        #|lemma c(u : (Nat) -> Nat raise Er) -> g(u) === g(u) { Refl }
+        #|fn main { println(g(half).to_string()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}

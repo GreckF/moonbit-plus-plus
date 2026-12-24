@@ -311,7 +311,21 @@ fn exec(xe : XEnv, t : Tm) -> Val raise ExecStop {
       _ => ()
     }
   }
-  r
+  match t {
+    App(_, _, _)
+    | Match(_, _)
+    | Try(_, _)
+    | Let(_, _, _, _)
+    | LetMut(_, _, _, _)
+    | Seq(_, _) =>
+      match strict(r) {
+        Some(VPrim("%raise", [(e, _), ..], ..)) => raise Thrown(e)
+        Some(_) => r
+        // the run cannot go on: it may be an error
+        None => raise XStuck
+      }
+    _ => r
+  }
 }
 
 ///|
@@ -328,6 +342,16 @@ fn exec_term(xe : XEnv, t : Tm) -> Val raise ExecStop {
   }
   match t {
     Var(ix) => xe.vals[xe.slot(ix)].val
+    // a function that may be a closure of the run (calls.mbt)
+    App(App(App(Global("%call"), row, _), f, _), a, i) => {
+      let row = eval(xe.snapshot(), row)
+      let f = exec(xe, f)
+      let a = exec(xe, a)
+      if xclo_index(f) is None && known_call(row, f, a) is None {
+        raise XStuck
+      }
+      xapply(f, a, i)
+    }
     LetMut(_, _, v, b) => exec(xe.push(exec(xe, v), true), b)
     Let(_, _, v, b) => {
       let x = exec(xe, v)

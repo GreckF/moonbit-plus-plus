@@ -1,19 +1,13 @@
 ///|
-/// A type or trait of the package with the name of one of the Prelude
-/// replaces it: the Prelude's type, its constructors, fields and methods, and
-/// what mentions them (instances, functions, transitively) are removed before
-/// the package is checked. (A package defining its own `HashMap`, say, does
-/// not get the Prelude's methods on the wrong fields.)
+/// A declaration of the package with the name of a type or trait of the
+/// Prelude replaces it: the Prelude's type, its constructors, fields and
+/// methods, and what mentions them (instances, functions, transitively) are
+/// removed before the package is checked. (A package defining its own
+/// `HashMap`, say, does not get the Prelude's methods on the wrong fields.)
 fn prune_prelude(decls : Array[@parser.Decl]) -> Unit {
   let removed : Map[String, Bool] = Map([])
   for d in decls {
-    let n = match d.inner() {
-      DEnum(ed) => ed.name
-      DStruct(sd) => sd.name
-      DTrait(td) => td.name
-      DOpaque(_, n, _) => n
-      _ => continue
-    }
+    guard decl_global_names(d) is [n, ..] else { continue }
     if globals.get(n) is Some({ kind: GData(di), .. }) && !di.builtin {
       removed.set(n, true)
     }
@@ -81,14 +75,10 @@ fn[V] move_key(from : String, to : String, m : Map[String, V]) -> Unit {
 fn keep_prelude_fns(decls : Array[@parser.Decl]) -> Unit {
   let names : Map[String, Bool] = Map([])
   for d in decls {
-    match d.inner() {
-      DFn(_) | DDef(_, _, _, _, _) | DImpl(_) =>
-        for n in decl_global_names(d) {
-          if globals.get(n) is Some({ kind: GFunc(_, _, _) | GPrim(_, _), .. }) {
-            names.set(n, true)
-          }
-        }
-      _ => ()
+    for n in decl_global_names(d) {
+      if globals.get(n) is Some({ kind: GFunc(_, _, _) | GPrim(_, _), .. }) {
+        names.set(n, true)
+      }
     }
   }
   if names.is_empty() {
@@ -158,61 +148,113 @@ fn keep_prelude_fns(decls : Array[@parser.Decl]) -> Unit {
 }
 
 ///|
-/// A name has one definition: a method cannot have the name of a field (the
+/// A name has one definition in a package: what was checked with one would
+/// be used with another. So a method cannot have the name of a field (the
 /// projection) or of a constructor of its type, and the types built into the
 /// language cannot be replaced.
 fn check_names(decls : Array[@parser.Decl]) -> Unit raise ElabError {
   let made : Map[String, String] = Map([])
   for d in decls {
-    let what = match d.inner() {
-      DEnum(ed) => ("a constructor", ed.pos)
-      DStruct(sd) => ("a field", sd.pos)
-      DTrait(td) => ("a method of the trait", td.pos)
-      DOpaque(p, _, _) => ("a type", p)
-      _ => continue
+    // (the methods of an impl are declared one by one: see `check_decls`)
+    let names = match d.inner() {
+      DImpl(_) => continue
+      inner => named_parts(inner)
     }
-    for k, n in decl_global_names(d) {
-      if k == 0 {
-        if data_info(n) is Some({ builtin: true, .. }) &&
-          !(d.inner() is DOpaque(_, _, _)) {
+    for k, x in names {
+      let (p, n, what) = x
+      if k == 0 &&
+        data_info(n) is Some({ builtin: true, .. }) &&
+        !(d.inner() is DOpaque(_, _, _)) {
+        raise ElabError(
+          p,
+          n + " is built into the language, and cannot be declared again",
+        )
+      }
+      let before = match made.get(n) {
+        Some(w) => Some(w)
+        None => if k == 0 { prelude_part(n) } else { None }
+      }
+      match before {
+        Some("") => raise ElabError(p, n + " is declared twice")
+        Some(w) =>
           raise ElabError(
-            what.1,
-            n + " is built into the language, and cannot be declared again",
+            p,
+            n +
+            " is already the name of " +
+            w +
+            ": " +
+            (if what == "" { "the " + decl_kind(d.inner()) } else { what }) +
+            " needs another name",
           )
-        }
-      } else {
-        made.set(n, what.0)
+        None => made.set(n, what)
       }
     }
   }
-  for d in decls {
-    let (n, p) = match d.inner() {
-      DFn(fd) => (fd.name, fd.pos)
-      DDef(p, n, _, _, _) => (n, p)
-      _ => continue
-    }
-    let what = match made.get(n) {
-      Some(w) => w
-      None => {
-        // a field or a constructor of the Prelude
-        guard n.rev_find("::") is Some(i) else { continue }
-        let d = n.unsafe_substring(start=0, end=i)
-        let x = n.unsafe_substring(start=i + 2, end=n.length())
-        match globals.get(n) {
-          Some({ kind: GCon(_), .. }) => "a constructor"
-          Some(_) if data_info(d) is Some({ fields: Some(fs), .. }) &&
-            fs.contains(x) => "a field"
-          _ => continue
-        }
-      }
-    }
-    raise ElabError(
-      p,
-      n +
-      " is already the name of " +
-      what +
-      ": the function needs another name",
-    )
+}
+
+///|
+/// The names that a declaration defines, with what they are (empty for the
+/// declaration itself).
+fn named_parts(d : @parser.Decl) -> Array[(Pos, String, String)] {
+  let mk = (p : Pos, n : String) => (p, n + "::mk", "the constructor of " + n)
+  match d {
+    DFn(fd) => [(fd.pos, fd.name, "")]
+    DDef(p, n, _, _, _) | DOpaque(p, n, _) => [(p, n, "")]
+    DEnum(ed) =>
+      [
+        (ed.pos, ed.name, ""),
+        ..ed.cons.map(c => (c.pos, ed.name + "::" + c.name, "a constructor")),
+      ]
+    DStruct(sd) =>
+      [
+        (sd.pos, sd.name, ""),
+        mk(sd.pos, sd.name),
+        ..sd.fields.map(f => (f.0, sd.name + "::" + f.1, "a field")),
+      ]
+    DTrait(td) =>
+      [
+        (td.pos, td.name, ""),
+        mk(td.pos, td.name),
+        ..td.methods.map(m => {
+          (m.pos, td.name + "::" + m.name, "a method of the trait")
+        }),
+        ..td.supers.map(s => (td.pos, td.name + "::super$" + s, "a supertrait")),
+      ]
+    DEffect(ed) =>
+      [
+        (ed.pos, ed.name, ""),
+        mk(ed.pos, ed.name),
+        ..ed.ops.map(o => (o.pos, ed.name + "::" + o.name, "an operation")),
+      ]
+    DImpl(_)
+    | DMbt(_, _, _, _)
+    | DPub(_)
+    | DDerive(_, _)
+    | DLimit(_, _, _)
+    | DUnfoldAttr(_, _, _) => []
+  }
+}
+
+///|
+fn decl_kind(d : @parser.Decl) -> String {
+  match d {
+    DFn({ is_lemma: true, .. }) => "lemma"
+    DFn(_) => "function"
+    _ => "definition"
+  }
+}
+
+///|
+/// Is `n` a field or a constructor of a type of the Prelude?
+fn prelude_part(n : String) -> String? {
+  guard n.rev_find("::") is Some(i) else { return None }
+  let d = n.unsafe_substring(start=0, end=i)
+  let x = n.unsafe_substring(start=i + 2, end=n.length())
+  match globals.get(n) {
+    Some({ kind: GCon(_), .. }) => Some("a constructor")
+    Some(_) if data_info(d) is Some({ fields: Some(fs), .. }) && fs.contains(x) =>
+      Some("a field")
+    _ => None
   }
 }
 

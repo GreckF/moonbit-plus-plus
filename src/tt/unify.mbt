@@ -392,7 +392,7 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
       }
       for k = 0; k < cls1.length(); k = k + 1 {
         let n = pats_slots(cls1[k].pats)
-        if n != pats_slots(cls2[k].pats) ||
+        if !cpats_eq(cls1[k].pats, cls2[k].pats) ||
           (cls1[k].cond is Some(_)) != (cls2[k].cond is Some(_)) {
           raise UnifyError("different matches")
         }

@@ -66,6 +66,14 @@ fn mooncakes_package_dir(pkg : String, dir : String) -> String? {
 }
 
 ///|
+/// Is `f` a MoonBit file of a package that is not a test?
+fn is_code_file(f : String) -> Bool {
+  f.has_suffix(".mbt") &&
+  !f.has_suffix("_test.mbt") &&
+  !f.has_suffix("_wbtest.mbt")
+}
+
+///|
 /// The directory of package `pkg`, imported by the package in `dir`, if it
 /// is written in MoonBit++. (A package that also has MoonBit files is not:
 /// they are not checked.)
@@ -81,9 +89,7 @@ fn mbtpp_package_dir(pkg : String, dir : String) -> String? {
     }
   }
   if package_files(pd).is_empty() ||
-    list_dir(pd)
-    .iter()
-    .any(f => f.has_suffix(".mbt") && !f.has_suffix("test.mbt")) {
+    list_dir(pd).iter().any(f => is_code_file(f)) {
     None
   } else {
     Some(pd)
@@ -140,7 +146,7 @@ fn load_imports(dir : String) -> Array[@tt.Import] raise Failure {
       @fs.IOError(msg) => die("cannot read " + mbti + ": " + msg)
     }
     let extensions = mbtpp_package_dir(path, dir).map(all_extensions)
-    out.push({ pkg_alias, path, mbti: src, extensions, })
+    out.push({ pkg_alias, path, mbti: src, extensions, checked: None, })
   }
   out
 }

@@ -18,7 +18,7 @@ pub fn parse_extension(String) -> (Pos, String, Bool) raise ParseError
 
 pub fn parse_extensions(String, line0? : Int32) -> Array[(Pos, String, Bool)] raise ParseError
 
-pub fn parse_mbti(String, String, String, Map[String, String]) -> MbtiResult
+pub fn parse_mbti(String, String, String, Map[String, String], prefix? : String) -> MbtiResult
 
 pub fn parse_program(String, line0? : Int32) -> Array[Decl] raise ParseError
 

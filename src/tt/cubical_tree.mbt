@@ -192,8 +192,8 @@ fn match_term(
     .iter()
     .any(cl => {
       contains_imperative(cl.body) ||
-      tm_may_raise(cl.body) ||
-      (cl.cond is Some(g) && (contains_imperative(g) || tm_may_raise(g)))
+      tm_may_raise(cl.body, [], 0) ||
+      (cl.cond is Some(g) && (contains_imperative(g) || tm_may_raise(g, [], 0)))
     }) {
     if pats.iter().any(ps => ps.iter().any(pat_has_path)) {
       cxt.fail(

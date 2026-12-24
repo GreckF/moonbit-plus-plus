@@ -436,13 +436,19 @@ fn row_is_ctl(row : Tm, vars : Bool) -> Bool {
 ///|
 /// Does the row of a function's type have an effect variable?
 fn global_row_has_var(name : String) -> Bool {
+  global_row_param(name) is Some(_)
+}
+
+///|
+/// The parameter of the function that is the effect variable of its row.
+fn global_row_param(name : String) -> Int32? {
   match globals.get(name) {
     Some({ ty, kind: GFunc(_, _, n), .. }) => {
       let mut t = ty
       for _ in 0..<n {
         match t {
           Pi(_, _, _, _, b) => t = b
-          _ => return false
+          _ => return None
         }
       }
       match t {
@@ -451,12 +457,15 @@ fn global_row_has_var(name : String) -> Bool {
           while r is App(App(Global("%Row"), _, _), rest, _) {
             r = rest
           }
-          flatten_app(r).0 is Var(_)
+          match flatten_app(r).0 {
+            Var(ix) if ix < n => Some(n - 1 - ix)
+            _ => None
+          }
         }
-        _ => false
+        _ => None
       }
     }
-    _ => false
+    _ => None
   }
 }
 

@@ -8,21 +8,7 @@ priv struct Goal {
 
 ///|
 fn tm_shift(t : Tm, d : Int32, c : Int32) -> Tm {
-  let go = (x : Tm) => tm_shift(x, d, c)
-  match t {
-    Var(ix) => if ix >= c { Var(ix + d) } else { t }
-    Lam(x, i, g, b) => Lam(x, i, g, tm_shift(b, d, c + 1))
-    App(f, a, i) => App(go(f), go(a), i)
-    Pi(x, i, g, a, b) => Pi(x, i, g, go(a), tm_shift(b, d, c + 1))
-    Let(x, a, v, b) => Let(x, go(a), go(v), tm_shift(b, d, c + 1))
-    Match(ss, cls) =>
-      Match(
-        ss.map(go),
-        cls.map(cl => cl.map(b => tm_shift(b, d, c + pats_slots(cl.pats)))),
-      )
-    Raises(a, e) => Raises(go(a), go(e))
-    _ => t
-  }
+  tm_subst(t, c, (ix, k) => Var(ix + d + k))
 }
 
 ///|
@@ -38,8 +24,7 @@ fn tm_eq(a : Tm, b : Tm) -> Bool {
     .zip(ds.iter())
     .all(p => {
       let (c, d) = p
-      c.pats.length() == d.pats.length() &&
-      c.pats.iter().zip(d.pats.iter()).all(q => cpat_eq(q.0, q.1)) &&
+      cpats_eq(c.pats, d.pats) &&
       (match (c.cond, d.cond) {
         (None, None) => true
         (Some(x), Some(y)) => tm_eq(x, y)
@@ -77,16 +62,20 @@ fn tm_eq(a : Tm, b : Tm) -> Bool {
 }
 
 ///|
+/// Do the patterns match the same values? (Then they have the same slots.)
 fn cpat_eq(p : CPat, q : CPat) -> Bool {
   match (p, q) {
     (CPVar(_) | CPWild, CPVar(_) | CPWild) => true
-    (CPCon(c, ps), CPCon(d, qs)) =>
-      c == d &&
-      ps.length() == qs.length() &&
-      ps.iter().zip(qs.iter()).all(x => cpat_eq(x.0, x.1))
+    (CPCon(c, ps), CPCon(d, qs)) => same_con(c, d) && cpats_eq(ps, qs)
     (CPLit(x), CPLit(y)) => x == y
     _ => false
   }
+}
+
+///|
+fn cpats_eq(ps : Array[CPat], qs : Array[CPat]) -> Bool {
+  ps.length() == qs.length() &&
+  ps.iter().zip(qs.iter()).all(x => cpat_eq(x.0, x.1))
 }
 
 ///|
@@ -97,26 +86,13 @@ fn tm_abstract(t : Tm, a : Tm, d : Int32) -> (Tm, Bool) {
     return (Var(d), true)
   }
   let mut found = false
-  let go = (x : Tm, k : Int32) => {
-    let (r, f) = tm_abstract(x, a, d + k)
+  let r = tm_map_d(t, d, (x, k) => {
+    let (r, f) = tm_abstract(x, a, k)
     if f {
       found = true
     }
     r
-  }
-  let r = match t {
-    Lam(x, i, g, b) => Lam(x, i, g, go(b, 1))
-    App(f, x, i) => App(go(f, 0), go(x, 0), i)
-    Pi(x, i, g, s, b) => Pi(x, i, g, go(s, 0), go(b, 1))
-    Let(x, s, v, b) => Let(x, go(s, 0), go(v, 0), go(b, 1))
-    Match(ss, cls) =>
-      Match(
-        ss.map(x => go(x, 0)),
-        cls.map(cl => cl.map(b => go(b, pats_slots(cl.pats)))),
-      )
-    Raises(s, e) => Raises(go(s, 0), go(e, 0))
-    _ => t
-  }
+  })
   (r, found)
 }
 

@@ -19,14 +19,7 @@ fn dyn_name(tr : String) -> String {
 ///|
 /// Does the de Bruijn index `ix` occur in `t`?
 fn tm_occurs(t : Tm, ix : Int32) -> Bool {
-  match t {
-    Var(i) => i == ix
-    Pi(_, _, _, a, b) => tm_occurs(a, ix) || tm_occurs(b, ix + 1)
-    Lam(_, _, _, b) => tm_occurs(b, ix + 1)
-    App(f, a, _) => tm_occurs(f, ix) || tm_occurs(a, ix)
-    Raises(a, b) => tm_occurs(a, ix) || tm_occurs(b, ix)
-    _ => false
-  }
+  tm_uses(t, ix + 1, l => l == 0)
 }
 
 ///|

@@ -92,7 +92,7 @@ fn check_files(
     srcs.push((relative(f, cwd), src))
   }
   let imports = load_imports(dir)
-  check_dependencies(opts, dir, srcs.map(s => s.1), [])
+  check_dependencies(opts, dir, srcs.map(s => s.1), imports, [])
   // splices that call imported MoonBit functions (tt/ffi.mbt)
   install_ffi_host(dir, imports)
   let extensions = package_extensions(dir)
@@ -110,13 +110,15 @@ fn check_files(
 
 ///|
 /// The packages that a safe package imports are checked too (each is
-/// checked as its extensions say; `check_package` compares these). `srcs`:
-/// the sources of the package in `dir`; `users`: the packages that import
-/// it.
+/// checked as its extensions say; `check_package` compares these), and their
+/// interfaces are compared with their sources. `srcs`: the sources of the
+/// package in `dir`; `imported`: its imports; `users`: the packages that
+/// import it.
 fn check_dependencies(
   opts : Options,
   dir : String,
   srcs : Array[String],
+  imported : Array[@tt.Import],
   users : Array[String],
 ) -> Unit raise Failure {
   if !@tt.has_checks(@tt.package_switches(package_extensions(dir), srcs)) {
@@ -135,7 +137,7 @@ fn check_dependencies(
       (relative(f, current_dir()), src)
     })
     let imports = load_imports(pd)
-    check_dependencies(opts, pd, files.map(f => f.1), [..users, path])
+    check_dependencies(opts, pd, files.map(f => f.1), imports, [..users, path])
     install_ffi_host(pd, imports)
     @tt.check_package(
       files,
@@ -145,6 +147,11 @@ fn check_dependencies(
     ) catch {
       @tt.CheckError(msg) => die("in the package " + path + ": " + msg)
       _ => die("in the package " + path)
+    }
+    for im in imported {
+      if im.path == path {
+        im.checked = Some(@tt.check_interface(im, imports))
+      }
     }
   }
 }

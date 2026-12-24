@@ -68,6 +68,8 @@ fn source_tm(t : Tm) -> Tm {
     App(App(Global("%match"), m, _), _, _) => source_tm(m)
     App(App(Global("%levels" | "%ann" | "%with" | "%motive"), _, _), f, _) =>
       source_tm(f)
+    App(App(App(Global("%call"), _, _), f, _), a, i) =>
+      App(source_tm(f), source_tm(a), i)
     _ => tm_map(t, source_tm)
   }
 }
@@ -455,6 +457,9 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       let (x, ty) = k_infer(c, m)
       k_apply(c, x, ty, rest(2))
     }
+    // (`k_apply` marks the calls itself)
+    (Global("%call"), [_, (f, _), a, ..]) =>
+      k_infer_app(c, apps(App(f, a.0, a.1), rest(3)))
     (Global("%mcall" | "%mbody" | "%marm"), [_, (x, _), ..]) => {
       let (x, ty) = k_infer(c, x)
       k_apply(c, x, ty, rest(2))
@@ -568,6 +573,9 @@ fn k_apply(
         )
         if performs(r) {
           krun.val.unknown = true
+        }
+        if force(r) is VRaises(_, _) {
+          t = mark_unknown(v => c.quote(v), t, codomain_row(r))
         }
         ty = strip_raises(r)
       }

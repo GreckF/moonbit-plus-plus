@@ -289,15 +289,16 @@ pub fn decl_type_names(d : Decl) -> Map[String, Int32] {
 ///|
 /// Translate a MoonBit interface. `alias` is the name the package is
 /// imported under, `aliases` maps package paths to the aliases of the other
-/// imported packages.
+/// imported packages. The names of the package get the `prefix` (none, to
+/// compare the interface with the source of the package).
 pub fn parse_mbti(
   src : String,
   pkg_alias : String,
   pkg_path : String,
   aliases : Map[String, String],
+  prefix~ : String = "@" + pkg_alias + ".",
 ) -> MbtiResult {
   let (imports, items) = mbti_items(src)
-  let prefix = "@" + pkg_alias + "."
   // the interface refers to its own imports by their last path segment
   let import_alias : Map[String, String] = Map([])
   for path in imports {

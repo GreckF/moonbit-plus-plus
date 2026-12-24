@@ -120,9 +120,14 @@ fn OccWalk::walk(self : OccWalk, lvl : Int32, v : Val, why : String) -> Unit {
       }
       all(sp, "as an argument of a match")
     }
-    VStuck(_, t, sp) => {
+    VStuck(_, _, _) => {
+      let t = quote(lvl, v)
+      for l = 0; l < self.nparams; l = l + 1 {
+        if tm_occurs(t, lvl - 1 - l) {
+          self.bad_params[l] = true
+        }
+      }
       self.term(t)
-      all(sp, "in a term")
     }
     VArrLit(vs) =>
       for x in vs {

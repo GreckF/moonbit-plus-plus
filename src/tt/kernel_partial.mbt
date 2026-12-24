@@ -100,9 +100,13 @@ fn inhabited(c : Cxt, ty0 : Val, depth : Int32) -> Bool {
     VU(_) | VProp => true
     VPi(x, _, _, a, cl) =>
       inhabited(c.bind(x, a), inst(cl, v_var(c.lvl)), depth)
-    // a function that raises errors may always do so
+    // a function that raises errors may always do so, if there is an error
     VRaises(r, _) =>
-      row_flat(codomain_row(ty)).0.iter().any(i => item_effect(i) is None) ||
+      row_flat(codomain_row(ty)).0
+      .iter()
+      .any(i => {
+        force(i) is VData("%Exn", [(e, _)]) && inhabited(c, e, depth + 1)
+      }) ||
       inhabited(c, r, depth)
     VData(
       "Int"
@@ -201,14 +205,14 @@ fn inhabited_by(c : Cxt, hty0 : Val, ty : Val, depth : Int32) -> Bool {
 }
 
 ///|
-/// The result of a function that returns one: without errors nor effects.
+/// The result of a function that returns one: without errors nor effects
+/// (an effect variable may be any of them).
 fn strip_total(ty : Val) -> Val? {
   match force(ty) {
     VRaises(r, _) as t =>
-      if row_flat(codomain_row(t)).0.is_empty() {
-        Some(r)
-      } else {
-        None
+      match row_flat(codomain_row(t)) {
+        ([], VData("%RowNil", _)) => Some(r)
+        _ => None
       }
     t => Some(t)
   }

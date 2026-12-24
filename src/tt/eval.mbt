@@ -401,6 +401,10 @@ fn strict_call(n : String, sp : Spine) -> Val?? {
       },
     )
   }
+  if n == "%call" {
+    guard sp is [(row, _), (f, _), (a, _), .. rest] else { return Some(None) }
+    return Some(known_call(row, f, a).map(v => app_spine(v, rest.to_owned())))
+  }
   match globals.get(n) {
     Some({ kind: GFunc(Some(_), _, arity), .. }) if sp.length() >= arity =>
       match strict_args(sp) {
@@ -614,7 +618,12 @@ fn quote_with(lvl : Int32, v : Val, full : Bool) -> Tm {
       })
       quote_sp(lvl, Match(vs.map(x => q(lvl, x)), cls2), sp, full)
     }
-    VStuck(_, t, sp) => quote_sp(lvl, t, sp, full)
+    VStuck(env, t, sp) => {
+      let t = tm_subst(t, 0, (ix, k) => {
+        tm_shift(q(lvl, env[env.length() - 1 - ix]), k, 0)
+      })
+      quote_sp(lvl, t, sp, full)
+    }
     VArrLit(vs) => ArrayLit(vs.map(x => q(lvl, x)))
   }
 }

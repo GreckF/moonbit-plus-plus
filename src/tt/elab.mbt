@@ -156,6 +156,14 @@ fn[T] unknown_name(cxt : Cxt, x : String) -> T raise ElabError {
   if x.has_prefix("@") {
     match x.find(".") {
       Some(k) => {
+        if unchecked_items.get(x) is Some(why) {
+          cxt.fail(
+            x +
+            " is not imported: the interface (.mbti) of its package does not say what it is (" +
+            why +
+            ")\nhint: this is an error because of #extension(safe)",
+          )
+        }
         let pkg = x.unsafe_substring(start=0, end=k + 1)
         let known = globals.keys().any(n => n.has_prefix(pkg)) ||
           st.thunks.keys().any(n => n.has_prefix(pkg))

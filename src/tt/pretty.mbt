@@ -180,6 +180,13 @@ fn show_prec(names : Array[String], t : Tm, prec : Int32) -> String {
           return paren(prec > 1, "raise " + show_prec(names, e, 2))
         (Global(n), _) if n.has_prefix("%") &&
           show_cubical(names, n, args, prec) is Some(s) => return s
+        // a call of a function that is not known (see calls.mbt)
+        (Global("%call"), [_, (f, _), (a, i), .. rest]) =>
+          return show_prec(
+            names,
+            rest.fold(init=App(f, a, i), (g, x) => App(g, x.0, x.1)),
+            prec,
+          )
         // a delayed application (see raise.mbt)
         (Global("%app"), [(f, _), (a, i), .. rest]) =>
           return show_prec(

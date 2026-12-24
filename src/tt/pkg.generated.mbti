@@ -18,6 +18,8 @@ pub fn check(Cxt, @parser.Expr, Val) -> Tm raise ElabError
 
 pub fn check_decls(Array[@parser.Decl], lenient? : Bool, skipped? : Array[String]) -> Unit raise ElabError
 
+pub fn check_interface(Import, Array[Import]) -> Checked
+
 pub fn check_package(Array[(String, String)], prelude? : Bool, imports? : Array[Import], extensions? : Array[String]) -> Unit raise CheckError
 
 pub fn check_program(String, String, prelude? : Bool, imports? : Array[Import]) -> Unit raise CheckError
@@ -286,6 +288,11 @@ pub(all) enum CPat {
 } derive(@debug.Debug)
 pub fn CPat::to_repr(Self) -> @debug.Repr
 
+pub(all) struct Checked {
+  decls : Array[String?]
+  impls : Array[String?]
+}
+
 pub(all) struct Clause {
   pats : Array[CPat]
   cond : Tm?
@@ -422,6 +429,7 @@ pub(all) struct Import {
   path : String
   mbti : String
   extensions : Array[String]?
+  mut checked : Checked?
 }
 
 pub(all) enum LVar {

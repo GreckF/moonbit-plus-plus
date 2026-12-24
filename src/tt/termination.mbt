@@ -29,12 +29,16 @@ priv struct Part {
   smaller : Bool
   /// A function whose results are parts too.
   fun : Bool
+  /// Its type, in `cubical` (see termination_types.mbt).
+  ty : Val?
 }
 
 ///|
 /// What is known about a variable.
 priv struct SlotInfo {
   part : Part?
+  /// Its type, in `cubical`, also if it is not a part.
+  ty : Val?
   /// The constructor pattern it is the slot of, and the slots of its explicit
   /// arguments.
   con : (String, Array[Int32])?
@@ -43,8 +47,12 @@ priv struct SlotInfo {
 }
 
 ///|
-fn slot_info(part : Part?) -> SlotInfo {
-  { part, con: None, last: -1, }
+fn slot_info(part : Part?, ty~ : Val? = None) -> SlotInfo {
+  let ty = match part {
+    Some({ ty: Some(_) as t, .. }) => t
+    _ => ty
+  }
+  { part, ty, con: None, last: -1, }
 }
 
 ///|
@@ -64,6 +72,8 @@ let total_fns : Map[String, Bool] = @percheck.map()
 priv struct CallWalk {
   nparams : Int32
   out : Array[CallSite]
+  /// The number of unknown values made.
+  fresh : Ref[Int32]
 }
 
 ///|
@@ -191,7 +201,7 @@ fn CallWalk::part(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Part? {
           for l = 0; l < env.length(); l = l + 1 {
             if env[l].part is Some(p) &&
               !p.fun &&
-              not_above(env, t, l) is Some(strict) {
+              self.not_above(env, t, l) is Some(strict) {
               let p = { ..p, smaller: p.smaller || strict, }
               if best is None || p.smaller {
                 best = Some(p)
@@ -213,10 +223,15 @@ fn CallWalk::part(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Part? {
           match self.part(env, args[np].0) {
             Some(p) => {
               let fun = fun_field(d + "::mk", k)
+              let ty = self.field_type(p.ty, d + "::mk", k)
               if args.length() == np + 1 {
-                Some({ ..p, smaller: true, fun, })
+                self.typed({ ..p, smaller: true, fun, }, ty)
               } else if fun {
-                Some({ ..p, smaller: true, fun: false, })
+                let mut ty = ty
+                for _ in 0..<(args.length() - np - 1) {
+                  ty = self.result_type(ty)
+                }
+                self.typed({ ..p, smaller: true, fun: false, }, ty)
               } else {
                 None
               }
@@ -227,7 +242,13 @@ fn CallWalk::part(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Part? {
         // the result of a function that is a part
         Var(_) | App(_, _, _) =>
           match self.part(env, h) {
-            Some(p) if p.fun && p.smaller => Some({ ..p, fun: false, })
+            Some(p) if p.fun && p.smaller => {
+              let mut ty = p.ty
+              for _ in args {
+                ty = self.result_type(ty)
+              }
+              self.typed({ ..p, fun: false, }, ty)
+            }
             _ => None
           }
         _ => None
@@ -242,13 +263,21 @@ fn CallWalk::part(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Part? {
 /// Is `t` at most as large as the value of the slot `l`? `Some(true)`: it is
 /// smaller. The size of `C(x, ..)` is one more than the greatest size of its
 /// explicit arguments.
-fn not_above(env : Array[SlotInfo], t : Tm, l : Int32) -> Bool? {
+fn CallWalk::not_above(
+  self : CallWalk,
+  env : Array[SlotInfo],
+  t : Tm,
+  l : Int32,
+) -> Bool? {
   match t {
     Var(ix) => {
       let k = env.length() - 1 - ix
       if k == l {
         Some(false)
-      } else if k > l && k <= env[l].last && explicit_below(env, k, l) {
+      } else if k > l &&
+        k <= env[l].last &&
+        explicit_below(env, k, l) &&
+        self.says_same(env[k].ty, env[l].ty) {
         Some(true)
       } else {
         None
@@ -264,7 +293,7 @@ fn not_above(env : Array[SlotInfo], t : Tm, l : Int32) -> Bool? {
       }
       let mut strict = true
       for k = 0; k < args.length(); k = k + 1 {
-        match not_above(env, args[k].0, slots[k]) {
+        match self.not_above(env, args[k].0, slots[k]) {
           Some(true) => ()
           Some(false) => strict = false
           None => return None
@@ -308,9 +337,11 @@ fn CallWalk::bind_pat(
   pat : CPat,
   p : Part?,
   t : Tm?,
+  ty~ : Val? = None,
 ) -> Unit {
   let slot = env.length()
-  env.push(slot_info(p))
+  env.push(slot_info(p, ty~))
+  let ty = env[slot].ty
   match pat {
     CPCon(c, ps) => {
       let nimpl = con_info(c).map(ci => ci.nimpl).unwrap_or(0)
@@ -332,17 +363,26 @@ fn CallWalk::bind_pat(
         if k >= nimpl {
           slots.push(env.length())
         }
+        let fty = self.field_type(ty, c, k)
         let (q, s) = match (known, p) {
           // (sizes do not count the implicit arguments)
           (None, Some(_)) if k < nimpl => (None, None)
           (Some(args), _) => (self.part(outer, args[k].0), Some(args[k].0))
           (None, Some(p)) =>
-            (Some({ ..p, smaller: true, fun: fun_field(c, k), }), None)
+            (
+              self.typed({ ..p, smaller: true, fun: fun_field(c, k), }, fty),
+              None,
+            )
           (None, None) => (None, None)
         }
-        self.bind_pat(outer, env, ps[k], q, s)
+        self.bind_pat(outer, env, ps[k], q, s, ty=fty)
       }
-      env[slot] = { part: p, con: Some((c, slots)), last: env.length() - 1, }
+      env[slot] = {
+        part: p,
+        ty,
+        con: Some((c, slots)),
+        last: env.length() - 1,
+      }
     }
     _ => ()
   }
@@ -367,12 +407,28 @@ fn CallWalk::call(
   callee : String,
   args : Array[(Tm, Icit)],
 ) -> Unit {
+  // (the types of the parameters are only looked at if they are needed)
+  let mut types : Array[Val?]? = None
   self.out.push({
     callee,
-    mat: args.map(a => {
+    mat: args.mapi((k, a) => {
       let row = Array::make(self.nparams, 0)
       match self.part(env, a.0) {
-        Some(p) => row[p.param] = if p.smaller { 2 } else { 1 }
+        Some(p) => {
+          let fits = !typed_parts() ||
+            ({
+              if types is None {
+                types = Some(self.param_types(callee, args.length()))
+              }
+              match (types.unwrap()[k], p.ty) {
+                (Some(want), Some(has)) => self.says_less(want, has)
+                _ => false
+              }
+            })
+          if fits {
+            row[p.param] = if p.smaller { 2 } else { 1 }
+          }
+        }
         None => ()
       }
       row
@@ -491,17 +547,22 @@ fn CallWalk::walk(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Unit {
 }
 
 ///|
-/// The calls in `body`, a function of `n` parameters.
-fn calls_of(body : Tm) -> (Int32, Array[CallSite]) {
-  let env : Array[SlotInfo] = []
+/// The calls in `body`, the definition of `node`, and its number of
+/// parameters.
+fn calls_of(node : String, body : Tm) -> (Int32, Array[CallSite]) {
   let mut b = body
+  let mut n = 0
   while b is Lam(_, _, _, b2) {
-    env.push(
-      slot_info(Some({ param: env.length(), smaller: false, fun: false, })),
-    )
+    n = n + 1
     b = b2
   }
-  let w : CallWalk = { nparams: env.length(), out: [], }
+  let w : CallWalk = { nparams: n, out: [], fresh: Ref(0), }
+  let env = w
+    .param_types(node, n)
+    .mapi((k, ty) => {
+      let p = { param: k, smaller: false, fun: false, ty: None, }
+      slot_info(w.typed(p, ty), ty~)
+    })
   w.walk(env, b)
   (env.length(), w.out)
 }
@@ -510,7 +571,7 @@ fn calls_of(body : Tm) -> (Int32, Array[CallSite]) {
 /// Record the calls of the function `name`.
 fn note_calls(name : String, body : Tm) -> Unit {
   if !is_impl(name) {
-    call_sites.set(name, calls_of(body).1)
+    call_sites.set(name, calls_of(name, body).1)
     return
   }
   // an impl: each method, and the impl itself, which has all of them
@@ -528,12 +589,15 @@ fn note_calls(name : String, body : Tm) -> Unit {
         Some({ fields: Some(fs), .. }) if args.length() == fs.length() + 1 =>
           for k = 0; k < fs.length(); k = k + 1 {
             let node = method_node(name, fs[k])
-            call_sites.set(node, calls_of(wrap_lams(lams, args[k + 1].0)).1)
+            call_sites.set(
+              node,
+              calls_of(node, wrap_lams(lams, args[k + 1].0)).1,
+            )
             own.push({ callee: node, mat: [], show: name, })
           }
-        _ => own.append(calls_of(body).1)
+        _ => own.append(calls_of(name, body).1)
       }
-    _ => own.append(calls_of(body).1)
+    _ => own.append(calls_of(name, body).1)
   }
   call_sites.set(name, own)
 }

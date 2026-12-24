@@ -231,14 +231,24 @@ fn occurs(lvl : Int32, x : Int32, v : Val) -> Bool {
     | VGlobal(_, sp, ..)
     | VData(_, sp)
     | VCon(_, sp)
-    | VPrim(_, sp, ..)
-    | VStuck(_, _, sp) => sp_occ(sp)
+    | VPrim(_, sp, ..) => sp_occ(sp)
+    VStuck(_, _, _) as w => tm_occurs(quote(lvl, w), lvl - 1 - x)
     VArrLit(vs) => vs.iter().any(a => occurs(lvl, x, a))
     VLam(_, _, _, cl) => occurs(lvl + 1, x, inst(cl, v_var(lvl)))
     VPi(_, _, _, a, cl) =>
       occurs(lvl, x, a) || occurs(lvl + 1, x, inst(cl, v_var(lvl)))
-    VMatch(_, vs, _, sp, ..) =>
-      vs.iter().any(a => occurs(lvl, x, a)) || sp_occ(sp)
+    VMatch(env, vs, cls, sp, ..) =>
+      vs.iter().any(a => occurs(lvl, x, a)) ||
+      sp_occ(sp) ||
+      cls
+      .iter()
+      .any(cl => {
+        let k = lvl + pats_slots(cl.pats)
+        occurs(k, x, clause_body_val(env, lvl, cl)) ||
+        clause_guard_val(env, lvl, cl)
+        .map(g => occurs(k, x, g))
+        .unwrap_or(false)
+      })
     VRaises(a, b) => occurs(lvl, x, a) || occurs(lvl, x, b)
     VU(_) | VProp | VLit(_) => false
   }

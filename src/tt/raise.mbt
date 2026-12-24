@@ -79,6 +79,8 @@ pub fn may_raise(v : Val) -> Bool {
   }
   match force_meta(v) {
     VPrim("%raise", _, ..) => true
+    // a call of a function that is not known (calls.mbt)
+    VGlobal("%call", [(row, _), _, _, ..], ..) if row_may_raise(row) => true
     VGlobal(n, sp, ..) =>
       (
         sp.length() >= global_arity(n) &&
@@ -88,26 +90,27 @@ pub fn may_raise(v : Val) -> Bool {
     // code that is not known yet may raise when it is run (staging.mbt)
     VPrim(n, sp, ..) if splice_may_raise(n, sp) => true
     VRigid(_, sp) | VFlex(_, sp) | VPrim(_, sp, ..) => sp_may_raise(sp)
-    VMatch(_, vs, cls, sp, ..) =>
+    VMatch(env, vs, cls, sp, ..) =>
       vs.iter().any(may_raise) ||
       sp_may_raise(sp) ||
-      cls
-      .iter()
-      .any(cl => {
-        cl.cond.map(tm_may_raise).unwrap_or(false) || tm_may_raise(cl.body)
-      })
-    VStuck(_, t, sp) => tm_may_raise(t) || sp_may_raise(sp)
+      clauses_may_raise(cls, env, 0)
+    VStuck(env, t, sp) => tm_may_raise(t, env, 0) || sp_may_raise(sp)
     VArrLit(vs) => vs.iter().any(may_raise)
     _ => false
   }
 }
 
 ///|
-/// Could evaluating `t` raise an error (outside of the lambdas of `t`)?
-fn tm_may_raise(t : Tm) -> Bool {
+/// Could evaluating `t`, under `depth` binders of `env`, raise an error
+/// (outside of the lambdas of `t`)?
+fn tm_may_raise(t : Tm, env : Env, depth : Int32) -> Bool {
+  let go = (x : Tm) => tm_may_raise(x, env, depth)
+  let under = (x : Tm) => tm_may_raise(x, env, depth + 1)
   match t {
     Raise(_) => true
     Global("%raise") => true
+    App(App(App(Global("%call"), row, _), f, _), a, _) =>
+      tm_row_may_raise(row, env, depth) || go(f) || go(a)
     App(_, _, _) => {
       let (h, args) = flatten_app(t)
       (h is Global(n) && args.length() >= global_arity(n) && global_raises(n)) ||
@@ -118,36 +121,36 @@ fn tm_may_raise(t : Tm) -> Bool {
         args.length() >= 2 &&
         args[0].0 is Raises(_, _)
       ) ||
-      // an effect polymorphic function given a lambda that raises
+      // an effect polymorphic function, whose effects are an argument
       (
         h is Global(n) &&
-        global_row_has_var(n) &&
-        args.iter().any(a => a.0 is Lam(_, _, _, b) && lam_body_raises(b))
+        global_row_param(n) is Some(k) &&
+        args.length() >= global_arity(n) &&
+        tm_row_may_raise(args[k].0, env, depth)
       ) ||
-      tm_may_raise(h) ||
-      args.iter().any(a => a.1 != Impl && tm_may_raise(a.0))
+      go(h) ||
+      args.iter().any(a => a.1 != Impl && go(a.0))
     }
-    Let(_, _, v, b) | LetMut(_, _, v, b) => tm_may_raise(v) || tm_may_raise(b)
-    Match(ss, cls) =>
-      ss.iter().any(tm_may_raise) ||
-      cls
-      .iter()
-      .any(cl => {
-        cl.cond.map(tm_may_raise).unwrap_or(false) || tm_may_raise(cl.body)
-      })
-    Try(b, cls) =>
-      tm_may_raise(b) ||
-      cls
-      .iter()
-      .any(cl => {
-        cl.cond.map(tm_may_raise).unwrap_or(false) || tm_may_raise(cl.body)
-      })
-    Assign(_, v) | Return(v) => tm_may_raise(v)
-    While(c, b, s) => tm_may_raise(c) || tm_may_raise(b) || tm_may_raise(s)
-    Seq(a, b) | Defer(a, b) => tm_may_raise(a) || tm_may_raise(b)
-    ArrayLit(es) => es.iter().any(tm_may_raise)
+    Let(_, _, v, b) | LetMut(_, _, v, b) => go(v) || under(b)
+    Match(ss, cls) => ss.iter().any(go) || clauses_may_raise(cls, env, depth)
+    Try(b, cls) => go(b) || clauses_may_raise(cls, env, depth)
+    Assign(_, v) | Return(v) => go(v)
+    While(c, b, s) => go(c) || go(b) || go(s)
+    Seq(a, b) | Defer(a, b) => go(a) || go(b)
+    ArrayLit(es) => es.iter().any(go)
     _ => false
   }
+}
+
+///|
+fn clauses_may_raise(cls : Array[Clause], env : Env, depth : Int32) -> Bool {
+  cls
+  .iter()
+  .any(cl => {
+    let d = depth + pats_slots(cl.pats)
+    cl.cond.map(g => tm_may_raise(g, env, d)).unwrap_or(false) ||
+    tm_may_raise(cl.body, env, d)
+  })
 }
 
 ///|
@@ -247,17 +250,5 @@ fn call_raises(n : String, sp : Spine) -> Bool {
       _ => return false
     }
   }
-  match force(t) {
-    VRaises(_, e) => effect_of(e).1 is Some(_)
-    _ => false
-  }
-}
-
-///|
-/// Does the body of a lambda (under its parameters) raise?
-fn lam_body_raises(b : Tm) -> Bool {
-  match b {
-    Lam(_, _, _, b2) => lam_body_raises(b2)
-    _ => tm_may_raise(b)
-  }
+  row_may_raise(codomain_row(t))
 }

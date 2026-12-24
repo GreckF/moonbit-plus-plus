@@ -292,7 +292,8 @@ fn app_core(
           } else {
             require_row(cxt, codomain_row(ty))
           }
-          (mark_call(cxt, t, codomain_row(ty)), r)
+          let row = codomain_row(ty)
+          (mark_call(cxt, mark_unknown(v => cxt.quote(v), t, row), row), r)
         }
         _ => (t, ty)
       }

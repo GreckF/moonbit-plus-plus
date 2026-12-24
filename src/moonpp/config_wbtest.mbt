@@ -317,6 +317,26 @@ test "config: a safe package imports safe packages" {
       #|hint: this is an error because of #extension(safe)
     ),
   )
+  // the source says what the package has, not an old interface
+  inspect(
+    check("#extension(safe)\npub fn area(x : Int, y : Int) -> Int { x * y }\n"),
+    content=(
+      #|../app/main/a.mbtpp:1:24: error: @shapes.area is not imported: the interface (.mbti) of its package does not say what it is (in its source, its type is (x : Int, y : Int) -> Int)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  // a file of code whose name ends like that of a test: the package is
+  // written in MoonBit too, and its interface says more than the checked source
+  write_file(
+    dir + "/geo/shapes/latest.mbt",
+    "pub fn area(x : Int) -> Int { x }\n",
+  )
+  inspect(
+    check("#extension(safe)\n" + area),
+    content=(
+      #|../app/main/a.mbtpp:1:1: error: a package with #extension(safe) can only import packages with #extension(safe), but u/geo/shapes is a MoonBit package, which has no such checks
+    ),
+  )
   debug_inspect(
     load_imports(dir + "/app/raw").map(i => (i.path, i.extensions)),
     content=(

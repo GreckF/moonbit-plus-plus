@@ -131,12 +131,14 @@ fn check_src(
 /// (`@alias.name`), its path, and the text of its `.mbti` interface.
 /// `extensions`: those of the package if it is written in MoonBit++ (as
 /// `package_switches` gives them); a MoonBit package has none, and is not
-/// safe.
+/// safe. `checked`: for an import of a safe package, what `check_interface`
+/// says (only the items that are as in the source are imported).
 pub(all) struct Import {
   pkg_alias : String
   path : String
   mbti : String
   extensions : Array[String]?
+  mut checked : Checked?
 }
 
 ///|
@@ -232,6 +234,7 @@ pub fn check_package(
   }
   import_skipped.clear()
   import_type_aliases.clear()
+  unchecked_items.clear()
   load_imports(imports)
   checking_prelude.val = false
   let decls : Array[@parser.Decl] = []
@@ -258,6 +261,7 @@ pub fn check_package(
       keep_prelude_fns(decls)
     }
     check_decls(decls)
+    drop_call_marks()
   } catch {
     ElabError(p, msg) => {
       let hints = order_hint(files, p) + opaque_hint()
@@ -347,6 +351,37 @@ fn is_type_like(n : String) -> Bool {
 }
 
 ///|
+/// The items of the interface `r` of `im` that are imported (by position):
+/// all, without the checks of safe mode.
+fn checked_items(
+  im : Import,
+  r : @parser.MbtiResult,
+) -> ((Int32) -> Bool, (Int32) -> Bool) raise CheckError {
+  if !checks.val.any() {
+    return (_ => true, _ => true)
+  }
+  guard im.checked is Some(ck) &&
+    ck.decls.length() == r.decls.length() &&
+    ck.impls.length() == r.impls.length() else {
+    raise CheckError(
+      "error: the interface of " + im.path + " was not compared with its source",
+    )
+  }
+  for k, d in r.decls {
+    if ck.decls[k] is Some(why) && decl_global_names(d) is [n, ..] {
+      unchecked_items.set(n, why)
+      import_skipped.push(n + " (" + why + ")")
+    }
+  }
+  for k, i in r.impls {
+    if ck.impls[k] is Some(why) {
+      import_skipped.push(i.text + " (" + why + ")")
+    }
+  }
+  (k => ck.decls[k] is None, k => ck.impls[k] is None)
+}
+
+///|
 fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
   if imports.length() == 0 {
     return
@@ -379,7 +414,11 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
   let usings : Array[@parser.MbtiUsing] = []
   for im in imports {
     let r = @parser.parse_mbti(im.mbti, im.pkg_alias, im.path, aliases)
-    for d in r.decls {
+    let (decl_ok, impl_ok) = checked_items(im, r)
+    for k, d in r.decls {
+      if !decl_ok(k) {
+        continue
+      }
       decls.push(d)
       // `@bigint.BigInt` is `BigInt`: `@bigint.BigInt::m` is `BigInt::m`
       if d is DDef(_, n, [], Some(EType(_)), EVar(_, t)) {
@@ -389,8 +428,10 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
     for s in r.skipped {
       import_skipped.push(s)
     }
-    for i in r.impls {
-      impls.push(i)
+    for k, i in r.impls {
+      if impl_ok(k) {
+        impls.push(i)
+      }
     }
     for u in r.usings {
       usings.push(u)

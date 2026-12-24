@@ -927,3 +927,60 @@ test "a function with the name of a field" {
     ),
   )
 }
+
+///|
+test "a name is declared once" {
+  inspect(
+    check("fn c() -> Bool { true }\nfn c() -> Bool { false }"),
+    content=(
+      #|t.mbtpp:2:1: error: c is declared twice
+    ),
+  )
+  inspect(
+    check("trait T { m(Self) -> Bool }\ntrait T { m(Self) -> Nat }"),
+    content=(
+      #|t.mbtpp:2:1: error: T is declared twice
+    ),
+  )
+  inspect(
+    check("lemma a() -> 0 === 0 { Refl }\nlemma a() -> 1 === 1 { Refl }"),
+    content=(
+      #|t.mbtpp:2:1: error: a is declared twice
+    ),
+  )
+  inspect(
+    check("enum D { A(Nat); A }"),
+    content=(
+      #|t.mbtpp:1:18: error: D::A is already the name of a constructor: a constructor needs another name
+    ),
+  )
+  inspect(
+    check("struct S { mk : Int }"),
+    content=(
+      #|t.mbtpp:1:12: error: S::mk is already the name of the constructor of S: a field needs another name
+    ),
+  )
+  // a method and a declaration of the Prelude have other names
+  inspect(
+    check(
+      "struct S { n : Int }\nfn S::get(self : S) -> Int { self.n }\nfn get() -> Int { 1 }\nfn max(a : Int, b : Int) -> Int { a }",
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "matches with other patterns are not equal" {
+  inspect(
+    check(
+      "fn f(b : Bool) -> Int { match b { true => 1; false => 2 } }\nfn g(b : Bool) -> Int { match b { false => 1; true => 2 } }\nlemma eq(b : Bool) -> f(b) === g(b) { Refl }",
+    ),
+    content=(
+      #|t.mbtpp:3:39: error: type mismatch
+      #|  expected: f(b) === g(b)
+      #|  actual:   ?870(b) === ?870(b)
+    ),
+  )
+}

@@ -55,7 +55,13 @@ let geo_mbti : String =
 ///|
 fn check_geo(src : String) -> String {
   let imports : Array[@tt.Import] = [
-    { pkg_alias: "geo", path: "demo/geo", mbti: geo_mbti, extensions: None, },
+    {
+      pkg_alias: "geo",
+      path: "demo/geo",
+      mbti: geo_mbti,
+      extensions: None,
+      checked: None,
+    },
   ]
   @tt.check_program("t.mbtpp", src, imports~) catch {
     @tt.CheckError(msg) => return msg
@@ -226,6 +232,7 @@ fn check_handles(src : String) -> String {
       path: "demo/handles",
       mbti: handles_mbti,
       extensions: None,
+      checked: None,
     },
   ]
   @tt.check_program("t.mbtpp", src, imports~) catch {
@@ -287,7 +294,13 @@ test "import: Int32 is Int" {
     #|pub fn twice(Int32) -> Int32
     #|
   let imports : Array[@tt.Import] = [
-    { pkg_alias: "ints", path: "demo/ints", mbti, extensions: None, },
+    {
+      pkg_alias: "ints",
+      path: "demo/ints",
+      mbti,
+      extensions: None,
+      checked: None,
+    },
   ]
   let r = try {
     @tt.check_program(
@@ -335,7 +348,13 @@ let coll_mbti : String =
 ///|
 fn check_coll(src : String) -> String {
   let imports : Array[@tt.Import] = [
-    { pkg_alias: "coll", path: "demo/coll", mbti: coll_mbti, extensions: None, },
+    {
+      pkg_alias: "coll",
+      path: "demo/coll",
+      mbti: coll_mbti,
+      extensions: None,
+      checked: None,
+    },
   ]
   @tt.check_program("t.mbtpp", src, imports~) catch {
     @tt.CheckError(msg) => return msg
@@ -394,6 +413,7 @@ test "import: async function types with a parenthesised argument" {
       path: "demo/tasks",
       mbti: tasks_mbti,
       extensions: None,
+      checked: None,
     },
   ]
   let r = try {
