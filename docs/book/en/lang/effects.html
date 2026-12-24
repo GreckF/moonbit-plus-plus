@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-44f9689f.js";
+            window.path_to_searchindex_js = "../searchindex-4073fe41.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -397,7 +397,10 @@ search computed during type checking.</p>
 <ul>
 <li>The arm of a tail-resumptive operation cannot perform <code>ctl</code> operations, raise errors that it does not
 handle itself, or call async functions; nor can it call functions with an effect variable, which may
-stand for these. A callback without a written effect is pure when such an arm uses it.</li>
+stand for these. A callback without a written effect is pure when such an arm uses it. Nor can it use
+<code>return</code>: the arm ends with <code>resume</code>. To leave early, declare the operation with <code>ctl</code>.</li>
+<li>An effect is not a type: it can only be written in an effect row (<code>!E</code>) and in the <code>try</code> that handles it,
+not as the type of a parameter or a field, nor in an <code>impl</code>.</li>
 <li>A function performing an effect cannot leave the <code>try</code> that handles it: handlers are lexical, and that
 one is gone afterwards. It cannot be the result of the <code>try</code>; with <code>ctl</code> operations, neither can a value
 that may contain it, nor can it be assigned to a variable outside. An array or another handler can still

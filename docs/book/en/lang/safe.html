@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-44f9689f.js";
+            window.path_to_searchindex_js = "../searchindex-4073fe41.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -344,7 +344,9 @@ moonbitlang/core/math is a MoonBit package, which has no such checks
 <p>The interface of the imported package (<code>.mbti</code>) is compared with its source, and only what is the same in both
 is imported. If you use something else, the error says why: the interface may be old, or it lacks a parameter
 that is a proof, as proofs are erased in it. A function with such a parameter cannot be used by other safe
-packages yet.</p>
+packages yet. The universe levels must be the same as well. Items that mention private types or functions of
+the package are not imported. If they mention a type of another package, import that package too, unless the
+type is in <code>Type</code>: then it is an abstract type.</p>
 <p>When you need a MoonBit package, put the proofs and algorithms in a safe package, and import that from another
 package that is not safe.</p>
 <h2 id="relation-to-other-features"><a class="header" href="#relation-to-other-features">Relation to Other Features</a></h2>

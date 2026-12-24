@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-9be62eda.js";
+            window.path_to_searchindex_js = "../searchindex-707b1e1a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-2f7a5de3.js"></script>
@@ -331,7 +331,9 @@ fn main {
 moonbitlang/core/math is a MoonBit package, which has no such checks
 </code></pre>
 <p>导入的包的接口（<code>.mbti</code>）会与它的源码比较，只导入两者相同的部分。使用其他部分时，错误会说明原因：接口是旧的，
-或者少了一个是证明的参数，因为接口里证明已经擦除。带有这种参数的函数目前不能被其他安全的包使用。</p>
+或者少了一个是证明的参数，因为接口里证明已经擦除。带有这种参数的函数目前不能被其他安全的包使用。宇宙层级也要
+相同；提到包的私有类型或函数的项不导入，提到另一个包的类型时，要一起导入那个包，除非那个类型在 <code>Type</code> 中，
+这时它是抽象类型。</p>
 <p>需要用到 MoonBit 包时，把证明和算法放在安全的包里，由另一个不安全的包导入它。</p>
 <h2 id="与其他特性的关系"><a class="header" href="#与其他特性的关系">与其他特性的关系</a></h2>
 <div class="table-wrapper">
