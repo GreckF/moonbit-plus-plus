@@ -204,3 +204,23 @@ fn rename_globals(t : Tm, f : (String) -> String) -> Tm {
     t => t
   }
 }
+
+///|
+/// The result type of a function type after `n` arguments.
+fn tm_result(ty : Tm, n : Int32) -> Tm? {
+  let mut t = ty
+  for _ in 0..<n {
+    guard t is Pi(_, _, _, _, b) else { return None }
+    t = b
+  }
+  Some(t)
+}
+
+///|
+/// What a function of the type `ty` gives after all its arguments.
+fn pi_result(ty : Tm) -> Tm {
+  match ty {
+    Pi(_, _, _, _, b) => pi_result(b)
+    _ => ty
+  }
+}

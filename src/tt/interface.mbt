@@ -275,15 +275,7 @@ fn show_labels(ls : Array[LabelInfo]) -> String {
 /// Is `ty` the type of a type, or of a function with `k` parameters that gives
 /// one?
 fn ends_in_type(ty : Tm, k : Int32) -> Bool {
-  let mut ty = ty
-  for _ in 0..<k {
-    guard ty is Pi(_, _, _, _, b) else { return false }
-    ty = b
-  }
-  while ty is Pi(_, _, _, _, b) {
-    ty = b
-  }
-  ty is (U(_) | PropU)
+  tm_result(ty, k) is Some(t) && pi_result(t) is (U(_) | PropU)
 }
 
 ///|

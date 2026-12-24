@@ -244,7 +244,7 @@ let checking_prelude : Ref[Bool] = @percheck.cell(false)
 
 ///|
 /// The interfaces of the imports are being elaborated: there, `Type` is the
-/// first universe, as in the sources (`check_interface` compares them so).
+/// first universe, as in the sources (interface.mbt compares them).
 let loading_imports : Ref[Bool] = @percheck.cell(false)
 
 ///|

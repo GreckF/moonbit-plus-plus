@@ -843,11 +843,7 @@ fn k_can_run(n : String) -> Bool {
 /// or of a proposition?
 fn is_proof_of(n : String, nargs : Int32) -> Bool {
   guard elab_globals.get(k_base(n)) is Some(g) else { return false }
-  let mut t = g.ty
-  for _ in 0..<nargs {
-    guard t is Pi(_, _, _, _, b) else { return false }
-    t = b
-  }
+  guard tm_result(g.ty, nargs) is Some(t) else { return false }
   match flatten_app(t).0 {
     Global(d) => data_info(d) is Some({ is_prop: true, .. })
     _ => false

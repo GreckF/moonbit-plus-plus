@@ -37,17 +37,6 @@ fn delayed_app(f : Val, a : Val, i : Icit) -> Val {
 let raises_cache : Map[String, Bool] = @percheck.map()
 
 ///|
-/// The result type of a function type after `n` arguments.
-fn tm_result(ty : Tm, n : Int32) -> Tm? {
-  let mut t = ty
-  for _ in 0..<n {
-    guard t is Pi(_, _, _, _, b) else { return None }
-    t = b
-  }
-  Some(t)
-}
-
-///|
 /// Does the result type `t` of a function say that a call may not give a
 /// value (calls.mbt), whatever its effect variable is?
 fn has_items(t : Tm) -> Bool {

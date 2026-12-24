@@ -101,15 +101,7 @@ fn level_free(n : String, visiting : Map[String, Bool]) -> Bool {
       match raw_body(n) {
         Some(b) => scan(b)
         // (of another package: the types that it gives may be universes)
-        None => {
-          let mut t = g.ty
-          while t is Pi(_, _, _, _, b) {
-            t = b
-          }
-          if has_universe(t) {
-            ok = false
-          }
-        }
+        None => if has_universe(pi_result(g.ty)) { ok = false }
       }
     // a datatype whose uses do not say their levels
     Some({ kind: GData(_), .. }) =>
@@ -154,11 +146,7 @@ fn level_in_fields(ty : Tm, n : Int32, x : String) -> Bool {
 fn level_determined(ty : Tm, x : String) -> Bool {
   let mut t = ty
   while t is Pi(_, _, _, a, b) {
-    let mut c = a
-    while c is Pi(_, _, _, _, c2) {
-      c = c2
-    }
-    if c is U(LMax(0, [(LParam(y), _)])) && x == y {
+    if pi_result(a) is U(LMax(0, [(LParam(y), _)])) && x == y {
       return true
     }
     t = b
@@ -230,7 +218,7 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
       note_result_level(t, least)
       // every error is an `Error`, which is in `Type`
       if elab_globals[n].kind is GData({ is_error: true, .. }) {
-        in_def(n, () => k_unify(c, VU(level_zero), eval([], result_sort(t))))
+        in_def(n, () => k_unify(c, VU(level_zero), eval([], pi_result(t))))
       }
     }
     if elab_globals[n].kind is GData(di) && cubical() {
@@ -450,11 +438,7 @@ fn[T] self_instances(t : Tm, group : Map[String, T], own : Array[Level]) -> Tm {
 /// The metavariable of the universe of a datatype whose signature does not
 /// say its level.
 fn note_result_level(t : Tm, out : Array[Int32]) -> Unit {
-  let mut t = t
-  while t is Pi(_, _, _, _, b) {
-    t = b
-  }
-  if t is U(LMax(0, [(LMeta(m), 0)])) {
+  if pi_result(t) is U(LMax(0, [(LMeta(m), 0)])) {
     out.push(m)
   }
 }
@@ -464,11 +448,7 @@ fn builtin_level(c : Cxt, ty : Tm) -> Unit raise ElabError {
   let mut l = level_zero
   let mut t = ty
   while t is Pi(_, _, _, a, b) {
-    let mut a = a
-    while a is Pi(_, _, _, _, a2) {
-      a = a2
-    }
-    if a is U(l2) {
+    if pi_result(a) is U(l2) {
       l = l.max(l2.resolve())
     }
     t = b
@@ -532,10 +512,7 @@ fn k_constructor(
     t = b
     d2 = b2
   }
-  let mut res = d2
-  while res is Pi(_, _, _, _, b) {
-    res = b
-  }
+  let res = pi_result(d2)
   while t is Pi(x, i, g, a, b) {
     let (a, s) = k_sort(c, a)
     match (s, res) {
@@ -720,14 +697,6 @@ fn k_def(n : String, body : Tm, ty : Val) -> Tm raise ElabError {
   let (t, run) = k_running(() => k_check(k_cxt(n), body, ty), keep=false)
   set_purity(n, run)
   t
-}
-
-///|
-fn result_sort(t : Tm) -> Tm {
-  match t {
-    Pi(_, _, _, _, b) => result_sort(b)
-    _ => t
-  }
 }
 
 ///|
