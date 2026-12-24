@@ -130,4 +130,5 @@ lemma upd_other(rho : (String) -> Nat, p : String, q : String, m : Nat, ne : Not
 `physical_equal(a, b)` 是 MoonBit 的 `physical_equal`：是否是同一个对象（结果为 `false` 时两个值仍可能
 相等）。`ptr_deq(a, b)` 的结果是 `Known[a === b]`：是同一个对象时为 `Proved(证明)`，否则为 `Unknown`
 （不是同一个对象并不说明不相等），可以作为结构比较之前的快速路径。两者在检查时都不计算，所以检查时
-不能借它们得到证明。
+不能借它们得到证明。对于浮点数，以及编译后的泛型代码中类型为类型参数的值，`ptr_deq` 总是 `Unknown`：
+MoonBit 的 `physical_equal` 认为 `-0.0` 与 `0.0` 相同，但它们不相等。

@@ -135,4 +135,6 @@ lemma upd_other(rho : (String) -> Nat, p : String, q : String, m : Nat, ne : Not
 it is `false`, they may still be equal). `ptr_deq(a, b)` is a `Known[a === b]`: `Proved(proof)` for
 the same object, `Unknown` otherwise (different objects may still be equal); a fast path before a
 structural comparison. Neither is computed during checking, so they give no
-proofs there.
+proofs there. For floating-point numbers, and in compiled generic code for values whose type is a type
+parameter, `ptr_deq` is always `Unknown`: for MoonBit's `physical_equal`, `-0.0` is the same as `0.0`, but
+they are not equal.

@@ -35,7 +35,9 @@ fn main {
 - **Declaration**: `trait Name : Super1 + Super2 { method(param types) -> result }`. The first
   parameter of a method is usually `Self`. Generic methods are written `fn[T] m(…)`.
 - **Implementation**: `impl Tr for T with m(params) { … }`, one per method. Generic instances:
-  `impl[T : Show] Show for Array[T] with to_string(self) { … }`.
+  `impl[T : Show] Show for Array[T] with to_string(self) { … }`. A type implements a trait once, so
+  the impls of the Prelude (such as `Eq for Int`) cannot be written again; for another one, wrap the type
+  in a `struct`.
 - **Bounds**: `fn[T : Tr]`; multiple bounds are written `[T : Eq + Show]`.
 - **Calls**: `x.m()` or `Tr::m(x)`.
 - **Instance search**: the instances for bounds are filled in by the checker. It first looks at

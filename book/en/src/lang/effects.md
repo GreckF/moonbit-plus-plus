@@ -238,6 +238,9 @@ search computed during type checking.
   `try`, say): handlers are lexical, and that one is gone afterwards. Such programs are rejected.
 - A `try` cannot handle errors and `ctl` operations together; a `try … catch` (catching errors) and
   `defer` cannot enclose code that performs `ctl` operations.
-- Functions returning propositions (such as `lemma`s) have no effects.
+- Functions returning propositions (such as `lemma`s) have no effects. Nor do the arguments of proofs:
+  proofs are erased from the compiled program, and the assignments, errors, operations and calls that
+  return `Unit` in them would not run. Give the value a name with `let` first, and pass that to the proof.
+- Types cannot perform operations that they do not handle.
 - Async functions cannot declare other effects.
 - Effects cannot be used across packages.

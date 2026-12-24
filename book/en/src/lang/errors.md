@@ -79,7 +79,8 @@ fn main {
 - `e catch { … }` is the same as `try e catch { … }`; `catch` must be on the same line as `e`.
 - `noraise { pattern => … }` handles the result when no error was raised. Errors raised in the
   `catch` and `noraise` arms are not caught by the same `try`.
-- `catch` arms can use or-patterns, `as` and guards.
+- `catch` arms can use or-patterns, `as` and guards. In `cubical`, their patterns cannot look into a value
+  of a type with path constructors or indices; catch it as a variable, and `match` on that in the arm.
 
 ## Errors as values of the logic
 
@@ -134,8 +135,10 @@ The rules follow call-by-value evaluation at run time:
   function, so no error can be built in a proof, and errors do not make the logic inconsistent.
 - The parameters of a lemma (implicit ones included) stand for values: when a lemma is used,
   unification does not infer its implicit arguments as terms that may raise, or a lemma about values
-  could be applied to errors. The implicit arguments of constructors, of types, and of `Id::sym`,
-  `Id::trans`, `Id::cong` and `Id::subst` have no such restriction: these hold for every term.
+  could be applied to errors; the same goes for implicit arguments that are written. A constructor's own
+  implicit arguments (other than the parameters of its datatype) are values too, as a match takes them
+  out. The arguments of types, the parameters of the datatype in a constructor, and the implicit arguments
+  of `Id::sym`, `Id::trans`, `Id::cong` and `Id::subst` have no such restriction: these hold for every term.
 - A function that returns a proof (a type in `Prop`) cannot declare `raise`: proofs are erased at run
   time, and the error would be lost with them.
 - The argument of `raise` is the whole expression: `raise Empty === x` is `raise (Empty === x)`; write

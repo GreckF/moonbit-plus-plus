@@ -76,6 +76,10 @@ When a method of an `impl` passes that `impl` to a generic function (`b` calls `
 uses the method `a`), the checker assumes that all its methods are called, and may reject it; write the calls
 in `b` itself then.
 
+All proofs of a proposition are equal, so what is in a proof is usually not smaller than the proof. Only an
+argument whose declared type is the proposition of the recursion, or is made of it (`(Nat) -> Acc(..)`,
+`And(Tr, Tr)`), is a part of a proof.
+
 With `cubical`, a part must also have a type that is a datatype in the signature of the function, not a type
 variable: a path between types may say that the type of a part is the type of the whole.
 
@@ -188,7 +192,7 @@ package that is not safe.
 | Feature | In safe mode |
 | --- | --- |
 | [Propositions](proofs.md) | `Prop` stays impredicative. Proofs cannot be eliminated into data, including proofs inside of data |
-| [Errors](errors.md) | Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught |
+| [Errors](errors.md) | Allowed. A function that returns a proof cannot raise errors, nor leave one uncaught. `Nat raise E` can only be the result of a function, and cannot stand for a type variable |
 | [Algebraic effects](effects.md) | Allowed, and handlers are computed in types as usual; the results of operations are unknowns |
 | [async](async.md) | Allowed; the type checker never runs async functions |
 | [Staging](staging.md) | Allowed; generators have to pass the checks too |

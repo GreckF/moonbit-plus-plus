@@ -35,7 +35,8 @@ fn main {
 - **声明**：`trait Name : Super1 + Super2 { 方法(参数类型) -> 结果 }`，方法的第一个参数通常是
   `Self`。泛型方法写 `fn[T] m(…)`。
 - **实现**：`impl Tr for T with m(参数) { … }`，每个方法一条。泛型实例：
-  `impl[T : Show] Show for Array[T] with to_string(self) { … }`。
+  `impl[T : Show] Show for Array[T] with to_string(self) { … }`。一个类型只能实现一个 trait 一次，所以不能
+  重新实现 Prelude 已有的（如 `Eq for Int`）；需要另一种实现时，用 `struct` 包装这个类型。
 - **约束**：`fn[T : Tr]`，多个约束 `[T : Eq + Show]`。
 - **调用**：`x.m()` 或 `Tr::m(x)`。
 - **实例搜索**：约束对应的实例由检查器自动填充：先找局部约束（以及它们的父 trait），再找全局

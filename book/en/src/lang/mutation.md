@@ -85,7 +85,7 @@ fn main {
 ```
 
 - **`defer e`**: runs `e` when the enclosing block is left, normally or by `return`, `break`,
-  `continue` or an error.
+  `continue` or an error. `e` itself cannot raise errors (it can catch them with `try`).
 - **Arrays** are mutable: `xs[i] = v`, `xs.push(x)`.
 
 ## Interaction with type checking
