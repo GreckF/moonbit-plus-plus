@@ -108,6 +108,7 @@ fn app_core(
   impl_args : Array[@parser.Expr]?,
   expl_args : Array[Arg]?,
   expected~ : Val? = None,
+  order~ : Array[Int32] = [],
 ) -> (Tm, Val) raise ElabError {
   let mut t = head
   let mut ty = head_ty
@@ -249,6 +250,7 @@ fn app_core(
       let deferred : Array[(Int32, Tm?, @parser.Expr, Val)] = []
       let expl_terms : Array[(Tm, Icit)] = []
       let t0 = t
+      let ty0 = ty
       let effects = run_effects.length()
       for a in args {
         match force(ty) {
@@ -295,6 +297,15 @@ fn app_core(
         }
         t = apps(t0, expl_terms)
       }
+      let (cxt, t, wrap) = let_args(
+        cxt,
+        t0,
+        ty0,
+        args,
+        impl_terms,
+        expl_terms.map(a => a.0),
+        order,
+      ).unwrap_or((cxt, t, t => t))
       if force(ty) is VData("Unit", _) {
         note_run_effect(cxt, Acts)
       } else if flatten_app(t).0 is Global(f) {
@@ -314,12 +325,130 @@ fn app_core(
             require_row(cxt, codomain_row(ty))
           }
           let row = codomain_row(ty)
-          (mark_call(cxt, mark_unknown(v => cxt.quote(v), t, row), row), r)
+          (
+            wrap(mark_call(cxt, mark_unknown(v => cxt.quote(v), t, row), row)),
+            r,
+          )
         }
-        _ => (t, ty)
+        _ => (wrap(t), ty)
       }
     }
   }
+}
+
+///|
+/// Is running `t` nothing more than reading it?
+fn is_value_tm(cxt : Cxt, t : Tm) -> Bool {
+  match t {
+    Var(ix) => !cxt.muts[cxt.lvl - 1 - ix]
+    Lit(_) | Global(_) | Lam(_, _, _, _) | U(_) | PropU | Pi(_, _, _, _, _) =>
+      true
+    App(_, _, _) => {
+      let (h, args) = flatten_app(t)
+      h is Global(n) &&
+      (
+        con_info(n) is Some(_) ||
+        data_info(n) is Some(_) ||
+        (is_field(h) && !mut_fields.contains(n))
+      ) &&
+      args.iter().all(a => a.1 != Expl || is_value_tm(cxt, a.0))
+    }
+    _ => false
+  }
+}
+
+///|
+/// The application of `f`, of the type `fty`, to `terms` (elaborated from
+/// `args`), with a `let` for each argument that has to be computed before
+/// the others, and once: those that a default argument may mention, which
+/// come before it, or all of them, when they are written in another order
+/// (`order`, as positions). The context under the `let`s, the application
+/// there, and the function that adds the `let`s; nothing if there is no such
+/// argument.
+fn let_args(
+  cxt : Cxt,
+  f : Tm,
+  fty : Val,
+  args : Array[Arg],
+  impls : Array[(Tm, Icit)],
+  terms : Array[Tm],
+  order : Array[Int32],
+) -> (Cxt, Tm, (Tm) -> Tm)? {
+  let computed : Array[Int32] = []
+  let mut once = 0
+  for k = 0; k < terms.length(); k = k + 1 {
+    if !is_value_tm(cxt, terms[k]) {
+      computed.push(k)
+    }
+    if args[k] is ADefault(_) {
+      once = k
+    }
+  }
+  let written = if order.is_empty() {
+    computed.filter(k => k < once)
+  } else {
+    let ks = order.filter(k => computed.contains(k))
+    if ks == computed {
+      return None
+    }
+    ks
+  }
+  if written.is_empty() {
+    return None
+  }
+  let doms : Array[Val] = []
+  let mut ty = fty
+  for t in terms {
+    guard force(ty) is VPi(_, _, _, dom, cl) else { return None }
+    // (the type of an argument may mention those before it)
+    if !order.is_empty() && tm_occurs(cl.body, 0) {
+      return None
+    }
+    doms.push(dom)
+    ty = inst(cl, cxt.eval(t))
+  }
+  // the `k`-th term under the first `j` of the `let`s, and as a variable if
+  // it is one of them
+  letrec place = (k : Int32, j : Int32) => {
+    match args[k] {
+      ADefault(helper) => {
+        let all = impls.map(a => (tm_shift(a.0, j, 0), a.1))
+        for i = 0; i < k; i = i + 1 {
+          all.push((name(i, j), Expl))
+        }
+        all.push((Lit(LUnit), Expl))
+        apps(Global(helper), all)
+      }
+      _ => tm_shift(terms[k], j, 0)
+    }
+  }
+  and name = (k : Int32, j : Int32) => {
+    match written.search(k) {
+      Some(i) if i < j => Var(j - 1 - i)
+      _ => place(k, j)
+    }
+  }
+  let n = written.length()
+  let mut c = cxt
+  let lets : Array[(String, Tm, Tm)] = []
+  for j = 0; j < n; j = j + 1 {
+    let k = written[j]
+    let x = "%arg" + k.to_string()
+    lets.push((x, c.quote(doms[k]), place(k, j)))
+    c = c.define_local(x, doms[k], cxt.eval(terms[k]))
+  }
+  let wrap = (t : Tm) => {
+    let mut t = t
+    for j = n - 1; j >= 0; j = j - 1 {
+      t = Let(lets[j].0, lets[j].1, lets[j].2, t)
+    }
+    t
+  }
+  let all : Array[(Tm, Icit)] = []
+  for k = 0; k < terms.length(); k = k + 1 {
+    all.push((name(k, n), Expl))
+  }
+  Some((c, apps(tm_shift(f, n, 0), all), wrap))
 }
 
 ///|

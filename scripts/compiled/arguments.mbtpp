@@ -1,0 +1,38 @@
+// arguments are computed once, and in order: also those that a default argument
+// mentions, and the fields of a struct (as written)
+fn p(xs : Array[Int], n : Int) -> Int {
+  println("arg \{n}")
+  xs.push(n)
+  xs.length() * 100 + n
+}
+
+fn tagged(a~ : Int, b~ : Int = a + 1, c~ : Int = b * 2) -> String {
+  "\{a} \{b} \{c}"
+}
+
+struct R {
+  x : Int
+  mut y : Int
+  z : Int
+}
+
+struct G[A] {
+  f : (A) -> A
+  v : A
+} 
+
+fn main {
+  let xs : Array[Int] = []
+  println(tagged(a=p(xs, 1)))
+  println(tagged(a=p(xs, 2), c=p(xs, 3)))
+  println(tagged(b=p(xs, 4), a=p(xs, 5)))
+  let r : R = { z: p(xs, 7), x: p(xs, 8), y: p(xs, 9) }
+  println("\{r.x} \{r.y} \{r.z}")
+  let s = { ..r, z: p(xs, 10), y: p(xs, 11) }
+  println("\{s.x} \{s.y} \{s.z}")
+  let g : G[Int] = { v: p(xs, 12), f: (k) => k + xs.length() }
+  println((g.f)(g.v))
+  let h = { v: xs, f: (k) => { k.push(5)
+    k } }
+  println((h.f)(h.v).length())
+}

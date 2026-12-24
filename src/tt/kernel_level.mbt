@@ -287,8 +287,14 @@ fn Level::below(self : Level, other : Level) -> Bool {
 ///|
 /// Equate two universes. The elaborator takes them all to be equal.
 fn unify_levels(l1 : Level, l2 : Level) -> Unit raise UnifyError {
-  if !kernel_on.val || !checks.val.universes || l1 is LAny || l2 is LAny {
+  if !kernel_on.val || !checks.val.universes {
     return
+  }
+  if l1 is LAny || l2 is LAny {
+    if l1 is LAny && l2 is LAny {
+      return
+    }
+    raise UnifyError("a universe whose level is not known")
   }
   let a = l1.resolve()
   let b = l2.resolve()

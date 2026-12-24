@@ -13,6 +13,10 @@
 let lifted : Array[(String, String, Tm, Tm, Int32)] = @percheck.array()
 
 ///|
+/// The lifted functions, with the size of their contexts.
+let lifted_fns : Map[String, Int32] = @percheck.map()
+
+///|
 let lifted_count : Ref[Int32] = @percheck.cell(0)
 
 ///|
@@ -299,6 +303,7 @@ fn elab_local_rec(
     lifted_stages.set(g, cxt.stage)
   }
   lifted.push((owner, g, gty, gbody, n))
+  lifted_fns.set(g, n)
   (call, fty, Global(g))
 }
 

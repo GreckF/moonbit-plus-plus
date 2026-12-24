@@ -265,9 +265,24 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
       set_global(con, { ..g, ty: t, vty: eval([], t), })
     }
   }
+  in_def(names[0], run_later_checks)
   let body = if with_body && raw_body(names[0]) is Some(raw) {
     let n = names[0]
-    let t = with_kframe(n, () => in_def(n, () => k_def(n, raw, globals[n].vty)))
+    let t = with_kframe(n, () => {
+      in_def(n, () => {
+        let t = k_def(n, raw, globals[n].vty)
+        if !later_checks.is_empty() {
+          // (they may mention the function)
+          let g = globals[n]
+          if g.kind is GFunc(_, i, k) {
+            set_global(n, { ..g, kind: GFunc(Some(t), i, k), })
+          }
+          run_later_checks()
+          set_global(n, g)
+        }
+        t
+      })
+    })
     Some(t)
   } else {
     None
@@ -281,6 +296,20 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
       }
     }
   }
+  // `raise` and `catch` do not say at which level an error is
+  let mut has_error = false
+  for d in data {
+    if elab_globals[d].kind is GData({ is_error: true, .. }) {
+      has_error = true
+      if level_params.get(d) is Some([_, ..]) && checks.val.universes {
+        in_def(d, () => {
+          k_cxt(d).fail(
+            "an error type cannot have universe levels as parameters",
+          )
+        })
+      }
+    }
+  }
   let mut k = 0
   // (those of a function that is in the types of a datatype are its own)
   in_def(names[names.length() - 1], () => {
@@ -288,15 +317,19 @@ fn k_group(names : Array[String], with_body~ : Bool) -> Unit raise ElabError {
       from,
       first,
       least,
-      Some(_ => {
-        k = k + 1
-        while levels.contains("u_" + k.to_string()) {
+      if has_error {
+        None
+      } else {
+        Some(_ => {
           k = k + 1
-        }
-        let x = "u_" + k.to_string()
-        levels.push(x)
-        level_var(LParam(x))
-      }),
+          while levels.contains("u_" + k.to_string()) {
+            k = k + 1
+          }
+          let x = "u_" + k.to_string()
+          levels.push(x)
+          level_var(LParam(x))
+        })
+      },
       sig=types.values().to_array(),
     )
   })
@@ -564,6 +597,16 @@ fn k_body(n : String) -> Unit raise ElabError {
   })
   e.body = Some(t)
   install_body(n)
+  if !later_checks.is_empty() {
+    let from = level_goals.length()
+    let first = metas.length()
+    with_kframe(n, () => {
+      in_def(n, () => {
+        run_later_checks()
+        solve_level_goals(from, first, [], None)
+      })
+    })
+  }
 }
 
 ///|
@@ -611,10 +654,11 @@ fn install_body(n : String) -> Unit {
     _ => (false, 0)
   }
   // code with `ctl` operations is run as the elaborator translated it
-  // (ctl.mbt), if no universe, whose level is not known there, is involved
+  // (ctl.mbt), if nothing with a universe level, which is not known there, is
+  // involved
   let t = match (raw_body(n), elab_globals[n].kind) {
     (Some(raw), GFunc(Some(b), _, _)) if has_marks(raw) =>
-      if !has_universe(b) {
+      if !loses_levels(b, Map([])) {
         k_adopt(b)
         b
       } else if is_ctl_code(raw) {
@@ -627,6 +671,29 @@ fn install_body(n : String) -> Unit {
   if e.plain {
     set_global(n, { ..globals[n], kind: GFunc(Some(t), imperative, arity), })
   }
+}
+
+///|
+/// Does the elaborator's term `t` have universes, or mention something that
+/// is at some level?
+fn loses_levels(t : Tm, seen : Map[String, Bool]) -> Bool {
+  if has_universe(t) {
+    return true
+  }
+  let ms : Map[String, Bool] = Map([])
+  mentioned(t, ms)
+  for m, _ in ms {
+    if seen.contains(m) {
+      continue
+    }
+    seen.set(m, true)
+    match kentries.get(m) {
+      Some(e) => if !e.plain { return true }
+      // (made by the elaborator, as the translation of a function)
+      None => if raw_body(m) is Some(b) && loses_levels(b, seen) { return true }
+    }
+  }
+  false
 }
 
 ///|

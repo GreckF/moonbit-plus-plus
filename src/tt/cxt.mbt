@@ -13,6 +13,9 @@ pub(all) struct Cxt {
   types : Array[Val]
   bound : Array[Bool]
   muts : Array[Bool]
+  /// The variables that `let` binds to a value that is only known when the
+  /// program runs (see kernel_purity.mbt).
+  loose : Array[Int32]
   lvl : Int32
   pos : Pos
   can_raise : Bool
@@ -59,6 +62,7 @@ pub fn empty_cxt(pos : Pos) -> Cxt {
   {
     env: [],
     names: [],
+    loose: [],
     types: [],
     bound: [],
     muts: [],
@@ -109,6 +113,12 @@ pub fn Cxt::bind_mut(self : Cxt, x : String, ty : Val) -> Cxt {
   let muts = c.muts.copy()
   muts[c.lvl - 1] = true
   { ..c, muts, }
+}
+
+///|
+/// Bind `x` to a value that is only known when the program runs.
+fn Cxt::bind_loose(self : Cxt, x : String, ty : Val) -> Cxt {
+  { ..self.bind(x, ty), loose: push1(self.loose, self.lvl), }
 }
 
 ///|
@@ -189,10 +199,34 @@ pub fn Cxt::unify(
         "type mismatch\n  expected: " +
         self.show(expected) +
         "\n  actual:   " +
-        self.show(actual),
+        self.show(actual) +
+        self.loose_hint([expected, actual]),
       )
   }
   clear_blocked()
+}
+
+///|
+/// A hint about the variables in `vs` that stand for what a program computes.
+fn Cxt::loose_hint(self : Cxt, vs : Array[Val]) -> String {
+  let ts = vs.map(v => self.quote(v))
+  let names : Array[String] = []
+  for l in self.loose {
+    if self.bound[l] &&
+      self.names[l] != "_" &&
+      ts.iter().any(t => tm_occurs(t, self.lvl - 1 - l)) {
+      names.push("`" + self.names[l] + "`")
+    }
+  }
+  if names.is_empty() {
+    ""
+  } else {
+    "\nhint: " +
+    names.join(", ") +
+    (if names.length() == 1 { " is" } else { " are" }) +
+    " only known when the program runs, so types have no equation about " +
+    (if names.length() == 1 { "it" } else { "them" })
+  }
 }
 
 ///|

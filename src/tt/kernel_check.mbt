@@ -148,6 +148,9 @@ fn k_use(
   n : String,
   written : Array[Level],
 ) -> (Tm, Val) raise ElabError {
+  if kunknown.contains(n) {
+    return (Global(n), globals[n].vty)
+  }
   if kinstances.contains(n) {
     k_touch(n)
     return (Global(n), globals[n].vty)
@@ -378,7 +381,21 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
           (a, k_check(c, v, ty), ty)
         }
       })
-      let (b, r) = last(c.define_local(x, ty, k_value(c, v, ty, run)), b)
+      let value = k_value(c, v, ty, run)
+      // (as the elaborator does, a match on it says what it is)
+      let c2 = if value is VGlobal(n, [], ..) &&
+        kunknown.contains(n) &&
+        !kloose.contains(n) {
+        c.bind_loose(x, ty)
+      } else {
+        c.define_local(x, ty, value)
+      }
+      let (b, r) = last(c2, b)
+      let r = if goal is None && c2.bound[c.lvl] {
+        eval(push1(c.env, value), quote(c2.lvl, r))
+      } else {
+        r
+      }
       (Let(x, a, v, b), r)
     }
     LetMut(x, a, v, b) => {
@@ -489,8 +506,8 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       (t, ty)
     }
     (Global("%handle"), [(m, _), (d, _), (b, _), .. more]) => {
-      k_dispatch(c, d)
       let (b, ty) = k_infer(c, b)
+      k_dispatch(c, m, d, ty)
       let t = apps(Global("%handle"), [
         (erase_levels(m), Expl),
         (erase_levels(d), Expl),
@@ -573,11 +590,19 @@ fn k_apply(
 ) -> (Tm, Val) raise ElabError {
   let mut t = f
   let mut ty = strip_raises(fty)
+  let is_con = f is Global(n) && con_info(n) is Some(_)
+  let head_loose = !args.is_empty() &&
+    checks.val.purity &&
+    !(f is Global(_)) &&
+    k_loose(c, f)
   for a in args {
     match ty {
       VPi(_, _, _, dom, cl) => {
         // (types do not run)
         let is_type = force(dom) is (VU(_) | VProp)
+        if head_loose && !proof {
+          k_unknown_call()
+        }
         let (x, run) = k_running(
           () => {
             if arms {
@@ -604,6 +629,15 @@ fn k_apply(
         )
         if performs(r) || runs_unknown_code(c, t) {
           krun.val.unknown = true
+        }
+        // (constructors do not call the closures that they are given)
+        if !proof &&
+          !is_type &&
+          !is_con &&
+          !arms &&
+          (run.captures || run.reads || k_loose(c, x)) &&
+          holds_closure(dom) {
+          k_unknown_call()
         }
         if force(r) is VRaises(_, _) {
           t = mark_unknown(v => c.quote(v), t, codomain_row(r))
@@ -640,7 +674,7 @@ fn k_check(c : Cxt, t : Tm, ty0 : Val) -> Tm raise ElabError {
       is (Global("%with"), [_, (f, _), (e, _), .. hyps]) &&
       k_with(c, f, e, hyps.length(), ty) is Some(t) => t
     App(App(App(Global("%handle"), m, _), d, _), b, _) => {
-      k_dispatch(c, d)
+      k_dispatch(c, m, d, ty)
       apps(Global("%handle"), [
         (erase_levels(m), Expl),
         (erase_levels(d), Expl),
@@ -762,30 +796,70 @@ fn k_arm(c : Cxt, t : Tm, ty : Val) -> Tm raise ElabError {
 }
 
 ///|
-/// The arms in the dispatch function of a handler of `ctl` operations
-/// (`dispatch_tm`), each with its type.
-fn k_dispatch(c : Cxt, t : Tm) -> Unit raise ElabError {
-  match t {
-    Lam(x, _, _, b) => k_dispatch(c.bind(x, any_val()), b)
-    Match(_, cls) =>
-      for cl in cls {
-        if cl.body is App(App(_, App(App(Global("%ann"), a, _), f, _), _), _, _) {
-          let c2 = c.bind("_", any_val())
-          let (a, _) = k_sort(c2, a)
-          let mut f = f
-          let mut ty = c2.eval(a)
-          let mut c3 = c2
-          // (`return` leaves the function of the handler)
-          while f is Lam(x, _, _, b) && force(ty) is VPi(_, _, _, dom, cl) {
-            ty = strip_raises(inst(cl, v_var(c3.lvl)))
-            c3 = c3.bind(x, dom)
-            f = b
-          }
-          ignore(k_check(c3, f, ty))
-        }
-      }
-    _ => ()
+/// The arms in the dispatch function `d` of a handler of `ctl` operations
+/// (`dispatch_tm`), of a `try` of the type `ans`. The handler is a variable,
+/// that `m` is the marker of; its type says at which types and levels the
+/// operations are performed.
+fn k_dispatch(c : Cxt, m : Tm, d : Tm, ans : Val) -> Unit raise ElabError {
+  guard m is App(f, Var(ix), _) &&
+    flatten_app(f).0 is Global(marker) &&
+    marker.rev_find("::") is Some(at) else {
+    c.fail("internal error: a handler without its marker")
   }
+  let eff = marker.unsafe_substring(start=0, end=at)
+  let cap = c.lvl - 1 - ix
+  guard force(c.subst(c.types[cap])) is VData(_, params) else {
+    c.fail("internal error: a handler of " + eff)
+  }
+  let mut c2 = c
+  let mut d = d
+  while d is Lam(x, _, _, b) {
+    c2 = c2.bind(x, any_val())
+    d = b
+  }
+  guard d is Match(_, cls) else { return }
+  let c2 = c2.bind("_", any_val())
+  for cl in cls {
+    guard cl.pats is [CPLit(LInt(k))] &&
+      cl.body is App(App(_, App(App(Global("%ann"), _, _), f, _), _), _, _) else {
+      continue
+    }
+    let op = effect_decls[eff][k]
+    // the operation, as a field of the handler
+    let ((_, fty), _) = k_running(
+      () => {
+        let args = params.map(p => (c2.quote(p.0), Impl))
+        args.push((Var(c2.lvl - 1 - cap), Expl))
+        k_infer(c2, apps(Global(eff + "::" + op), args))
+      },
+      keep=false,
+    )
+    k_ctl_arm(c2, f, fty, ans)
+  }
+}
+
+///|
+/// The arm `f` of a `ctl` operation of the type `fty` (see `ctl_arm`): a
+/// function of its arguments and of `resume`, which gives a result `ans` for
+/// a result of the operation.
+fn k_ctl_arm(c : Cxt, f : Tm, fty : Val, ans : Val) -> Unit raise ElabError {
+  let mut c = c
+  let mut f = f
+  let mut t = force(fty)
+  let mut n = 0
+  while t is VPi(_, Expl, g, a, cl) && (n == 0 || !g) {
+    guard f is Lam(x, _, _, b) else { break }
+    t = strip_raises(inst(cl, v_var(c.lvl)))
+    c = c.bind(x, a)
+    f = b
+    n = n + 1
+  }
+  guard f is Lam(x, _, _, b) else {
+    c.fail("internal error: a handler without `resume`")
+  }
+  let c = c.bind(x, VPi("v", Expl, true, t, native(_ => ans)))
+  // (`return` leaves the function of the handler)
+  ignore(k_check(c, b, ans))
 }
 
 // ---------------------------------------------------------------------------
@@ -817,8 +891,9 @@ fn k_match(
     let mut cur = c
     let pats : Array[CPat] = []
     for i = 0; i < cl.pats.length(); i = i + 1 {
+      let from = cur.lvl
       let out = k_pat(cur, cl.pats[i], sts[i].1, true, Some(svals[i]), true)
-      cur = out.cxt
+      cur = k_loose_vars(out.cxt, from, svals[i])
       pats.push(out.pat)
       if out.conflict {
         return (cur, pats, true)
@@ -858,9 +933,6 @@ fn k_match(
   }
   k_no_pre_match(c, out, () => k_sort(c, c.quote(goal)).1)
   let t = Match(sts.map(s => s.0), out)
-  if !cubical() {
-    return (t, goal)
-  }
   // as `elab_match` does
   let mut cc = c
   let problem : Array[Val] = []
@@ -876,6 +948,7 @@ fn k_match(
       }
     }
   }
+  coverage(cc, problem, out)
   (match_term(cc, c.lvl, problem, scrs, out, goal, t), goal)
 }
 
@@ -964,6 +1037,7 @@ fn k_motive(c : Cxt, m : Tm, t : Tm) -> (Tm, Val) raise ElabError {
       body: k_check(p.cxt, cl.body, g),
     })
   }
+  coverage(cc, [v_var(cc.lvl - 1)], out)
   (
     match_term(
       cc,

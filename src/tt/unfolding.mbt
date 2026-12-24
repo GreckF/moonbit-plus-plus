@@ -118,7 +118,12 @@ fn can_unfold(n : String) -> Bool {
   if is_hash(n) {
     return false
   }
-  if kernel_on.val && checks.val.purity && !k_can_run(n) {
+  if checks.val.purity &&
+    (if kernel_on.val {
+      !k_can_run(n)
+    } else {
+      !unfold_everything.val && shares_variable(n)
+    }) {
     return false
   }
   if unfold_everything.val ||

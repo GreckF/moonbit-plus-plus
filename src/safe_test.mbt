@@ -628,11 +628,10 @@ test "safe: types do not depend on what a program reads" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: in bad: type mismatch
-      #|  expected: <unknown (_) => x>(()) === <unknown (_) => x>(())
-      #|  actual:   x === x
-      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
-      #|hint: this is an error because of #extension(safe)
+      #|t.mbtpp:9:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?864(_, x, a, b) === ?864(_, x, a, b)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   inspect(
@@ -652,6 +651,7 @@ test "safe: types do not depend on what a program reads" {
       #|t.mbtpp:7:14: error: type mismatch
       #|  expected: a === b
       #|  actual:   ?865(xs, a, b) === ?865(xs, a, b)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   inspect(
@@ -671,6 +671,7 @@ test "safe: types do not depend on what a program reads" {
       #|t.mbtpp:7:17: error: type mismatch
       #|  expected: a === x
       #|  actual:   ?862(_, x, a) === ?862(_, x, a)
+      #|hint: `a` is only known when the program runs, so types have no equation about it
     ),
   )
   inspect(
@@ -691,6 +692,7 @@ test "safe: types do not depend on what a program reads" {
       #|t.mbtpp:8:19: error: type mismatch
       #|  expected: a === Array::op_get(R::v(mk([0])), 0)
       #|  actual:   ?865(_, a) === ?865(_, a)
+      #|hint: `a` is only known when the program runs, so types have no equation about it
     ),
   )
   inspect(
@@ -725,6 +727,7 @@ test "safe: types do not depend on what a program reads" {
       #|t.mbtpp:7:14: error: type mismatch
       #|  expected: a === b
       #|  actual:   ?862(%cap:C, _, a, b) === ?862(%cap:C, _, a, b)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   inspect(
@@ -853,10 +856,9 @@ test "safe: a function that makes a closure on a mutable variable is not compute
       ),
     ),
     content=(
-      #|t.mbtpp:9:1: error: in l: type mismatch
+      #|t.mbtpp:9:30: error: type mismatch
       #|  expected: 1 === 2
       #|  actual:   P2::a(bad(())) === P2::b(bad(()))
-      #|hint: this is an error because of #extension(safe)
     ),
   )
   inspect(
@@ -1375,6 +1377,7 @@ test "safe: abstract types and mutable fields of imports" {
       #|t.mbtpp:6:21: error: type mismatch
       #|  expected: a === b
       #|  actual:   ?863(r, a, b) === ?863(r, a, b)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   let r2 = r.replace(old="mut x", new="x")

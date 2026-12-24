@@ -467,9 +467,17 @@ fn elab_match(
       // are found in the goal
       solve_pending(false)
       let svals = sts.map(x => cxt.eval(x.0))
+      // what is only known when the program runs is matched once: the goal
+      // and the other scrutinees say nothing about it
+      let unknown = sts.mapi((i, x) => {
+        is_mut_var(cxt, svals[i]) || runs_unknown(cxt, x.0)
+      })
       // a scrutinee that is not a variable but occurs in the goal (of a
       // proof): abstract it, and match on a variable instead (`with`)
       for i = 0; i < scrs.length() && with_ok; i = i + 1 {
+        if unknown[i] {
+          continue
+        }
         match with_motive(cxt, svals[i], goal) {
           Some((motive, hyps)) => {
             let w = "%with" + cxt.lvl.to_string()
@@ -568,13 +576,28 @@ fn elab_match(
             pats[j][i],
             sts[i].1,
             true,
-            Some(svals[i]),
+            if unknown[i] {
+              None
+            } else {
+              Some(svals[i])
+            },
             true,
           )
+          let from = cur.lvl
           cur = out.cxt
           if out.conflict {
             conflict = true
             break
+          }
+          if unknown[i] {
+            // (closures in it are as unknown)
+            cur = {
+              ..cur,
+              loose: concat(
+                cur.loose,
+                Array::makei(cur.lvl - from, k => from + k),
+              ),
+            }
           }
           cps.push(out.pat)
         }
@@ -602,10 +625,10 @@ fn elab_match(
       let problem : Array[Val] = []
       for i = 0; i < scrs.length(); i = i + 1 {
         match force(cxt.subst(svals[i])) {
-          VRigid(x, []) if cxt.bound[x] => problem.push(svals[i])
+          VRigid(x, []) if cxt.bound[x] && !unknown[i] => problem.push(svals[i])
           // a known value (a refined variable): its clauses that cannot
           // match were dropped
-          VLit(_) | VCon(_, _) as w => problem.push(w)
+          VLit(_) | VCon(_, _) as w if !unknown[i] => problem.push(w)
           _ => {
             problem.push(v_var(cc.lvl))
             cc = cc.bind("_", sts[i].1)

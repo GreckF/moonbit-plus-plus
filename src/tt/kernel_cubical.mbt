@@ -1,8 +1,9 @@
 ///|
 /// The kernel on cubical type theory (kernel_check.mbt): the types of the
-/// primitives, whose universes have levels. That the ends of paths and the
-/// sides of compositions agree does not depend on levels: the elaborator
-/// checked it.
+/// primitives, whose universes have levels. The ends of paths, the sides of
+/// compositions and the clauses of systems are compared again, as what the
+/// elaborator takes for equal may be at different levels, or be two values
+/// that a program reads at different times.
 
 ///|
 /// A line of types: `(i) => A`, and the level of `A`.
@@ -34,6 +35,13 @@ fn never_true(c : Cxt, phi : Val) -> Bool raise ElabError {
     }
   }
   true
+}
+
+///|
+/// `t`, of the type `ty`, and its value.
+fn k_checked(c : Cxt, t : Tm, ty : Val) -> (Tm, Val) raise ElabError {
+  let (t, run) = k_running(() => k_check(c, t, ty))
+  (t, k_value(c, t, ty, run))
 }
 
 ///|
@@ -74,7 +82,27 @@ fn k_system(
       out = k_check(c2, u, c2.subst(VPi(x, i, g, dom, cl)))
     }
   }
-  prim("%sys", [face, out, k_check(c, rest, ty)])
+  let rest = k_check(c, rest, ty)
+  // the clauses agree where their faces meet
+  let u = c.eval(out)
+  let mut r = rest
+  while flatten_app(r) is (Global("%sys"), [(f, _), (v, _), (r2, _)]) {
+    agree_on(
+      c,
+      imin(phi, c.eval(f)),
+      pel(u),
+      pel(c.eval(v)),
+      "the clauses of the system disagree",
+    )
+    r = r2
+  }
+  prim("%sys", [face, out, rest])
+}
+
+///|
+/// The sides `u` of a composition start at the base `x` where `phi` is true.
+fn k_sides(c : Cxt, phi : Val, u : Val, x : Val) -> Unit raise ElabError {
+  agree_on(c, phi, pel(ap(u, i0())), x, "the sides do not start at the base")
 }
 
 ///|
@@ -100,12 +128,31 @@ fn k_cubical(
   let (t, ty) = match n {
     "%plam" => {
       let (line, lv, _) = k_line(c, a(0))
-      let x = k_check(c, a(1), ap(lv, i0()))
-      let y = k_check(c, a(2), ap(lv, i1()))
-      let f = k_check(c, a(3), over_interval(i => ap(lv, i)))
+      let (x, xv) = k_checked(c, a(1), ap(lv, i0()))
+      let (y, yv) = k_checked(c, a(2), ap(lv, i1()))
+      let (f, fv) = k_checked(c, a(3), over_interval(i => ap(lv, i)))
+      let i = match f {
+        Lam(i, _, _, _) => i
+        _ => "i"
+      }
+      for end in [(i0(), xv, "i0"), (i1(), yv, "i1")] {
+        let v = ap(fv, end.0)
+        if !c.try_unify(end.1, v) {
+          c.fail(
+            "this path does not have the expected end at " +
+            i +
+            " = " +
+            end.2 +
+            ":\n  expected: " +
+            c.show(end.1) +
+            "\n  actual:   " +
+            c.show(v),
+          )
+        }
+      }
       (
         prim(n, [line, x, y, f]),
-        VData("%PathP", [(lv, Expl), (c.eval(x), Expl), (c.eval(y), Expl)]),
+        VData("%PathP", [(lv, Expl), (xv, Expl), (yv, Expl)]),
       )
     }
     "%papp" => {
@@ -123,6 +170,13 @@ fn k_cubical(
     "%transp" | "%transpX" | "%transpP" => {
       let (line, lv, _) = k_line(c, a(0))
       let phi = k_check(c, a(1), interval())
+      on_faces(c, c.eval(phi), c2 => {
+        let l = c2.subst(lv)
+        let c3 = c2.bind("i", interval())
+        if !c3.try_unify(ap(l, v_var(c2.lvl)), ap(l, i0())) {
+          c.fail("transp: the line of types is not constant: " + c.show(lv))
+        }
+      })
       let x = k_check(c, a(2), ap(lv, i0()))
       (prim(n, [line, phi, x]), ap(lv, i1()))
     }
@@ -132,20 +186,26 @@ fn k_cubical(
       let tv = c.eval(ty)
       let phi = k_check(c, a(1), interval())
       let pv = c.eval(phi)
-      let u = k_check(c, a(2), over_interval(_ => partial_type(pv, _ => tv)))
-      let x = k_check(c, a(3), tv)
+      let (u, uv) = k_checked(
+        c,
+        a(2),
+        over_interval(_ => partial_type(pv, _ => tv)),
+      )
+      let (x, xv) = k_checked(c, a(3), tv)
+      k_sides(c, pv, uv, xv)
       (prim(n, [ty, phi, u, x]), tv)
     }
     "%comp" => {
       let (line, lv, _) = k_line(c, a(0))
       let phi = k_check(c, a(1), interval())
       let pv = c.eval(phi)
-      let u = k_check(
+      let (u, uv) = k_checked(
         c,
         a(2),
         over_interval(i => partial_type(pv, _ => ap(lv, i))),
       )
-      let x = k_check(c, a(3), ap(lv, i0()))
+      let (x, xv) = k_checked(c, a(3), ap(lv, i0()))
+      k_sides(c, pv, uv, xv)
       (prim(n, [line, phi, u, x]), ap(lv, i1()))
     }
     "%Glue" => {
@@ -153,9 +213,17 @@ fn k_cubical(
       (g, VU(l))
     }
     "%glue" => {
-      let (g, tb, pv, tv, _, _) = k_glue(c, args)
-      let x = k_partial(c, a(4), pv, o => ap(tv, o))
-      let b = k_check(c, a(5), tb)
+      let (g, tb, pv, tv, ev, _) = k_glue(c, args)
+      let (x, run) = k_running(() => k_partial(c, a(4), pv, o => ap(tv, o)))
+      let xv = k_value(c, x, partial_type(pv, o => ap(tv, o)), run)
+      let (b, bv) = k_checked(c, a(5), tb)
+      agree_on(
+        c,
+        pv,
+        equiv_fun(pel(tv), tb, pel(ev), pel(xv)),
+        bv,
+        "glue: the equivalence does not send the first argument to the second",
+      )
       (prim(n, [..flatten_app(g).1.map(y => y.0), x, b]), c.eval(g))
     }
     "%unglue" => {

@@ -51,7 +51,7 @@ fn check_block(
           }
           check_pure_proof(c, a, effects)
           let c2 = if runs_unknown(cxt, t) {
-            cxt.bind(x, a)
+            cxt.bind_loose(x, a)
           } else {
             cxt.define_local(x, a, cxt.eval(t))
           }

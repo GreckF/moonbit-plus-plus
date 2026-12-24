@@ -335,6 +335,23 @@ test "safe, attack: builtin types are not declared again" {
       ),
     ),
     content=(
+      #|t.mbtpp:11:28: error: type mismatch
+      #|  expected: Eqq[Int](1, 2)
+      #|  actual:   P1(bad(()))
+    ),
+  )
+  // `two` is wrong without the rest
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Eqq[T](x : T) : (y : T) -> Prop { Rfl : Eqq[T](x)(x) }
+        #|enum Id { MkId(a : Int, b : Int, p : Eqq(a)(b)) }
+        #|effect G { ctl Get() -> Int }
+        #|fn two() -> Id!G { MkId(perform Get(), perform Get(), Rfl) }
+      ),
+    ),
+    content=(
       #|t.mbtpp:5:1: error: in two: type mismatch
       #|  expected: Eqq[Int](<unknown G::Get(%cap:G, ())>, <unknown G::Get(%cap:G, ())>)
       #|  actual:   Eqq[Int](G::Get(%cap:G, ()), G::Get(%cap:G, ()))
@@ -2178,9 +2195,9 @@ test "safe, attack: closures that read arrays and fields" {
     ),
     content=(
       #|t.mbtpp:9:1: error: in bad: type mismatch
-      #|  expected: <unknown g(())> === <unknown g(())>
+      #|  expected: a === b
       #|  actual:   g(()) === g(())
-      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -2206,11 +2223,10 @@ test "safe, attack: closures that read arrays and fields" {
       ),
     ),
     content=(
-      #|t.mbtpp:9:1: error: in bad: type mismatch
-      #|  expected: <unknown gt>(c) === <unknown gt>(c)
-      #|  actual:   gt(c) === gt(c)
-      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
-      #|hint: this is an error because of #extension(safe)
+      #|t.mbtpp:13:13: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?864(c, a, b) === ?864(c, a, b)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   inspect(
@@ -2235,11 +2251,10 @@ test "safe, attack: closures that read arrays and fields" {
       ),
     ),
     content=(
-      #|t.mbtpp:9:1: error: in bad: type mismatch
-      #|  expected: Fs::f(<unknown mk((_) => Array::op_get(Co::n(c), 0))>, ()) === Fs::f(<unknown mk((_) => Array::op_get(Co::n(c), 0))>, ())
-      #|  actual:   Fs::f(mk((_) => Array::op_get(Co::n(c), 0)), ()) === Fs::f(mk((_) => Array::op_get(Co::n(c), 0)), ())
-      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
-      #|hint: this is an error because of #extension(safe)
+      #|t.mbtpp:13:13: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?864(c, a, b) === ?864(c, a, b)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
 }
@@ -2749,6 +2764,1145 @@ test "safe: an impl on the line of a `derive`" {
     ),
     content=(
       #|t.mbtpp:3:26: error: cannot show that impl Tr for B terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// `match x { a => .. }` defined `a` as `x`, also when `x` is a `let mut`
+/// variable: `a` changed with it.
+test "safe, attack: matches on what is only known when the program runs" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Next : (Nat, Nat) -> Type {
+        #|  Nx[n : Nat] : Next(n, S(n))
+        #|}
+        #|enum Empty { }
+        #|fn with_next(m : Nat, n : Nat, k : (Next(m, n)) -> Empty) -> Option[Empty] {
+        #|  match m {
+        #|    Z => match n {
+        #|      S(Z) => Some(k(Nx))
+        #|      _ => None
+        #|    }
+        #|    _ => None
+        #|  }
+        #|}
+        #|fn is_some(o : Option[Empty]) -> Bool {
+        #|  match o { Some(_) => true
+        #|    None => false }
+        #|}
+        #|lemma never(o : Option[Empty], h : is_some(o) === true) -> False {
+        #|  match o {
+        #|    Some(e) => match e { }
+        #|    None => match h { }
+        #|  }
+        #|}
+        #|fn wrong() -> Option[Empty] {
+        #|  let mut s : Nat = 0
+        #|  match s {
+        #|    a => {
+        #|      s = 1
+        #|      match s {
+        #|        b => with_next(a, b, (h) => match h { })
+        #|      }
+        #|    }
+        #|  }
+        #|}
+        #|lemma bad() -> False { never(wrong(), Refl) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:31:37: error: match is not exhaustive; missing case(s):
+      #|  h
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Next : (Nat, Nat) -> Type {
+        #|  Nx[n : Nat] : Next(n, S(n))
+        #|}
+        #|fn with_next(m : Nat, n : Nat, k : (Next(m, n)) -> String) -> String {
+        #|  match m {
+        #|    Z => match n {
+        #|      S(Z) => k(Nx)
+        #|      _ => "no"
+        #|    }
+        #|    _ => "no"
+        #|  }
+        #|}
+        #|fn bad() -> String {
+        #|  let mut x : Nat = 0
+        #|  let f : () -> Nat = () => x
+        #|  let a = f()
+        #|  x = 1
+        #|  let b = f()
+        #|  with_next(a, b, (h) => match h { })
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:20:26: error: match is not exhaustive; missing case(s):
+      #|  h
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn two(s0 : Nat) -> Int {
+        #|  let mut s : Nat = s0
+        #|  match (s, { s = S(s)
+        #|   1 }, s) {
+        #|    (Z, _, Z) => 0
+        #|    (S(_), _, S(_)) => 1
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:3: error: match is not exhaustive; missing case(s):
+      #|  (0, _, S(_))
+      #|  (S(_), _, 0)
+    ),
+  )
+  inspect(
+    attack(
+      "type-in-type",
+      (
+        #|fn two(s0 : Nat) -> Int {
+        #|  let mut s : Nat = s0
+        #|  match (s, { s = S(s)
+        #|   1 }, s) {
+        #|    (Z, _, Z) => 0
+        #|    (S(_), _, S(_)) => 1
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:3: error: match is not exhaustive; missing case(s):
+      #|  (0, _, S(_))
+      #|  (S(_), _, 0)
+    ),
+  )
+}
+
+///|
+/// `Er` had a universe level as a parameter, which `Error` does not say:
+/// `raise` and `catch` could take it at different levels.
+test "safe, attack: the universe levels of errors" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|struct Box.{u} { h : Has.{u} }
+        #|suberror Er {
+        #|  Er(Has)
+        #|}
+        #|fn box() -> Box.{0} {
+        #|  try { raise Er(large()) } catch { Er(h) => { h: h } }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:1: error: in box: type mismatch
+      #|  expected: Has.{0}
+      #|  actual:   Has.{1}
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|struct Box.{u} { h : Has.{u} }
+        #|suberror Er { Er(Box) }
+        #|fn thrower() -> Unit raise Er { raise Er({ h: large() }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: in thrower: type mismatch
+      #|  expected: Box.{0}
+      #|  actual:   Box.{?6}
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|struct Box.{u} { h : Has.{u} }
+        #|suberror Er { Er(Box.{1}) }
+        #|fn f(b : Bool) -> Option[Box.{1}] { try { if b { raise Er({ h: large() }) }
+        #| None } catch { Er(h) => Some(h) } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The arms of a handler are checked at the levels at which the code that they
+/// handle performs the operations, and give the result of the `try`.
+test "safe, attack: the universe levels of handlers" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|struct Box.{u} { h : Has.{u} }
+        #|effect Ask { ctl Ask() -> Box }
+        #|fn ask() -> Box.{0}!Ask { perform Ask() }
+        #|fn box() -> Box.{0} { try { ask() } catch { Ask() => resume({ h: large() }) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:1: error: in box: type mismatch
+      #|  expected: Ask.{0}
+      #|  actual:   Ask.{?24}
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|struct Box.{u} { h : Has.{u} }
+        #|effect Stop { ctl Stop() -> Unit }
+        #|fn go(b : Box.{0}) -> Box.{0}!Stop { perform Stop()
+        #| b }
+        #|fn box(b : Box.{0}) -> Box.{0} { try { go(b) } catch { Stop() => { h: large() } } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:1: error: in box: type mismatch
+      #|  expected: Box.{0}
+      #|  actual:   Box.{?18}
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|struct Box.{u} { h : Has.{u} }
+        #|effect Tell { ctl Tell(Box) -> Unit }
+        #|fn tell() -> Option[Box.{0}]!Tell { perform Tell({ h: large() })
+        #| None }
+        #|fn box() -> Option[Box.{0}] { try { tell() } catch { Tell(b) => Some(b) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:1: error: in box: type mismatch
+      #|  expected: Tell.{1}
+      #|  actual:   Tell.{?32}
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|struct Box.{u} { h : Has.{u} }
+        #|effect Ask { ctl Ask() -> Box.{0} }
+        #|fn ask() -> Box.{0}!Ask { perform Ask() }
+        #|fn mid() -> Box.{0}!Ask { try { ask() } catch { Ask() => resume(perform Ask()) } }
+        #|fn box(b : Box.{0}) -> Box.{0} { try { mid() } catch { Ask() => resume(b) } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|effect Ask { ctl Ask() -> Bool }
+        #|fn ask() -> Prop!Ask { if perform Ask() { Has.{1} } else { Has.{1} } }
+        #|fn which() -> Prop { try { ask() } catch { Ask() => resume(true) } }
+        #|lemma one() -> Has.{1} === which() { Refl }
+        #|lemma zero() -> which() === Has.{0} { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:1: error: in one: type mismatch
+      #|  expected: Has.{1} === which(())
+      #|  actual:   Has.{?20} === Has.{?20}
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// The ends of paths, the sides of compositions, the clauses of systems and the
+/// boundaries of cases are at the same universe levels.
+test "safe, attack: universe levels at boundaries" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|fn resize() -> Path[Prop](Has.{1}, Has.{0}) { (i) => Has.{1} }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in resize: type mismatch
+      #|  expected: Path(Has.{1}, Has.{0})
+      #|  actual:   Path(Has.{?10}, Has.{?11})
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|fn resize() -> Path[Prop](Has.{1}, Has.{0}) { (i) => Has.{1} }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in resize: type mismatch
+      #|  expected: Path(Has.{1}, Has.{0})
+      #|  actual:   Path(Has.{?10}, Has.{?11})
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|fn l(i : I) -> Prop { hcomp[Prop]((j) => [i = i0 => Has.{1}, i = i1 => Has.{0}], Has.{1}) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in l: the sides do not start at the base when i = i0 || i = i1:
+      #|  Has.{0}
+      #|  is not
+      #|  Has.{1}
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|fn l(i : I) -> Prop { comp((j) => Prop, (j) => [i = i0 => Has.{1}, i = i1 => Has.{0}], Has.{1}) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in l: the sides do not start at the base when i = i0 || i = i1:
+      #|  Has.{0}
+      #|  is not
+      #|  Has.{1}
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|fn l(i : I, j : I) -> Partial(i || j, Prop) { [i = i1 => Has.{1}, j = i1 => Has.{0}] }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in l: the clauses of the system disagree when i = i1 && j = i1:
+      #|  Has.{1}
+      #|  is not
+      #|  Has.{0}
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|fn l(i : I) -> Extension(Prop, i, [i = i1 => Has.{1}]) { inS(Has.{0}) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in l: type mismatch
+      #|  expected: Extension(Prop, i, [i = i1 => Has.{1}])
+      #|  actual:   Extension(Prop, i, (_) => Has.{0})
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|enum Seg { A
+        #| B
+        #| L : Path(A, B) }
+        #|fn f(t : Seg) -> Prop { match t { A => Has.{1}
+        #| B => Has.{0}
+        #| L(i) => Has.{1} } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:1: error: in f: the case of L(i) does not agree with its boundary when i = i1:
+      #|  expected: Has.{0}
+      #|  actual:   Has.{1}
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|enum Seg { A
+        #| B
+        #| L : Path(A, B) }
+        #|fn f() -> (Seg) -> Prop { let h = (t : Seg) => (match t { A => Has.{1}
+        #| B => Has.{0}
+        #| L(i) => Has.{1} } : Prop)
+        #| h }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:1: error: in f: the case of L(i) does not agree with its boundary when i = i1:
+      #|  expected: Has.{0}
+      #|  actual:   Has.{1}
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|struct Pair {
+        #|  a : Nat
+        #|  b : Nat
+        #|  p : Path(a, b)
+        #|}
+        #|fn join(l : (I) -> Nat) -> Pair {
+        #|  { a: l(i0), b: l(i1), p: (i) => l(i) }
+        #|}
+        #|fn bad() -> Pair {
+        #|  let mut x : Nat = 0
+        #|  let f = () => x
+        #|  let a = f()
+        #|  x = 1
+        #|  let b = f()
+        #|  join((i) => hcomp[Nat]((j) => [i = i0 => a, i = i1 => b], a))
+        #|}
+        #|fn differ(a : Nat, b : Nat, h : a === b) -> Unit {
+        #|  match (a, b) {
+        #|    (Z, S(k)) => match h { }
+        #|    (Z, Z) => println("equal")
+        #|    (S(_), _) => println("a is not 0")
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:16:15: error: hcomp: the sides do not start at the base when i = i0 || i = i1:
+      #|  b
+      #|  is not
+      #|  a
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Has.{u} : Prop { MkHas(A : Type(u), A) }
+        #|lemma large() -> Has.{1} { MkHas(Type, Bool) }
+        #|fn p() -> Path[Prop](Has.{1}, Has.{1}) { (i) => Has.{1} }
+        #|fn q() -> Path[Prop](Has.{1}, Has.{1}) { (i) => hcomp((j) => [i = i0 => p()(j), i = i1 => Has.{1}], Has.{1}) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// Each call of a closure that shares a `let mut` variable, or reads an array,
+/// may give another value, wherever the closure is.
+test "safe, attack: calls of closures with state" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair {
+        #|  a : Nat
+        #|  b : Nat
+        #|  p : a === b
+        #|}
+        #|fn counter() -> () -> Nat {
+        #|  let mut x : Nat = 0
+        #|  () => {
+        #|    x = S(x)
+        #|    x
+        #|  }
+        #|}
+        #|fn bad() -> Pair {
+        #|  let next = counter()
+        #|  let a = next()
+        #|  let b = next()
+        #|  { a, b, p: Refl }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:18:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?862(_, next, a, b) === ?862(_, next, a, b)
+      #|hint: `next`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair {
+        #|  a : Nat
+        #|  b : Nat
+        #|  p : a === b
+        #|}
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn bad(xs : Array[Nat]) -> Pair {
+        #|  let f = () => xs[0]
+        #|  let a = f()
+        #|  xs[0] = 1
+        #|  let b = f()
+        #|  { a, b, p: self(a) }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:13:18: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn bad() -> Pair { let mut x : Nat = 0
+        #| let f = () => { x = S(x)
+        #|  x }
+        #| { a: f(), b: f(), p: self(f(())) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:27: error: type mismatch
+      #|  expected: %mbody({ x = S(x); x }) === %mbody({ x = S(x); x })
+      #|  actual:   %mbody({ x = S(x); x }) === %mbody({ x = S(x); x })
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn bad() -> Pair { let mut x : Nat = 0
+        #| let f = () => { x = S(x)
+        #|  x }
+        #| match Some(f) { Some(g) => { let a = g()
+        #|   let b = g()
+        #|   { a, b, p: self(a) } }
+        #|  None => { a: 0, b: 0, p: Refl } } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:11:19: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|struct Bx { f : () -> Nat }
+        #|fn bad() -> Pair { let mut x : Nat = 0
+        #| let s : Bx = { f: () => { x = S(x)
+        #|  x } }
+        #| let a = (s.f)()
+        #| let b = (s.f)()
+        #| { a, b, p: self(a) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|struct Bx { f : () -> Nat }
+        #|fn call(s : Bx) -> Nat { (s.f)() }
+        #|fn bad() -> Pair { let mut x : Nat = 0
+        #| let s : Bx = { f: () => { x = S(x)
+        #|  x } }
+        #| let a = call(s)
+        #| let b = call(s)
+        #| { a, b, p: self(a) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:13:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn bad() -> Pair { let mut x : Nat = 0
+        #| let fs = [() => { x = S(x)
+        #|  x }]
+        #| let g = fs[0]
+        #| let a = g()
+        #| let b = g()
+        #| { a, b, p: self(a) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn[A : Type] id2(x : A) -> A { x }
+        #|fn bad() -> Pair { let mut x : Nat = 0
+        #| let f = () => { x = S(x)
+        #|  x }
+        #| let g = id2(f)
+        #| let a = g()
+        #| let b = g()
+        #| { a, b, p: self(a) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:13:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn bad() -> Pair { let mut x : Nat = 0
+        #| let f = () => { x = S(x)
+        #|  x }
+        #| let g = (n : Nat) => S(f())
+        #| let a = g(0)
+        #| let b = g(0)
+        #| { a, b, p: self(a) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn bad() -> Pair { let mut x : Nat = 0
+        #| let f = () => { x = S(x)
+        #|  x }
+        #| let c = true
+        #| let a = (if c { f } else { () => 0 })()
+        #| let b = (if c { f } else { () => 0 })()
+        #| { a, b, p: self(a) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn add_state(k : Nat) -> (Nat) -> Nat { let mut x : Nat = k
+        #| (y) => { x = S(x)
+        #|  x } }
+        #|fn bad() -> Pair {
+        #| let g = add_state(0)
+        #| let a = g(7)
+        #| let b = g(7)
+        #| { a, b, p: self(a) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:13:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|struct Bx { f : () -> Nat }
+        #|fn mk() -> Option[Bx] { let mut x : Nat = 0
+        #| Some({ f: () => { x = S(x)
+        #|  x } }) }
+        #|fn bad() -> Pair {
+        #| match mk() { None => { a: 0, b: 0, p: Refl }
+        #|  Some({ f }) => { let a = f()
+        #|   let b = f()
+        #|   { a, b, p: self(a) } } } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:14:19: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn twice(f : () -> Nat) -> Nat { S(f()) }
+        #|fn bad() -> Pair { let mut x : Nat = 0
+        #| let f = () => { x = S(x)
+        #|  x }
+        #| let a = twice(f)
+        #| let b = twice(f)
+        #| { a, b, p: self(a) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|struct C { f : () -> Nat }
+        #|fn C::next(self : C) -> Nat { (self.f)() }
+        #|fn C::new() -> C { let mut x : Nat = 0
+        #| { f: () => { x = S(x)
+        #|  x } } }
+        #|fn bad() -> Pair { let c = C::new()
+        #| let a = c.next()
+        #| let b = c.next()
+        #| { a, b, p: self(a) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:14:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn mk() -> (() -> Nat, Unit) { let mut x : Nat = 0
+        #| (() => { x = S(x)
+        #|  x }, ()) }
+        #|fn bad() -> Pair { let (g, _) = mk()
+        #| let a = g()
+        #| let b = g()
+        #| { a, b, p: self(a) } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+}
+
+///|
+/// Whether a function reads arrays is not known before the functions that it
+/// calls are.
+test "safe, attack: a function that reads an array through a later one" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair {
+        #|  a : Nat
+        #|  b : Nat
+        #|  p : a === b
+        #|}
+        #|fn first(xs : Array[Nat]) -> Nat {
+        #|  second(xs)
+        #|}
+        #|fn bad(xs : Array[Nat]) -> Pair {
+        #|  let a = first(xs)
+        #|  xs[0] = S(Z)
+        #|  let b = first(xs)
+        #|  { a, b, p: Refl }
+        #|}
+        #|fn second(xs : Array[Nat]) -> Nat {
+        #|  xs[0]
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:1: error: in bad: type mismatch
+      #|  expected: a === b
+      #|  actual:   first(xs) === first(xs)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// Programs with such values that are right.
+test "safe: names for what is only known when the program runs" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn show_(q : Pair) -> Unit { println("\{q.a} \{q.b}") }
+        #|fn mk() -> (() -> Nat, Unit) { let mut x : Nat = 0
+        #| (() => { x = S(x)
+        #|  x }, ()) }
+        #|fn main { let (g, _) = mk()
+        #| let a = g()
+        #| let b = g()
+        #| show_({ a: a, b: a, p: Refl })
+        #| show_({ a: b, b: b, p: self(b) }) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn show_(q : Pair) -> Unit { println("\{q.a} \{q.b}") }
+        #|struct Bx { f : () -> Nat }
+        #|fn call(s : Bx) -> Nat { (s.f)() }
+        #|fn map2(f : (Nat) -> Nat, x : Nat) -> Nat { f(f(x)) }
+        #|fn counter() -> () -> Nat { let mut x : Nat = 0
+        #| () => { x = S(x)
+        #|  x } }
+        #|lemma m2() -> map2((x) => S(x), 1) === 3 { Refl }
+        #|fn main { let mut x : Nat = 0
+        #| let f = () => { x = S(x)
+        #|  x }
+        #| let s : Bx = { f, }
+        #| let a = call(s)
+        #| show_({ a: a, b: a, p: Refl })
+        #| let c = map2((y) => S(f()), 3)
+        #| show_({ a: c, b: c, p: Refl })
+        #| let d = map2((x) => S(x), 1)
+        #| show_({ a: d, b: 3, p: m2() })
+        #| let next = counter()
+        #| let e = next()
+        #| match e { Z => println("z")
+        #|   S(k) => show_({ a: S(k), b: S(k), p: Refl }) }
+        #| let xs = [1, 2, 3]
+        #| println(xs[0])
+        #| let g = (x) => x + 1
+        #| println(g(3)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|lemma self(x : Nat) -> x === x { Refl }
+        #|fn show_(q : Pair) -> Unit { println("\{q.a} \{q.b}") }
+        #|fn f(xs : Array[Nat]) -> Pair {
+        #| let g = () => xs[0]
+        #| let a = g()
+        #| match (a, xs[0]) { (Z, _) => { a: a, b: a, p: Refl }
+        #|   (S(k), n) => { a: n, b: n, p: Refl } } }
+        #|fn main { show_(f([3])) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Pair { a : Nat
+        #| b : Nat
+        #| p : a === b }
+        #|fn f(xs : Array[Nat]) -> Pair {
+        #| let a = xs[0]
+        #| match a { Z => { a: a, b: a, p: Refl }
+        #|   S(k) => { a: S(k), b: a, p: Refl } } }
+        #|fn main { println(f([3]).a) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn count() -> Int { let mut n = 0
+        #|  let inc = () => { n = n + 1 }
+        #|  inc()
+        #|  inc()
+        #|  n }
+        #|struct V(n : Int) { x : Int }
+        #|fn mk(n : Int) -> V(n) { { x: n } }
+        #|fn use_(n : Int, v : V(n)) -> Int { v.x + n }
+        #|fn counter() -> () -> Int { let mut n = 0
+        #|  () => { n = n + 1
+        #|   n } }
+        #|fn two() -> Int { let c = counter()
+        #| let a = c()
+        #| a + c() }
+        #|effect Tick { Tick() -> Int }
+        #|fn t3() -> Int { let mut s = 0
+        #| try { perform Tick() + perform Tick() } catch { Tick() => { s = s + 1
+        #|  resume(s) } } }
+        #|lemma t3_ok() -> t3() === 3 { Refl }
+        #|fn main {
+        #|  match count() == 2 { true => println("two")
+        #|    false => println("no") }
+        #|  let n = count()
+        #|  let v : V(n) = mk(n)
+        #|  println(use_(n, v))
+        #|  let k = two()
+        #|  let v : V(k) = mk(k)
+        #|  println(use_(k, v))
+        #|  match Int::deq(count(), 2) { Yes(_) => println("yes")
+        #|    No(_) => println("no") }
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Eq2(a : Int) { MkEq2(a === a) }
+        #|fn wrap(x : Int) -> Option[Eq2(x)] { if x == 0 { None } else { Some(MkEq2(Refl)) } }
+        #|fn f(xs : Array[Int]) -> String {
+        #|  let x = xs[0]
+        #|  match wrap(x) { None => "none"
+        #|    Some(_) => "some" }
+        #|}
+        #|fn main { println(f([1])) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// A local function gets the variables around it, also the function that it is
+/// in, which it may not use.
+test "safe: recursive local functions in one another" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn main {
+        #|  fn outer(l : Nat, m0 : Nat) -> Int {
+        #|    match l {
+        #|      Z => 0
+        #|      S(r) => {
+        #|        fn inner(m : Nat) -> Int { match m { Z => 0
+        #|          S(k) => 1 + inner(k) } }
+        #|        inner(m0) + outer(r, m0)
+        #|      }
+        #|    }
+        #|  }
+        #|  println(outer(3, 2))
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn main {
+        #|  fn outer(l : Nat) -> Int {
+        #|    match l {
+        #|      Z => 0
+        #|      S(r) => {
+        #|        fn inner(m : Nat) -> Int { match m { Z => outer(l)
+        #|          S(k) => 1 + inner(k) } }
+        #|        inner(1)
+        #|      }
+        #|    }
+        #|  }
+        #|  println(outer(3))
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: cannot show that the local function outer of main terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum F { }
+        #|fn f(n : Nat) -> F {
+        #|  fn h(g : (Nat) -> F, m : Nat) -> F { match m { Z => g(m)
+        #|     S(k) => h(g, k) } }
+        #|  h(f, n)
+        #|}
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: cannot show that f terminates: its recursive calls must be on parts of its arguments
       #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
       #|hint: this is an error because of #extension(safe)
     ),

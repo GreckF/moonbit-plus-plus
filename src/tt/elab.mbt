@@ -1359,12 +1359,13 @@ fn elab_struct(
       let tmp = fresh_name_gen("__base")
       let c2 = cxt.define_local(tmp, tyb, cxt.eval(tb))
       let p = cxt.pos
-      let all = fs.map(f => {
-        match given.iter().find_first(x => x.0 == f) {
-          Some(x) => x
-          None => (f, @parser.EField(p, EVar(p, tmp), f))
+      // (the given ones first, in their order)
+      let all = given.to_owned()
+      for f in fs {
+        if !given.iter().any(x => x.0 == f) {
+          all.push((f, @parser.EField(p, EVar(p, tmp), f)))
         }
-      })
+      }
       let (t, ty) = elab_struct(c2, all, Some(tyb))
       match expected {
         Some(e) => cxt.unify(e, ty)
@@ -1440,7 +1441,15 @@ fn elab_struct(
     }
     None => ()
   }
-  let (t, ty) = app_core(cxt, t, ty, 0, None, Some(args))
+  // (the fields are computed as they are written)
+  let order : Array[Int32] = []
+  for f in names {
+    match fs.search(f) {
+      Some(k) if !order.contains(k) => order.push(k)
+      _ => ()
+    }
+  }
+  let (t, ty) = app_core(cxt, t, ty, 0, None, Some(args), order~)
   match expected {
     Some(e) => cxt.unify(e, ty)
     None => ()

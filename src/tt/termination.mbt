@@ -501,8 +501,13 @@ fn CallWalk::walk(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Unit {
         }
         _ => self.walk(env, h)
       }
-      for a in args {
-        self.walk(env, a.0)
+      for k = 0; k < args.length(); k = k + 1 {
+        // (a local function gets all the variables around it, also the
+        // function that it is in)
+        if h is Global(g) && is_lambda(args[k].0) && ignores_param(g, k) {
+          continue
+        }
+        self.walk(env, args[k].0)
       }
     }
     Lam(_, _, _, b) => under(1, b)
@@ -563,6 +568,63 @@ fn CallWalk::walk(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Unit {
         }),
       )
   }
+}
+
+///|
+/// Is `t` a function applied to variables, that gives a lambda (as a local
+/// function does, which may have no body yet)?
+fn is_lambda(t : Tm) -> Bool {
+  let (h, args) = flatten_app(t)
+  guard h is Global(f) && args.iter().all(a => a.0 is Var(_)) else {
+    return false
+  }
+  if lifted_fns.get(f) is Some(n) && n == args.length() {
+    return true
+  }
+  guard globals.get(f) is Some({ kind: GFunc(Some(b), _, _), .. }) else {
+    return false
+  }
+  let mut b = b
+  for _ in args {
+    guard b is Lam(_, _, _, b2) else { return false }
+    b = b2
+  }
+  b is Lam(_, _, _, _)
+}
+
+///|
+/// Does the function `g` only pass its parameter `k` to itself, in the same
+/// place?
+fn ignores_param(g : String, k : Int32) -> Bool {
+  guard globals.get(g) is Some({ kind: GFunc(Some(b), _, _), .. }) else {
+    return false
+  }
+  let mut b = b
+  for _ in 0..<=k {
+    guard b is Lam(_, _, _, b2) else { return false }
+    b = b2
+  }
+  letrec uses = (t : Tm, x : Int32) => {
+    match t {
+      Var(ix) => ix == x
+      Assign(ix, v) => ix == x || uses(v, x)
+      Pi(_, _, _, a, b) => uses(a, x) || uses(b, x + 1)
+      Raises(a, b) => uses(a, x) || uses(b, x)
+      Let(_, a, v, b) | LetMut(_, a, v, b) =>
+        uses(a, x) || uses(v, x) || uses(b, x + 1)
+      App(_, _, _) if flatten_app(t) is (Global(h), args) && h == g => {
+        for j = 0; j < args.length(); j = j + 1 {
+          if !(j == k && args[j].0 is Var(ix) && ix == x) && uses(args[j].0, x) {
+            return true
+          }
+        }
+        false
+      }
+      InsertedMeta(_, _) => true
+      _ => tm_any(t, x, uses)
+    }
+  }
+  !uses(b, 0)
 }
 
 ///|

@@ -54,6 +54,149 @@ let kreads : Map[String, Bool] = @percheck.map()
 let kunknown : Map[String, String] = @percheck.map()
 
 ///|
+/// The unknown constants that may contain closures: each call of these may
+/// give another value.
+let kloose : Map[String, Bool] = @percheck.map()
+
+///|
+/// May a value of the type `ty` contain a function whose calls give different
+/// values? The results of the calls of the others are types, proofs or
+/// `()`. (What has an abstract type is only used by the functions that come
+/// with it.)
+fn holds_closure(ty : Val) -> Bool {
+  let seen : Map[String, Bool] = Map([])
+  // (no variable is at these levels)
+  let mut lvl = 1000000
+  letrec go = (ty : Val) => {
+    match force(strip_raises(ty)) {
+      VPi(_, _, _, _, cl) => {
+        lvl = lvl + 1
+        gives_value(inst(cl, v_var(lvl - 1)))
+      }
+      VData("%PathP", [(line, _), ..]) => go(ap(line, i0()))
+      VData(d, sp) as t => {
+        if data_info(d) is Some({ is_prop: true, .. }) {
+          return false
+        }
+        let key = show_tm([], quote(lvl, t))
+        if seen.contains(key) {
+          return false
+        }
+        // (a type whose parameters grow)
+        if seen.length() > 60 {
+          return true
+        }
+        seen.set(key, true)
+        if sp.iter().any(a => go(a.0)) {
+          return true
+        }
+        guard data_info(d) is Some(di) else { return false }
+        for c in di.cons {
+          guard globals.get(c) is Some(g) else { continue }
+          let mut cty = force(g.vty)
+          let mut k = 0
+          while cty is VPi(_, _, _, a, cl) {
+            if k < di.nparams && k < sp.length() {
+              cty = force(inst(cl, sp[k].0))
+            } else {
+              if go(a) {
+                return true
+              }
+              lvl = lvl + 1
+              cty = force(inst(cl, v_var(lvl - 1)))
+            }
+            k = k + 1
+          }
+        }
+        false
+      }
+      VFlex(_, _) | VPrim(_, _, ..) | VGlobal(_, _, ..) | VStuck(_, _, _) =>
+        true
+      _ => false
+    }
+  }
+  and gives_value = (ty : Val) => {
+    match force(strip_raises(ty)) {
+      VPi(_, _, _, _, cl) => {
+        lvl = lvl + 1
+        gives_value(inst(cl, v_var(lvl - 1)))
+      }
+      VU(_) | VProp | VData("Unit", _) => false
+      VData(d, _) => !(data_info(d) is Some({ is_prop: true, .. }))
+      _ => true
+    }
+  }
+  go(ty)
+}
+
+///|
+/// Is the last result of the function `n` something that may contain a
+/// closure?
+fn gives_closure(n : String) -> Bool {
+  guard globals.get(n) is Some(g) else { return true }
+  let mut ty = force(strip_raises(g.vty))
+  let mut lvl = 2000000
+  for _ in 0..<k_arity(n) {
+    guard ty is VPi(_, _, _, _, cl) else { break }
+    ty = force(strip_raises(inst(cl, v_var(lvl))))
+    lvl = lvl + 1
+  }
+  holds_closure(ty)
+}
+
+///|
+/// Does the value of `t` mention a closure whose calls may give different
+/// values?
+fn k_loose(c : Cxt, t : Tm) -> Bool {
+  if !checks.val.purity ||
+    (kloose.is_empty() && kcaptures.is_empty() && kreads.is_empty()) {
+    return false
+  }
+  let used : Map[String, Bool] = Map([])
+  collect_globals(c.quote(c.eval(t)), used)
+  used
+  .keys()
+  .any(n => {
+    kloose.contains(n) ||
+    (
+      (kcaptures.contains(k_base(n)) || kreads.contains(k_base(n))) &&
+      gives_closure(n)
+    )
+  })
+}
+
+///|
+/// The result of the call being checked is only known when it runs.
+fn k_unknown_call() -> Unit {
+  krun.val.unknown = true
+  // so are the calls of a closure around it
+  if kclosure.val >= 0 {
+    krun.val.reads = true
+  }
+}
+
+///|
+/// The variables of a pattern, from level `from` on, whose scrutinee is
+/// `scrut`: the closures in it are as unknown as it is.
+fn k_loose_vars(c : Cxt, from : Int32, scrut : Val) -> Cxt {
+  if !k_loose(c, c.quote(scrut)) {
+    return c
+  }
+  let mut c = c
+  for l = from; l < c.lvl; l = l + 1 {
+    if c.bound[l] && holds_closure(c.types[l]) {
+      let v = k_value(c, Var(c.lvl - 1 - l), c.types[l], {
+        unknown: true,
+        captures: false,
+        reads: false,
+      })
+      c = c.define_var(l, v)
+    }
+  }
+  c
+}
+
+///|
 /// `th`, and what the term that it checks does; `keep`: so does the term it
 /// is in.
 fn[T] k_running(
@@ -90,6 +233,9 @@ fn k_value(c : Cxt, t : Tm, ty : Val, r : KRun) -> Val {
     vty: ty,
     kind: GFunc(None, false, 0),
   })
+  if holds_closure(ty) {
+    kloose.set(n, true)
+  }
   v_global(n, [])
 }
 
@@ -126,6 +272,10 @@ fn k_note_use(n : String, nargs : Int32) -> Unit {
   // a closure that reads, or a function that gives one: its calls read
   if kreads.contains(k_base(n)) {
     krun.val.reads = true
+  }
+  // a function that gives a closure sharing a variable
+  if kcaptures.contains(k_base(n)) && gives_closure(n) {
+    krun.val.captures = true
   }
   if !reads_state(n) {
     return
@@ -187,6 +337,8 @@ fn reads_state(n : String) -> Bool {
   let seen : Map[String, Bool] = Map([(n, true)])
   let todo = [n]
   let mut found = false
+  // (a function that is not defined yet has no body)
+  let mut known = true
   while !found && todo.pop() is Some(m) {
     if mut_fields.contains(m) || foreign_muts.contains(m) {
       found = true
@@ -208,11 +360,11 @@ fn reads_state(n : String) -> Bool {
           }
         }
       }
+      Some({ kind: GFunc(None, _, _), .. }) => known = false
       _ => ()
     }
   }
-  // (a recursive function that is being defined has no body yet)
-  if !(table.get(n) is Some({ kind: GFunc(None, _, _), .. })) {
+  if found || known || kernel_on.val {
     kstate.set(n, found)
   }
   found
@@ -236,6 +388,20 @@ fn runs_unknown(cxt : Cxt, t : Tm) -> Bool {
   if !checks.val.purity {
     return false
   }
+  // the values of the terms under `d` more binders
+  let under = (d : Int32) => {
+    let env = cxt.env.copy()
+    for k in 0..<d {
+      env.push(v_var(cxt.lvl + k))
+    }
+    t => eval(env, t)
+  }
+  // a call of a closure whose calls may give different values, or a call
+  // that gets one
+  let loose_call = (h : Tm, args : Array[(Tm, Icit)], d : Int32) => {
+    loose_term(cxt, h, d) ||
+    args.iter().any(a => a.1 == Expl && loose_term(cxt, a.0, d))
+  }
   letrec go = (t : Tm, d : Int32) => {
     match t {
       Var(ix) => ix >= d && cxt.muts[cxt.lvl - 1 - (ix - d)]
@@ -247,29 +413,166 @@ fn runs_unknown(cxt : Cxt, t : Tm) -> Bool {
             (
               is_operation(n) ||
               reads_state(n) ||
-              calls_effect(globals.get(n).map(g => g.vty), args)
+              calls_effect(globals.get(n).map(g => g.vty), args, under(d)) ||
+              makes_loose(n)
             )
           Var(ix) if ix >= d =>
-            calls_effect(Some(cxt.types[cxt.lvl - 1 - (ix - d)]), args)
+            calls_effect(
+              Some(cxt.types[cxt.lvl - 1 - (ix - d)]),
+              args,
+              under(d),
+            )
           _ => false
         }
         head ||
+        (!(h is Global(n) && con_info(n) is Some(_)) && loose_call(h, args, d)) ||
         (d == 0 && runs_unknown_code(cxt, t)) ||
         go(h, d) ||
         args.iter().any(a => go(a.0, d))
       }
       Let(_, _, v, b) | LetMut(_, _, v, b) => go(v, d) || go(b, d + 1)
       Seq(a, b) | Defer(a, b) => go(a, d) || go(b, d)
-      Match(ss, cls) =>
-        ss.iter().any(s => go(s, d)) ||
-        cls.iter().any(cl => go(cl.body, d + pats_slots(cl.pats)))
-      Try(b, cls) =>
-        go(b, d) || cls.iter().any(cl => go(cl.body, d + pats_slots(cl.pats)))
+      Match(ss, cls) => ss.iter().any(s => go(s, d)) || clauses(cls, d)
+      Try(b, cls) => go(b, d) || clauses(cls, d)
+      While(a, b, s) => go(a, d) || go(b, d) || go(s, d)
+      Assign(_, v) | Return(v) => go(v, d)
       ArrayLit(es) => es.iter().any(e => go(e, d))
       _ => false
     }
   }
+  and clauses = (cls : Array[Clause], d : Int32) => {
+    cls
+    .iter()
+    .any(cl => {
+      let d = d + pats_slots(cl.pats)
+      go(cl.body, d) || (cl.cond is Some(g) && go(g, d))
+    })
+  }
   go(t, 0)
+}
+
+///|
+/// Does `t`, under `d` binders in `cxt`, mention a variable whose value is a
+/// closure that shares a `let mut` variable or reads arrays (or is one)?
+fn loose_term(cxt : Cxt, t : Tm, d : Int32) -> Bool {
+  let seen : Map[Int32, Bool] = Map([])
+  letrec level = (l : Int32) => {
+    if l >= cxt.lvl || seen.contains(l) {
+      return false
+    }
+    seen.set(l, true)
+    if !holds_closure(cxt.types[l]) {
+      return false
+    }
+    if cxt.loose.contains(l) || cxt.muts[l] {
+      return true
+    }
+    !cxt.bound[l] && stateful(cxt.quote(cxt.env[l]), 0)
+  }
+  // in the value of a variable
+  and stateful = (t : Tm, d : Int32) => {
+    match t {
+      Var(ix) if ix >= d => {
+        let l = cxt.lvl - 1 - (ix - d)
+        l >= 0 && l < cxt.lvl && (cxt.muts[l] || level(l))
+      }
+      Assign(ix, _) if ix >= d => true
+      Global(n) => con_info(n) is None && (reads_state(n) || makes_loose(n))
+      _ => tm_any(t, d, stateful)
+    }
+  }
+  letrec go = (t : Tm, d : Int32) => {
+    match t {
+      Var(ix) => ix >= d && level(cxt.lvl - 1 - (ix - d))
+      _ => tm_any(t, d, go)
+    }
+  }
+  go(t, d)
+}
+
+///|
+/// Is one of the parts of `t`, which is under `d` binders, so?
+fn tm_any(t : Tm, d : Int32, f : (Tm, Int32) -> Bool) -> Bool {
+  let clauses = (cls : Array[Clause]) => {
+    cls
+    .iter()
+    .any(cl => {
+      let d = d + pats_slots(cl.pats)
+      f(cl.body, d) || (cl.cond is Some(g) && f(g, d))
+    })
+  }
+  match t {
+    Lam(_, _, _, b) => f(b, d + 1)
+    // (types do not run)
+    Pi(_, _, _, _, _) | Raises(_, _) => false
+    App(a, b, _) | Seq(a, b) | Defer(a, b) => f(a, d) || f(b, d)
+    Let(_, _, v, b) | LetMut(_, _, v, b) => f(v, d) || f(b, d + 1)
+    Match(ss, cls) => ss.iter().any(s => f(s, d)) || clauses(cls)
+    Try(b, cls) => f(b, d) || clauses(cls)
+    While(a, b, s) => f(a, d) || f(b, d) || f(s, d)
+    Assign(_, v) | Return(v) | Raise(v) => f(v, d)
+    ArrayLit(es) => es.iter().any(e => f(e, d))
+    _ => false
+  }
+}
+
+///|
+/// The functions known to make closures that share a `let mut` variable, or
+/// not to.
+let ksharing : Map[String, Bool] = @percheck.map()
+
+///|
+/// Does the function `n` make closures that share a `let mut` variable, or
+/// use one that gives such a closure? (For the elaborator, which does not
+/// compute it then; the kernel finds it as it checks, see `kcaptures`.)
+fn shares_variable(n : String) -> Bool {
+  match ksharing.get(n) {
+    Some(b) => return b
+    None => ()
+  }
+  guard globals.get(n) is Some({ kind: GFunc(Some(body), _, _), .. }) else {
+    return false
+  }
+  // (while it is being decided)
+  ksharing.set(n, false)
+  let params = k_arity(n)
+  // `t` is under `d` binders; `muts`: the levels of the variables, and
+  // `own`: that of the first one bound in the closure around it
+  letrec go = (t : Tm, d : Int32, muts : Array[Int32], own : Int32) => {
+    let shared = (ix : Int32) => d - 1 - ix < own && muts.contains(d - 1 - ix)
+    match t {
+      Var(ix) => shared(ix)
+      Assign(ix, v) => shared(ix) || go(v, d, muts, own)
+      LetMut(_, _, v, b) =>
+        go(v, d, muts, own) || go(b, d + 1, push1(muts, d), own)
+      Lam(_, _, _, b) => go(b, d + 1, muts, if d < params { own } else { d })
+      // the arms of a handler are not closures
+      App(_, _, _) if flatten_app(t) is (Global(c), args) &&
+        (is_operation(c) || c == "%handle") =>
+        args.iter().any(a => arm(a.0, d, muts, own))
+      Global(m) => shares_variable(m) && gives_closure(m)
+      _ => tm_any(t, d, (t, d) => go(t, d, muts, own))
+    }
+  }
+  and arm = (t : Tm, d : Int32, muts : Array[Int32], own : Int32) => {
+    match t {
+      Lam(_, _, _, b) => arm(b, d + 1, muts, own)
+      App(App(Global("%ann"), _, _), b, _) => arm(b, d, muts, own)
+      _ => go(t, d, muts, own)
+    }
+  }
+  let found = go(raw_body(n).unwrap_or(body), 0, [], 0)
+  ksharing.set(n, found)
+  found
+}
+
+///|
+/// Does the function `n` give a closure whose calls may give different
+/// values? (For the elaborator.)
+fn makes_loose(n : String) -> Bool {
+  globals.get(n) is Some({ kind: GFunc(_, _, _), .. }) &&
+  (reads_state(n) || shares_variable(n)) &&
+  gives_closure(n)
 }
 
 ///|
@@ -281,16 +584,19 @@ fn run_arity(n : String) -> Int32 {
 }
 
 ///|
-/// Does a function of the type `ty` perform effects when it gets `args`?
-fn calls_effect(ty : Val?, args : Array[(Tm, Icit)]) -> Bool {
+/// Does a function of the type `ty` perform effects when it gets `args`,
+/// whose values `value` gives?
+fn calls_effect(
+  ty : Val?,
+  args : Array[(Tm, Icit)],
+  value : (Tm) -> Val,
+) -> Bool {
   guard ty is Some(ty) else { return false }
   let mut ty = force(ty)
-  let mut lvl = 1000000
-  for _ in args {
+  for a in args {
     match ty {
       VPi(_, _, _, _, cl) => {
-        ty = force(inst(cl, v_var(lvl)))
-        lvl = lvl + 1
+        ty = force(inst(cl, value(a.0)))
         if performs(ty) {
           return true
         }

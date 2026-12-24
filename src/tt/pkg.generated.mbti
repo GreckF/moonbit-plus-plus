@@ -347,6 +347,7 @@ pub(all) struct Cxt {
   types : Array[Val]
   bound : Array[Bool]
   muts : Array[Bool]
+  loose : Array[Int32]
   lvl : Int32
   pos : @parser.Pos
   can_raise : Bool

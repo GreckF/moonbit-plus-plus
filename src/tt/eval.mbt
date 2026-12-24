@@ -421,6 +421,10 @@ fn strict_call(n : String, sp : Spine) -> Val?? {
 ///|
 /// Unfold regardless of the number of arguments (used by conversion).
 pub fn unfold_any(n : String, sp : Spine) -> Val? {
+  // the marks of calls and bodies (ctl.mbt) say nothing about the value
+  if n is ("%mcall" | "%mbody") && sp is [_, (x, _), .. rest] {
+    return Some(app_spine(x, rest.to_owned()))
+  }
   match strict_call(n, sp) {
     Some(r) => return r
     None => ()
