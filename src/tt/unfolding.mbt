@@ -58,7 +58,7 @@ fn strip_unfold_attrs(d : @parser.Decl) -> @parser.Decl {
         DFn(fd) => Some(fd.name)
         // `lemma l : P = proof { … }`
         DDef(_, n, _, _, _) => Some(n)
-        DImpl(id) => Some("impl$" + id.trait_name + "$" + impl_head(id.for_ty))
+        DImpl(id) => Some(impl_key(id))
         DEnum({ name, .. }) | DStruct({ name, .. }) | DTrait({ name, .. }) =>
           Some(name)
         _ => None

@@ -70,7 +70,7 @@ fn decl_global_names(d : @parser.Decl) -> Array[String] {
         ..td.methods.map(m => td.name + "::" + m.name),
         ..td.supers.map(s => td.name + "::super$" + s),
       ]
-    DImpl(id) => ["impl$" + id.trait_name + "$" + impl_head(id.for_ty)]
+    DImpl(id) => [impl_key(id)]
     DEffect(ed) =>
       [ed.name, ed.name + "::mk", ..ed.ops.map(o => ed.name + "::" + o.name)]
   }
@@ -537,7 +537,7 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
     import_skipped.append(r.skipped)
     for i in r.impls {
       impls.push(i)
-      item("impl$" + i.trait_name + "$" + impl_head(i.for_ty))
+      item(instance_name(i.trait_name, impl_head(i.for_ty)))
     }
     for u in r.usings {
       if checks.val.any() {
@@ -559,7 +559,7 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
   }
   for d in ext_decls {
     if d is DImpl(id) {
-      let key = "impl$" + id.trait_name + "$" + impl_head(id.for_ty)
+      let key = impl_key(id)
       if globals.contains(key) && !external_instances.contains(key) {
         external_instances.push(key)
       }
@@ -610,7 +610,7 @@ fn note_foreign_effects(
     match d {
       DFn(fd) => f = fd.name
       DImpl(id) => {
-        let key = "impl$" + id.trait_name + "$" + impl_head(id.for_ty)
+        let key = impl_key(id)
         if foreign_effects.get(key) is Some(e) {
           foreign_effects.set(f, e)
         }

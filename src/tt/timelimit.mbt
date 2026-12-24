@@ -146,7 +146,7 @@ fn limit_names(d : @parser.Decl) -> Array[String] {
     DEnum(ed) => [ed.name, ..ed.cons.map(c => ed.name + "::" + c.name)]
     DStruct(sd) => [sd.name, sd.name + "::mk"]
     DTrait(td) => [td.name, td.name + "::mk"]
-    DImpl(id) => ["impl$" + id.trait_name + "$" + impl_head(id.for_ty)]
+    DImpl(id) => [impl_key(id)]
     _ => []
   }
 }

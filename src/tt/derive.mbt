@@ -184,7 +184,7 @@ fn derived_impls(
   }
   let src = impl_head + body
   derived_lines.push(p.line)
-  impls_by_derive.push("impl$" + tr + "$" + name)
+  impls_by_derive.push(instance_name(tr, name))
   let ds = @parser.parse_program(src, line0=p.line) catch {
     @parser.ParseError(_, msg) =>
       cx.fail("internal error in derive(" + tr + "): " + msg + "\n" + src)
@@ -535,7 +535,7 @@ fn mbt_derived(
     None => ()
   }
   // MoonBit has the impl: the compiler does not generate it
-  let key = "impl$" + trait_name + "$" + name
+  let key = instance_name(trait_name, name)
   if !external_instances.contains(key) {
     external_instances.push(key)
   }

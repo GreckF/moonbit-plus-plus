@@ -78,7 +78,7 @@ fn ensure_dyn(cxt : Cxt, tr : String) -> Unit raise ElabError {
 /// The instance of `tr` for `d` (and those of its supertraits), whose
 /// packed instance is `get_inst(x)` for a value `x : d`.
 fn dyn_instances(d : String, tr : String, get_inst : (Tm) -> Tm) -> Unit {
-  let key = "impl$" + tr + "$" + d
+  let key = instance_name(tr, d)
   if globals.contains(key) {
     return
   }

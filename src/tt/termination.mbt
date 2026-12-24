@@ -884,20 +884,6 @@ fn diverges(nodes : Array[String]) -> Unit raise ElabError {
 }
 
 ///|
-/// A definition as the user wrote it: `impl Tr for T`, the local function
-/// `go`.
-fn show_def(n : String) -> String {
-  let n = n.strip_prefix("%path:").map(c => c.to_owned()).unwrap_or(n)
-  let parts = n.split("$").map(s => s.to_owned()).to_array()
-  match parts {
-    ["impl", tr, .. rest] => "impl " + tr + " for " + rest.join("$")
-    [f, g, k] if !g.is_empty() && k.iter().all(c => c >= '0' && c <= '9') =>
-      "the local function " + g + " of " + f
-    _ => n
-  }
-}
-
-///|
 /// Check that the functions checked so far terminate (those of the last
 /// declarations, and what they call).
 fn check_termination() -> Unit raise ElabError {

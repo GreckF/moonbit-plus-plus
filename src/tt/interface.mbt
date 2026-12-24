@@ -424,123 +424,6 @@ fn imported_name(n : String, path : String) -> Unit {
 }
 
 ///|
-/// The name `n` of a global, as used in the package `path` (`own` says which
-/// names are its own), with the path of the package that defines it:
-/// `@u/lib.T::f`. An instance `impl$Tr$T` has the full names of its trait and
-/// of its type, and the path. The names of the Prelude are as they are.
-fn full_name(n : String, path : String, own : (String) -> Bool) -> String {
-  if n.strip_prefix("%path:") is Some(c) {
-    return "%path:" + full_name(c.to_owned(), path, own)
-  }
-  if n.has_prefix("impl$") {
-    let m = n.split("$").map(p => full_name(p.to_owned(), path, own)).join("$")
-    return match imported_from.get(n) {
-      Some(p) => m + "$" + p
-      None => if own(n) { m + "$" + path } else { m }
-    }
-  }
-  if n.find("super$") is Some(k) {
-    // (the instance of a supertrait: a field of a trait)
-    let k = k + "super$".length()
-    let field = n.unsafe_substring(start=0, end=k)
-    let field = match field.strip_suffix("::super$") {
-      Some(tr) => full_name(tr.to_owned(), path, own) + "::super$"
-      None => field
-    }
-    return field +
-      full_name(n.unsafe_substring(start=k, end=n.length()), path, own)
-  }
-  if n.find("$") is Some(k) && k > 0 {
-    // (made for the function before the `$`)
-    return full_name(n.unsafe_substring(start=0, end=k), path, own) +
-      n.unsafe_substring(start=k, end=n.length())
-  }
-  if n.strip_prefix("&") is Some(tr) {
-    return "&" + full_name(tr.to_owned(), path, own)
-  }
-  if n.has_prefix("@") {
-    guard n.rev_find(".") is Some(k) else { return n }
-    let a = n.unsafe_substring(start=1, end=k)
-    return "@" +
-      import_paths.get(a).unwrap_or(a) +
-      n.unsafe_substring(start=k, end=n.length())
-  }
-  let base = match n.find("::") {
-    Some(k) => n.unsafe_substring(start=0, end=k)
-    None => n
-  }
-  match imported_from.get(n) {
-    Some(p) => "@" + p + "." + n
-    None => if own(base) || own(n) { "@" + path + "." + n } else { n }
-  }
-}
-
-///|
-/// The `full_name` of the item `n` of the interface of the package `path`.
-fn item_name(n : String, path : String) -> String {
-  let full = (p : String) => full_name(p, path, _ => false)
-  if n.has_prefix("impl$") {
-    n.split("$").map(p => full(p.to_owned())).join("$") + "$" + path
-  } else if n.has_prefix("@") {
-    full(n)
-  } else {
-    "@" + path + "." + n
-  }
-}
-
-///|
-/// The converse of `full_name`, here.
-fn name_here(n : String, aliases : Map[String, String]) -> String {
-  if n.strip_prefix("%path:") is Some(c) {
-    return "%path:" + name_here(c.to_owned(), aliases)
-  }
-  if n.find("super$") is Some(k) {
-    let k = k + "super$".length()
-    let field = n.unsafe_substring(start=0, end=k)
-    let field = match field.strip_suffix("::super$") {
-      Some(tr) => name_here(tr.to_owned(), aliases) + "::super$"
-      None => field
-    }
-    return field +
-      name_here(n.unsafe_substring(start=k, end=n.length()), aliases)
-  }
-  if n.find("$") is Some(k) && k > 0 && !n.has_prefix("impl$") {
-    return name_here(n.unsafe_substring(start=0, end=k), aliases) +
-      n.unsafe_substring(start=k, end=n.length())
-  }
-  if n.has_prefix("impl$") {
-    let parts = n
-      .split("$")
-      .map(p => name_here(p.to_owned(), aliases))
-      .to_array()
-    guard parts is ["impl", _, _, ..] else { return parts.join("$") }
-    // with the path, or an instance of the Prelude
-    let origin = parts[parts.length() - 1]
-    let short = parts[:parts.length() - 1].join("$")
-    let whole = parts.join("$")
-    return if imported_from.get(short) == Some(origin) {
-      short
-    } else if imported_from.contains(whole) {
-      // (not the one of the Prelude)
-      whole + "$"
-    } else {
-      whole
-    }
-  }
-  if n.strip_prefix("&") is Some(tr) {
-    return "&" + name_here(tr.to_owned(), aliases)
-  }
-  guard n.has_prefix("@") && n.rev_find(".") is Some(k) else { return n }
-  let p = n.unsafe_substring(start=1, end=k)
-  let short = n.unsafe_substring(start=k + 1, end=n.length())
-  if imported_from.get(short) == Some(p) {
-    short
-  } else {
-    "@" + aliases.get(p).unwrap_or(p) + "." + short
-  }
-}
-
-///|
 /// The type of the constructor of a struct, where a `mut` field `x : T`,
 /// which is `x : Array[T]` in the package of the struct (`boxes`), has the
 /// type `T` that the other packages give it; `None` if another type mentions
@@ -640,11 +523,9 @@ fn item_difference(
     }
     let t2 = there(t2)
     if unknown_global(t2) is Some(n) {
-      let shown = match n.split("$").to_array() {
-        ["impl", tr, t, ..] => "impl " + tr.to_owned() + " for " + t.to_owned()
-        _ => n
-      }
-      return Some("it mentions " + shown + ", which is not in the interface")
+      return Some(
+        "it mentions " + show_def(n) + ", which is not in the interface",
+      )
     }
     if !same_type(eval([], t), eval([], t2)) {
       return Some(
@@ -772,7 +653,7 @@ fn check_uses_of_imports() -> Unit raise ElabError {
       if unusable.get(m) is Some(why) {
         raise ElabError(
           def_pos(n),
-          show_def(n) + " uses " + m + ", which" + cannot_import(why),
+          show_def(n) + " uses " + show_def(m) + ", which" + cannot_import(why),
         )
       }
       guard globals.get(m) is Some(g) else { continue }

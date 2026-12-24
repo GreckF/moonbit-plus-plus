@@ -972,7 +972,7 @@ pub fn check_decls(
         DEnum(ed) => ed.name
         DStruct(sd) => sd.name
         DTrait(td) => td.name
-        DImpl(id) => "impl$" + id.trait_name + "$" + impl_head(id.for_ty)
+        DImpl(id) => impl_key(id)
         DMbt(_, _, _, _)
         | DPub(_)
         | DDerive(_, _)
@@ -1065,7 +1065,7 @@ pub fn check_decls(
         trait_defaults.set(id.trait_name + "::" + id.meth, id)
       DImpl(id) => {
         let h = impl_head(id.for_ty)
-        let key = "impl$" + id.trait_name + "$" + h
+        let key = instance_name(id.trait_name, h)
         match impl_groups.get(key) {
           Some(g) => {
             // MoonBit rejects two impls of a method for the same type
