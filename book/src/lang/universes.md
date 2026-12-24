@@ -3,7 +3,7 @@
 默认情况下 `Type : Type`，层级不起作用：可以写，但不检查。打开 `type-in-type(off)`（或
 [`safe`](safe.md)）后，宇宙有层级，与 Lean 4 相同：
 
-- `Type` 即 `Type(0)`，`Type(0) : Type(1)`，`Type(1) : Type(2)`，依此类推；
+- `Type` 即 `Type(0)`，`Type(0) : Type(1)`，`Type(1) : Type(2)`，依此类推（写出的数最大是 1000）；
 - `Prop : Type`。
 
 ```text

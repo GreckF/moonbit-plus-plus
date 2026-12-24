@@ -3,7 +3,7 @@
 By default `Type : Type`, and levels mean nothing: they can be written but are not checked. With
 `type-in-type(off)` (or [`safe`](safe.md)), universes have levels, as in Lean 4:
 
-- `Type` is `Type(0)`, `Type(0) : Type(1)`, `Type(1) : Type(2)`, and so on;
+- `Type` is `Type(0)`, `Type(0) : Type(1)`, `Type(1) : Type(2)`, and so on (a number may be at most 1000);
 - `Prop : Type`.
 
 ```text

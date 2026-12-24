@@ -167,6 +167,9 @@ fn main {
   restricted.
 - Each call of such a lambda, or of one that reads an array or a mutable field, gives a new unknown. The same
   holds when the lambda is in a struct, an `Option` or an array, or is passed to another function.
+- In a function that takes a type with a trait bound (`fn[T : Show] f(x : T)`) or a trait object, the methods of
+  the trait may read something mutable, so `let a = x.to_string()` gives a new unknown each time. The methods of
+  a type that is known are computed.
 - A match reads such a value once, so the two `x` in `match (x, f(), x) { .. }` may differ, and all the cases
   have to be written.
 - Types do not compute `hash`: the interpreter and compiled programs give different hashes.
@@ -194,6 +197,16 @@ that is a proof, as proofs are erased in it. A function with such a parameter ca
 packages yet. The universe levels must be the same as well. Items that mention private types or functions of
 the package are not imported. If they mention a type of another package, import that package too, unless the
 type is in `Type`: then it is an abstract type.
+
+The importer must also read an item as its own package does. If it depends on something that the interface
+leaves out, such as a private `impl`, a use of it is an error:
+
+```text
+error: bad uses @lib.W, which cannot be imported: its interface does not say what it means in its package
+```
+
+A package with `cubical` and one without it cannot import each other, as univalence contradicts the K rule. All
+the packages that are checked together must use the same version (directory) of a package.
 
 When you need a MoonBit package, put the proofs and algorithms in a safe package, and import that from another
 package that is not safe.
