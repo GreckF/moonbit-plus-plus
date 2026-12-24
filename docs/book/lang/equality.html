@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-707b1e1a.js";
+            window.path_to_searchindex_js = "../searchindex-f1dd6d2e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-2f7a5de3.js"></script>
@@ -296,8 +296,8 @@ lemma upd_other(rho : (String) -&gt; Nat, p : String, q : String, m : Nat, ne : 
 <p><code>physical_equal(a, b)</code> 是 MoonBit 的 <code>physical_equal</code>：是否是同一个对象（结果为 <code>false</code> 时两个值仍可能
 相等）。<code>ptr_deq(a, b)</code> 的结果是 <code>Known[a === b]</code>：是同一个对象时为 <code>Proved(证明)</code>，否则为 <code>Unknown</code>
 （不是同一个对象并不说明不相等），可以作为结构比较之前的快速路径。两者在检查时都不计算，所以检查时
-不能借它们得到证明。对于浮点数，以及编译后的泛型代码中类型为类型参数的值，<code>ptr_deq</code> 总是 <code>Unknown</code>：
-MoonBit 的 <code>physical_equal</code> 认为 <code>-0.0</code> 与 <code>0.0</code> 相同，但它们不相等。</p>
+不能借它们得到证明。对于类型、含有运行时不存在的部分（类型、隐式字段）的值，以及编译后的泛型代码中类型为类型
+参数的值，<code>ptr_deq</code> 总是 <code>Unknown</code>。浮点数也是如此：MoonBit 的 <code>physical_equal</code> 认为 <code>-0.0</code> 与 <code>0.0</code> 相同，但它们不相等。</p>
 
                     </main>
 
