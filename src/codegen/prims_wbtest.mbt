@@ -46,12 +46,10 @@ fn prelude_prim_names() -> Array[String] {
 }
 
 ///|
-/// Prelude primitives the compiler handles outside the tables (none needed:
-/// staging, effect and external `@mbt:` primitives are not declared as
-/// `= "%name"` in the Prelude).
+/// Prelude primitives the compiler handles outside the tables: `prim_call`
+/// always compiles `ptr_deq` itself. (Staging, effect and external `@mbt:`
+/// primitives are not declared as `= "%name"` in the Prelude.)
 let special_prims : Array[String] = ["%ptr_deq"]
-
-///|
 
 ///|
 test "compiler primitive tables agree" {
