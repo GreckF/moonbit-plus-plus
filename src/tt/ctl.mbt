@@ -535,27 +535,12 @@ fn lower_body(name : String, body : Tm) -> Tm {
 
 ///|
 fn has_marks(t : Tm) -> Bool {
-  match t {
-    Global("%mcall" | "%mbody" | "%marm" | "%handle") => true
-    App(f, a, _) => has_marks(f) || has_marks(a)
-    Lam(_, _, _, b) => has_marks(b)
-    Let(_, _, v, b) | LetMut(_, _, v, b) => has_marks(v) || has_marks(b)
-    Match(ss, cls) | Try(Match(ss, _), cls) =>
-      ss.iter().any(has_marks) ||
-      cls
-      .iter()
-      .any(c => has_marks(c.body) || c.cond.map(has_marks).unwrap_or(false))
-    Try(b, cls) =>
-      has_marks(b) ||
-      cls
-      .iter()
-      .any(c => has_marks(c.body) || c.cond.map(has_marks).unwrap_or(false))
-    While(a, b, s) => has_marks(a) || has_marks(b) || has_marks(s)
-    Seq(a, b) | Defer(a, b) => has_marks(a) || has_marks(b)
-    Assign(_, v) | Return(v) | Raise(v) => has_marks(v)
-    ArrayLit(es) => es.iter().any(has_marks)
-    _ => false
-  }
+  tm_has(t, types=false, x => {
+    match x {
+      Global(n) => Some(n is ("%mcall" | "%mbody" | "%marm" | "%handle"))
+      _ => None
+    }
+  })
 }
 
 ///|
@@ -985,20 +970,17 @@ fn seq_go(
 /// Does `t` have a `return` (`ret`), or a `break`/`continue` out of `t`
 /// (`in_loop`: under a loop of `t`)?
 fn has_jump(t : Tm, ret : Bool, in_loop : Bool) -> Bool {
-  let go = (x : Tm) => has_jump(x, ret, in_loop)
-  match t {
-    Return(_) if ret => true
-    Break | Continue => !ret && !in_loop
-    While(a, b, s) => go(a) || has_jump(b, ret, true) || has_jump(s, ret, true)
-    Lam(_, _, _, b) => go(b)
-    App(f, a, _) => go(f) || go(a)
-    Let(_, _, v, b) | LetMut(_, _, v, b) => go(v) || go(b)
-    Match(ss, cls) | Try(Match(ss, _), cls) =>
-      ss.iter().any(go) || cls.iter().any(c => go(c.body))
-    Try(b, cls) => go(b) || cls.iter().any(c => go(c.body))
-    Seq(a, b) | Defer(a, b) => go(a) || go(b)
-    Assign(_, v) | Raise(v) | Return(v) => go(v)
-    ArrayLit(es) => es.iter().any(go)
-    _ => false
-  }
+  tm_has(t, types=false, x => {
+    match x {
+      Return(_) if ret => Some(true)
+      Break | Continue => Some(!ret && !in_loop)
+      While(a, b, s) =>
+        Some(
+          has_jump(a, ret, in_loop) ||
+          has_jump(b, ret, true) ||
+          has_jump(s, ret, true),
+        )
+      _ => None
+    }
+  })
 }

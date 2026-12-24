@@ -533,99 +533,8 @@ fn quoted_effect(s : Val, f : Val) -> Bool {
   part(s) || part(f)
 }
 
-///|
-/// Does a free variable of `t` satisfy `p`? `d` binders are crossed: `p`
-/// gets the index outside of them. (A negative index, of a variable out of
-/// scope, always counts.)
-fn var_exists(t : Tm, d : Int32, p : (Int32) -> Bool) -> Bool {
-  let go = (x : Tm) => var_exists(x, d, p)
-  let under = (x : Tm, k : Int32) => var_exists(x, d + k, p)
-  let clause = (cl : Clause) => {
-    let k = pats_slots(cl.pats)
-    cl.cond.map(c => under(c, k)).unwrap_or(false) || under(cl.body, k)
-  }
-  match t {
-    Var(ix) => ix < 0 || (ix >= d && p(ix - d))
-    InsertedMeta(_, mask) => {
-      let n = mask.length()
-      (0).until(n - d).any(i => mask[i] && p(n - 1 - i - d))
-    }
-    Assign(ix, v) => ix < 0 || (ix >= d && p(ix - d)) || go(v)
-    Lam(_, _, _, b) => under(b, 1)
-    Pi(_, _, _, a, b) => go(a) || under(b, 1)
-    Let(_, a, v, b) | LetMut(_, a, v, b) => go(a) || go(v) || under(b, 1)
-    App(f, a, _) | Raises(f, a) | Seq(f, a) | Defer(f, a) => go(f) || go(a)
-    Match(ss, cls) => ss.iter().any(go) || cls.iter().any(clause)
-    Try(b, cls) => go(b) || cls.iter().any(clause)
-    While(c, b, s) => go(c) || go(b) || go(s)
-    Return(v) | Raise(v) => go(v)
-    ArrayLit(es) => es.iter().any(go)
-    Global(_)
-    | Meta(_)
-    | U(_)
-    | PropU
-    | Lit(_)
-    | Break
-    | Continue
-    | Native(_) => false
-  }
-}
-
 // ---------------------------------------------------------------------------
 // The splices of code are run when the code is made
-
-///|
-/// Apply `f` to the subterms of `t`.
-fn tm_map(t : Tm, f : (Tm) -> Tm) -> Tm {
-  match t {
-    Lam(x, i, g, b) => Lam(x, i, g, f(b))
-    App(a, b, i) => App(f(a), f(b), i)
-    Pi(x, i, g, a, b) => Pi(x, i, g, f(a), f(b))
-    Let(x, a, v, b) => Let(x, f(a), f(v), f(b))
-    LetMut(x, a, v, b) => LetMut(x, f(a), f(v), f(b))
-    Match(ss, cls) => Match(ss.map(f), cls.map(cl => cl.map(f)))
-    Try(b, cls) => Try(f(b), cls.map(cl => cl.map(f)))
-    Raises(a, e) => Raises(f(a), f(e))
-    Assign(ix, v) => Assign(ix, f(v))
-    While(c, b, s) => While(f(c), f(b), f(s))
-    Return(v) => Return(f(v))
-    Raise(v) => Raise(f(v))
-    ArrayLit(es) => ArrayLit(es.map(f))
-    Seq(a, b) => Seq(f(a), f(b))
-    Defer(a, b) => Defer(f(a), f(b))
-    Var(_)
-    | Global(_)
-    | Meta(_)
-    | InsertedMeta(_, _)
-    | U(_)
-    | PropU
-    | Lit(_)
-    | Break
-    | Continue
-    | Native(_) => t
-  }
-}
-
-///|
-/// `t` with other names for the globals.
-fn rename_globals(t : Tm, f : (String) -> String) -> Tm {
-  letrec pat = (p : CPat) => {
-    match p {
-      CPCon(c, ps) => CPCon(f(c), ps.map(pat))
-      _ => p
-    }
-  }
-  let clause = (cl : Clause) => {
-    ..cl.map(x => rename_globals(x, f)),
-    pats: cl.pats.map(pat),
-  }
-  match t {
-    Global(n) => Global(f(n))
-    Match(ss, cls) => Match(ss.map(x => rename_globals(x, f)), cls.map(clause))
-    Try(b, cls) => Try(rename_globals(b, f), cls.map(clause))
-    _ => tm_map(t, x => rename_globals(x, f))
-  }
-}
 
 ///|
 /// In the (zonked) body of a definition, the splices of each `code { e }`
@@ -1145,37 +1054,6 @@ fn nat_val(v : Val) -> Int32? {
 
 // ---------------------------------------------------------------------------
 // Local functions of generated code
-
-///|
-/// Apply `f` to the subterms of `t`, with the number of binders above them
-/// (`d` above `t`).
-fn tm_map_d(t : Tm, d : Int32, f : (Tm, Int32) -> Tm) -> Tm {
-  let clause = (cl : Clause) => {
-    let k = pats_slots(cl.pats)
-    cl.map(x => f(x, d + k))
-  }
-  match t {
-    Lam(x, i, g, b) => Lam(x, i, g, f(b, d + 1))
-    Pi(x, i, g, a, b) => Pi(x, i, g, f(a, d), f(b, d + 1))
-    Let(x, a, v, b) => Let(x, f(a, d), f(v, d), f(b, d + 1))
-    LetMut(x, a, v, b) => LetMut(x, f(a, d), f(v, d), f(b, d + 1))
-    Match(ss, cls) => Match(ss.map(x => f(x, d)), cls.map(clause))
-    Try(b, cls) => Try(f(b, d), cls.map(clause))
-    _ => tm_map(t, x => f(x, d))
-  }
-}
-
-///|
-/// Rename the free variables of `t` (under `d` binders): `r` maps their
-/// indices outside of these binders.
-fn map_free(t : Tm, d : Int32, r : (Int32) -> Int32) -> Tm {
-  match t {
-    Var(ix) => if ix >= d { Var(d + r(ix - d)) } else { t }
-    Assign(ix, v) =>
-      Assign(if ix >= d { d + r(ix - d) } else { ix }, map_free(v, d, r))
-    _ => tm_map_d(t, d, (x, d2) => map_free(x, d2, r))
-  }
-}
 
 ///|
 /// A local function of quoted code (lifted to the global `g`, which takes

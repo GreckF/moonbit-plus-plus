@@ -35,47 +35,6 @@ priv struct Tele {
 let tele_cache : Map[String, Tele] = @percheck.map()
 
 ///|
-/// Does `t`, under `k` binders, mention a variable `x` (counted from the
-/// outside) with `f(x)`?
-fn tm_uses(t : Tm, k : Int32, f : (Int32) -> Bool) -> Bool {
-  let go = (x : Tm) => tm_uses(x, k, f)
-  let cl = (c : Clause) => {
-    let n = k + pats_slots(c.pats)
-    c.cond.map(g => tm_uses(g, n, f)).unwrap_or(false) || tm_uses(c.body, n, f)
-  }
-  match t {
-    Var(ix) => f(k - 1 - ix)
-    InsertedMeta(_, mask) => {
-      for l = 0; l < mask.length(); l = l + 1 {
-        if mask[l] && f(l) {
-          return true
-        }
-      }
-      false
-    }
-    Lam(_, _, _, b) => tm_uses(b, k + 1, f)
-    App(a, b, _) | Raises(a, b) | Seq(a, b) | Defer(a, b) => go(a) || go(b)
-    Pi(_, _, _, a, b) => go(a) || tm_uses(b, k + 1, f)
-    Let(_, a, v, b) | LetMut(_, a, v, b) =>
-      go(a) || go(v) || tm_uses(b, k + 1, f)
-    While(a, b, c) => go(a) || go(b) || go(c)
-    Match(ss, cls) => ss.iter().any(go) || cls.iter().any(cl)
-    Try(b, cls) => go(b) || cls.iter().any(cl)
-    Assign(ix, b) => f(k - 1 - ix) || go(b)
-    Return(b) | Raise(b) => go(b)
-    ArrayLit(es) => es.iter().any(go)
-    Global(_)
-    | Meta(_)
-    | U(_)
-    | PropU
-    | Lit(_)
-    | Break
-    | Continue
-    | Native(_) => false
-  }
-}
-
-///|
 /// The telescope of the global `n` (a constructor or a datatype) after its
 /// `nparams` parameters.
 fn telescope(n : String) -> Tele {

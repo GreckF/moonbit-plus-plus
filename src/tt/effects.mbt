@@ -1339,15 +1339,5 @@ fn check_captured(cxt : Cxt, f : Tm, row : Val) -> Unit raise ElabError {
 ///|
 /// Does `t` mention the global `g`?
 fn mentions_global(t : Tm, g : String) -> Bool {
-  let go = (x : Tm) => mentions_global(x, g)
-  match t {
-    Global(n) => n == g
-    Lam(_, _, _, b) => go(b)
-    App(f, a, _) => go(f) || go(a)
-    Pi(_, _, _, a, b) => go(a) || go(b)
-    Let(_, a, v, b) => go(a) || go(v) || go(b)
-    Raises(a, e) => go(a) || go(e)
-    Match(ss, cls) => ss.iter().any(go) || cls.iter().any(c => go(c.body))
-    _ => false
-  }
+  tm_has(t, x => if x is Global(n) { Some(n == g) } else { None })
 }

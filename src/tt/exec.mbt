@@ -131,16 +131,13 @@ fn spine_carries(sp : Spine) -> Bool {
 ///|
 /// Does `t` call a local variable (which may be a function with effects)?
 fn applies_local(t : Tm) -> Bool {
-  match t {
-    App(_, _, _) if flatten_app(t).0 is Var(_) => true
-    App(f, a, _) => applies_local(f) || applies_local(a)
-    Lam(_, _, _, b) => applies_local(b)
-    Let(_, _, v, b) | Seq(v, b) => applies_local(v) || applies_local(b)
-    Match(ss, cls) =>
-      ss.iter().any(applies_local) ||
-      cls.iter().any(cl => applies_local(cl.body))
-    _ => false
-  }
+  tm_has(t, types=false, x => {
+    if x is App(_, _, _) && flatten_app(x).0 is Var(_) {
+      Some(true)
+    } else {
+      None
+    }
+  })
 }
 
 ///|
@@ -226,44 +223,15 @@ fn has_effect(v : Val, print_ok : Bool) -> Bool {
 /// Does `t` contain a lambda that uses a `let mut` variable of the run? Its
 /// value would be captured, not shared, so such a run stays folded.
 fn captures_mut(t : Tm, xe : XEnv, depth : Int32, in_lam : Bool) -> Bool {
-  let go = (x : Tm, d : Int32) => captures_mut(x, xe, depth + d, in_lam)
+  let at = (ix : Int32) => {
+    in_lam && ix >= depth && xe.muts.get(xe.slot(ix - depth)).unwrap_or(false)
+  }
   match t {
-    Var(ix) =>
-      in_lam && ix >= depth && xe.muts.get(xe.slot(ix - depth)).unwrap_or(false)
+    Var(ix) => at(ix)
     Lam(_, _, _, b) => captures_mut(b, xe, depth + 1, true)
-    App(f, a, _) => go(f, 0) || go(a, 0)
-    Pi(_, _, _, a, b) => go(a, 0) || go(b, 1)
-    Let(_, a, v, b) | LetMut(_, a, v, b) => go(a, 0) || go(v, 0) || go(b, 1)
-    Match(ss, cls) =>
-      ss.iter().any(s => go(s, 0)) ||
-      cls
-      .iter()
-      .any(cl => {
-        let k = pats_slots(cl.pats)
-        cl.cond.map(c => go(c, k)).unwrap_or(false) || go(cl.body, k)
-      })
-    Try(b, cls) =>
-      go(b, 0) ||
-      cls
-      .iter()
-      .any(cl => {
-        let k = pats_slots(cl.pats)
-        cl.cond.map(c => go(c, k)).unwrap_or(false) || go(cl.body, k)
-      })
-    Raises(a, e) => go(a, 0) || go(e, 0)
     // assigning a variable of the run also shares it
-    Assign(ix, v) =>
-      (
-        in_lam &&
-        ix >= depth &&
-        xe.muts.get(xe.slot(ix - depth)).unwrap_or(false)
-      ) ||
-      go(v, 0)
-    Return(v) | Raise(v) => go(v, 0)
-    While(c, b, s) => go(c, 0) || go(b, 0) || go(s, 0)
-    Seq(a, b) | Defer(a, b) => go(a, 0) || go(b, 0)
-    ArrayLit(es) => es.iter().any(e => go(e, 0))
-    _ => false
+    Assign(ix, v) => at(ix) || captures_mut(v, xe, depth, in_lam)
+    _ => tm_any(t, depth, (x, d) => captures_mut(x, xe, d, in_lam))
   }
 }
 
@@ -743,18 +711,7 @@ fn xapply(fv : Val, av : Val, i : Icit) -> Val raise ExecStop {
 /// Does `t` have constructs that evaluation cannot handle, only a run (like
 /// `contains_imperative`, but `a; b` and `try` are evaluated)?
 fn needs_run(t : Tm) -> Bool {
-  match t {
-    Seq(a, b) => needs_run(a) || needs_run(b)
-    Try(b, cls) => needs_run(b) || cls.iter().any(cl => needs_run(cl.body))
-    Lam(_, _, _, b) => needs_run(b)
-    // quoted code is not run where it is written; its splices are
-    App(_, _, _) if quote_parts(t) is Some((_, s, _)) => needs_run(s)
-    App(f, a, _) => needs_run(f) || needs_run(a)
-    Let(_, a, v, b) => needs_run(a) || needs_run(v) || needs_run(b)
-    Match(ss, cls) =>
-      ss.iter().any(needs_run) || cls.iter().any(cl => needs_run(cl.body))
-    _ => contains_imperative(t)
-  }
+  has_statements(t, evaluated=true)
 }
 
 ///|

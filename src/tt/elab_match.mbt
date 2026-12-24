@@ -1297,24 +1297,6 @@ fn with_motive(cxt : Cxt, sv : Val, goal : Val) -> (Tm, Array[(Int32, Tm)])? {
 }
 
 ///|
-/// The occurrences of the variable `d` in `t`.
-fn var_count(t : Tm, d : Int32) -> Int32 {
-  let go = (x : Tm, k : Int32) => var_count(x, d + k)
-  match t {
-    Var(ix) => if ix == d { 1 } else { 0 }
-    Lam(_, _, _, b) => go(b, 1)
-    App(f, x, _) => go(f, 0) + go(x, 0)
-    Pi(_, _, _, s, b) => go(s, 0) + go(b, 1)
-    Let(_, s, v, b) => go(s, 0) + go(v, 0) + go(b, 1)
-    Match(ss, cls) =>
-      ss.fold(init=0, (n, x) => n + go(x, 0)) +
-      cls.fold(init=0, (n, cl) => n + go(cl.body, pats_slots(cl.pats)))
-    Raises(s, e) => go(s, 0) + go(e, 0)
-    _ => 0
-  }
-}
-
-///|
 /// Quote `v`, unfolding global functions `depth` levels deep, even where
 /// the result is stuck on a `match` (to find a term hidden in a definition).
 fn quote_open(lvl : Int32, v : Val, depth : Int32) -> Tm {

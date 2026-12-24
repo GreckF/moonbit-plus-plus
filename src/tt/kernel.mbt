@@ -41,17 +41,11 @@ fn raw_body(n : String) -> Tm? {
 ///|
 /// The globals that `t` mentions.
 fn mentioned(t : Tm, out : Map[String, Bool]) -> Unit {
-  match t {
-    Global(n) => if elab_globals.contains(n) { out.set(n, true) }
-    Var(_) | U(_) | PropU | Lit(_) => ()
-    _ =>
-      ignore(
-        tm_map(t, x => {
-          mentioned(x, out)
-          x
-        }),
-      )
-  }
+  tm_each(t, x => {
+    if x is Global(n) && elab_globals.contains(n) {
+      out.set(n, true)
+    }
+  })
 }
 
 ///|
@@ -129,22 +123,7 @@ fn level_free(n : String, visiting : Map[String, Bool]) -> Bool {
 
 ///|
 fn has_universe(t : Tm) -> Bool {
-  match t {
-    U(_) => true
-    Var(_) | Global(_) | PropU | Lit(_) => false
-    _ => {
-      let mut found = false
-      ignore(
-        tm_map(t, x => {
-          if !found && has_universe(x) {
-            found = true
-          }
-          x
-        }),
-      )
-      found
-    }
-  }
+  tm_has(t, x => if x is U(_) { Some(true) } else { None })
 }
 
 ///|
@@ -155,28 +134,18 @@ fn has_universe(t : Tm) -> Bool {
 /// for all `u`.
 fn level_in_fields(ty : Tm, n : Int32, x : String) -> Bool {
   let at = (l : Level) => l.has_var(v => v == LParam(x))
-  letrec go = (t : Tm) => {
-    match t {
-      U(l) => at(l)
-      Global(g) => kinstances.get(g) is Some((_, ls)) && ls.iter().any(at)
-      _ => {
-        let mut found = false
-        ignore(
-          tm_map(t, y => {
-            found = found || go(y)
-            y
-          }),
-        )
-        found
-      }
-    }
-  }
   let mut t = ty
   for _ in 0..<n {
     guard t is Pi(_, _, _, _, b) else { return true }
     t = b
   }
-  go(t)
+  tm_has(t, y => {
+    match y {
+      U(l) => Some(at(l))
+      Global(g) => Some(kinstances.get(g) is Some((_, ls)) && ls.iter().any(at))
+      _ => None
+    }
+  })
 }
 
 ///|
@@ -206,42 +175,9 @@ fn k_signature(n : String, with_body~ : Bool = false) -> Unit raise ElabError {
   if kentries.contains(n) || kgroup.contains(n) {
     return
   }
-  // strongly connected components (Tarjan), the first ones first
-  let index : Map[String, Int32] = Map([])
-  let low : Map[String, Int32] = Map([])
-  let stack : Array[String] = []
-  let groups : Array[Array[String]] = []
-  fn visit(v : String) -> Unit {
-    let i = index.length()
-    index.set(v, i)
-    low.set(v, i)
-    stack.push(v)
-    for w in type_deps(v) {
-      if kentries.contains(w) || kgroup.contains(w) {
-        continue
-      }
-      if !index.contains(w) {
-        visit(w)
-        if low[w] < low[v] {
-          low.set(v, low[w])
-        }
-      } else if stack.contains(w) && index[w] < low[v] {
-        low.set(v, index[w])
-      }
-    }
-    if low[v] == i {
-      let g : Array[String] = []
-      while stack.pop() is Some(w) {
-        g.push(w)
-        if w == v {
-          break
-        }
-      }
-      groups.push(g)
-    }
-  }
-
-  visit(n)
+  let groups = components([n], v => {
+    type_deps(v).filter(w => !kentries.contains(w) && !kgroup.contains(w))
+  })
   for g in groups {
     // the levels of a function may be found from its body
     k_group(
@@ -849,22 +785,15 @@ fn loses_levels(t : Tm, seen : Map[String, Bool]) -> Bool {
 ///|
 /// Is `t` translated, as it performs or handles `ctl` operations?
 fn is_ctl_code(t : Tm) -> Bool {
-  match t {
-    App(App(Global("%mbody" | "%mcall"), row, _), _, _) if row_is_ctl(
-        row, false,
-      ) => true
-    Global("%handle") => true
-    _ => {
-      let mut found = false
-      ignore(
-        tm_map(t, x => {
-          found = found || is_ctl_code(x)
-          x
-        }),
-      )
-      found
+  tm_has(t, x => {
+    match x {
+      App(App(Global("%mbody" | "%mcall"), row, _), _, _) if row_is_ctl(
+          row, false,
+        ) => Some(true)
+      Global(n) => Some(n == "%handle")
+      _ => None
     }
-  }
+  })
 }
 
 ///|

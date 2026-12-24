@@ -192,62 +192,12 @@ fn mention_walk_s(s : @parser.Stmt, x : String, found : Ref[Bool]) -> Unit {
 /// The levels of the context (below `lvl`) that `t` refers to, `t` being
 /// under `depth` more binders.
 fn ref_levels(t : Tm, lvl : Int32, depth : Int32, out : Array[Int32]) -> Unit {
-  let go = (x : Tm, d : Int32) => ref_levels(x, lvl, depth + d, out)
-  match t {
-    Var(ix) => if ix >= depth { out.push(lvl - 1 - (ix - depth)) }
-    Lam(_, _, _, b) => go(b, 1)
-    App(f, a, _) => {
-      go(f, 0)
-      go(a, 0)
-    }
-    Pi(_, _, _, a, b) => {
-      go(a, 0)
-      go(b, 1)
-    }
-    Let(_, a, v, b) | LetMut(_, a, v, b) => {
-      go(a, 0)
-      go(v, 0)
-      go(b, 1)
-    }
-    Match(ss, cls) => {
-      ss.each(s => go(s, 0))
-      for cl in cls {
-        let k = pats_slots(cl.pats)
-        cl.cond.map(c => go(c, k)) |> ignore
-        go(cl.body, k)
-      }
-    }
-    Try(b, cls) => {
-      go(b, 0)
-      for cl in cls {
-        let k = pats_slots(cl.pats)
-        cl.cond.map(c => go(c, k)) |> ignore
-        go(cl.body, k)
-      }
-    }
-    Raises(a, e) => {
-      go(a, 0)
-      go(e, 0)
-    }
-    Assign(ix, v) => {
-      if ix >= depth {
-        out.push(lvl - 1 - (ix - depth))
-      }
-      go(v, 0)
-    }
-    Return(v) | Raise(v) => go(v, 0)
-    While(c, b, s) => {
-      go(c, 0)
-      go(b, 0)
-      go(s, 0)
-    }
-    Seq(a, b) | Defer(a, b) => {
-      go(a, 0)
-      go(b, 0)
-    }
-    ArrayLit(es) => es.each(e => go(e, 0))
-    _ => ()
-  }
+  ignore(
+    var_exists(t, depth, ix => {
+      out.push(lvl - 1 - ix)
+      false
+    }),
+  )
 }
 
 ///|

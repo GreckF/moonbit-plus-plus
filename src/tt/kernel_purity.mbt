@@ -548,7 +548,7 @@ fn runs_unknown_code(c : Cxt, t : Tm) -> Bool {
   // also a part of it: the code may have splices of unknown code
   letrec unknown = (t : Tm, k : Int32) => {
     guard flatten_app(t).0 is Global(n) && splice_arity(n) is Some(_) else {
-      return tm_any(t, k, unknown)
+      return tm_any(t, k, types=false, unknown)
     }
     let env = c.env.copy()
     for l in 0..<k {
@@ -665,23 +665,10 @@ fn runs_unknown(cxt : Cxt, t : Tm) -> Bool {
         go(h, d) ||
         args.iter().any(a => go(a.0, d))
       }
-      Let(_, _, v, b) | LetMut(_, _, v, b) => go(v, d) || go(b, d + 1)
-      Seq(a, b) | Defer(a, b) => go(a, d) || go(b, d)
-      Match(ss, cls) => ss.iter().any(s => go(s, d)) || clauses(cls, d)
-      Try(b, cls) => go(b, d) || clauses(cls, d)
-      While(a, b, s) => go(a, d) || go(b, d) || go(s, d)
-      Assign(_, v) | Return(v) => go(v, d)
-      ArrayLit(es) => es.iter().any(e => go(e, d))
-      _ => false
+      // (its body does not run yet)
+      Lam(_, _, _, _) => false
+      _ => tm_any(t, d, types=false, go)
     }
-  }
-  and clauses = (cls : Array[Clause], d : Int32) => {
-    cls
-    .iter()
-    .any(cl => {
-      let d = d + pats_slots(cl.pats)
-      go(cl.body, d) || (cl.cond is Some(g) && go(g, d))
-    })
   }
   go(t, 0)
 }
@@ -713,42 +700,16 @@ fn loose_term(cxt : Cxt, t : Tm, d : Int32) -> Bool {
       }
       Assign(ix, _) if ix >= d => true
       Global(n) => con_info(n) is None && (reads_state(n) || makes_loose(n))
-      _ => tm_any(t, d, stateful)
+      _ => tm_any(t, d, types=false, stateful)
     }
   }
   letrec go = (t : Tm, d : Int32) => {
     match t {
       Var(ix) => ix >= d && level(cxt.lvl - 1 - (ix - d))
-      _ => tm_any(t, d, go)
+      _ => tm_any(t, d, types=false, go)
     }
   }
   go(t, d)
-}
-
-///|
-/// Is one of the parts of `t`, which is under `d` binders, so?
-fn tm_any(t : Tm, d : Int32, f : (Tm, Int32) -> Bool) -> Bool {
-  let clauses = (cls : Array[Clause]) => {
-    cls
-    .iter()
-    .any(cl => {
-      let d = d + pats_slots(cl.pats)
-      f(cl.body, d) || (cl.cond is Some(g) && f(g, d))
-    })
-  }
-  match t {
-    Lam(_, _, _, b) => f(b, d + 1)
-    // (types do not run)
-    Pi(_, _, _, _, _) | Raises(_, _) => false
-    App(a, b, _) | Seq(a, b) | Defer(a, b) => f(a, d) || f(b, d)
-    Let(_, _, v, b) | LetMut(_, _, v, b) => f(v, d) || f(b, d + 1)
-    Match(ss, cls) => ss.iter().any(s => f(s, d)) || clauses(cls)
-    Try(b, cls) => f(b, d) || clauses(cls)
-    While(a, b, s) => f(a, d) || f(b, d) || f(s, d)
-    Assign(_, v) | Return(v) | Raise(v) => f(v, d)
-    ArrayLit(es) => es.iter().any(e => f(e, d))
-    _ => false
-  }
 }
 
 ///|
@@ -786,7 +747,7 @@ fn shares_variable(n : String) -> Bool {
         (is_operation(c) || c == "%handle") =>
         args.iter().any(a => arm(a.0, d, muts, own))
       Global(m) => shares_variable(m) && gives_closure(m)
-      _ => tm_any(t, d, (t, d) => go(t, d, muts, own))
+      _ => tm_any(t, d, types=false, (t, d) => go(t, d, muts, own))
     }
   }
   and arm = (t : Tm, d : Int32, muts : Array[Int32], own : Int32) => {

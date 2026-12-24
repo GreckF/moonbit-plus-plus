@@ -17,12 +17,6 @@ fn dyn_name(tr : String) -> String {
 }
 
 ///|
-/// Does the de Bruijn index `ix` occur in `t`?
-fn tm_occurs(t : Tm, ix : Int32) -> Bool {
-  tm_uses(t, ix + 1, l => l == 0)
-}
-
-///|
 /// Why trait `tr` cannot be used for trait objects (`None`: it can).
 fn object_safety_problem(tr : String) -> String? {
   match st.traits.get(tr) {

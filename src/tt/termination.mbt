@@ -630,7 +630,7 @@ fn ignores_param(g : String, k : Int32) -> Bool {
         false
       }
       InsertedMeta(_, _) => true
-      _ => tm_any(t, x, uses)
+      _ => tm_any(t, x, types=false, uses)
     }
   }
   !uses(b, 0)
@@ -904,48 +904,13 @@ fn check_termination() -> Unit raise ElabError {
   if !checks.val.termination {
     return
   }
-  // strongly connected components (Tarjan)
-  let index : Map[String, Int32] = Map([])
-  let low : Map[String, Int32] = Map([])
-  let stack : Array[String] = []
-  let groups : Array[Array[String]] = []
-  fn visit(v : String) -> Unit {
-    let i = index.length()
-    index.set(v, i)
-    low.set(v, i)
-    stack.push(v)
-    for w in callees(v) {
-      if total_fns.contains(w) {
-        continue
-      }
-      if !index.contains(w) {
-        visit(w)
-        if low[w] < low[v] {
-          low.set(v, low[w])
-        }
-      } else if stack.contains(w) && index[w] < low[v] {
-        low.set(v, index[w])
-      }
-    }
-    if low[v] == i {
-      let g : Array[String] = []
-      while stack.pop() is Some(w) {
-        g.push(w)
-        if w == v {
-          break
-        }
-      }
-      groups.push(g)
-    }
-  }
-
-  for n, _ in call_sites {
-    if !index.contains(n) &&
-      !total_fns.contains(n) &&
-      !partial_fns.contains(node_owner(n)) {
-      visit(n)
-    }
-  }
+  let roots = call_sites
+    .keys()
+    .filter(n => !total_fns.contains(n) && !partial_fns.contains(node_owner(n)))
+    .to_array()
+  let groups = components(roots, v => {
+    callees(v).filter(w => !total_fns.contains(w))
+  })
   for g in groups {
     if (g.length() > 1 || callees(g[0]).contains(g[0])) &&
       size_change(g) is Some(_) {

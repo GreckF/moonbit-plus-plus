@@ -250,22 +250,15 @@ let loading_imports : Ref[Bool] = @percheck.cell(false)
 ///|
 /// Collect the universe levels named in `t`.
 fn level_names(t : Tm, out : Array[String]) -> Unit {
-  match t {
-    U(LMax(_, atoms)) =>
+  tm_each(t, x => {
+    if x is U(LMax(_, atoms)) {
       for a in atoms {
         if a.0 is LParam(x) && !out.contains(x) {
           out.push(x)
         }
       }
-    Var(_) | Global(_) | Lit(_) => ()
-    _ =>
-      ignore(
-        tm_map(t, x => {
-          level_names(x, out)
-          x
-        }),
-      )
-  }
+    }
+  })
 }
 
 ///|

@@ -509,58 +509,6 @@ pub fn calls_global(f : String, g : String) -> Bool {
 }
 
 ///|
-/// The globals that `t` mentions.
-fn collect_globals(t : Tm, out : Map[String, Bool]) -> Unit {
-  match t {
-    Global(n) => out.set(n, true)
-    Match(ss, cls) => {
-      for s in ss {
-        collect_globals(s, out)
-      }
-      for cl in cls {
-        collect_pattern_globals(cl.pats, out)
-        match cl.cond {
-          Some(c) => collect_globals(c, out)
-          None => ()
-        }
-        collect_globals(cl.body, out)
-      }
-    }
-    Try(b, cls) => {
-      collect_globals(b, out)
-      for cl in cls {
-        collect_pattern_globals(cl.pats, out)
-        match cl.cond {
-          Some(c) => collect_globals(c, out)
-          None => ()
-        }
-        collect_globals(cl.body, out)
-      }
-    }
-    _ =>
-      ignore(
-        tm_map(t, x => {
-          collect_globals(x, out)
-          x
-        }),
-      )
-  }
-}
-
-///|
-fn collect_pattern_globals(ps : Array[CPat], out : Map[String, Bool]) -> Unit {
-  for p in ps {
-    match p {
-      CPCon(c, qs) => {
-        out.set(c, true)
-        collect_pattern_globals(qs, out)
-      }
-      _ => ()
-    }
-  }
-}
-
-///|
 /// The number of explicit parameters of the argument group at the head of
 /// the function type `t`.
 fn group_params(t : Val) -> Int32 {

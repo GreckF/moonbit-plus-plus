@@ -29,34 +29,34 @@ fn set_body(name : String, body : Tm, arity : Int32) -> Unit {
 
 ///|
 fn contains_imperative(t : Tm) -> Bool {
-  match t {
-    LetMut(_, _, _, _)
-    | Assign(_, _)
-    | While(_, _, _)
-    | Break
-    | Continue
-    | Return(_)
-    | Raise(_)
-    | Try(_, _)
-    | ArrayLit(_)
-    | Seq(_, _)
-    | Defer(_, _) => true
-    // a fresh marker of a handler of `ctl` operations (run, see exec.mbt)
-    App(Global("%effect_marker"), _, _) => true
-    // quoted code is not run where it is written; its splices are
-    // (staging.mbt)
-    App(_, _, _) if quote_parts(t) is Some((_, s, _)) => contains_imperative(s)
-    Lam(_, _, _, b) => contains_imperative(b)
-    App(f, a, _) => contains_imperative(f) || contains_imperative(a)
-    Pi(_, _, _, a, b) => contains_imperative(a) || contains_imperative(b)
-    Let(_, a, v, b) =>
-      contains_imperative(a) || contains_imperative(v) || contains_imperative(b)
-    Match(ss, cls) =>
-      ss.iter().any(contains_imperative) ||
-      cls.iter().any(cl => contains_imperative(cl.body))
-    Raises(a, e) => contains_imperative(a) || contains_imperative(e)
-    _ => false
-  }
+  has_statements(t, evaluated=false)
+}
+
+///|
+/// Does `t` have constructs that are run? `a; b` and `try` can also be
+/// evaluated: they count if not `evaluated`.
+fn has_statements(t : Tm, evaluated~ : Bool) -> Bool {
+  tm_has(t, x => {
+    match x {
+      LetMut(_, _, _, _)
+      | Assign(_, _)
+      | While(_, _, _)
+      | Break
+      | Continue
+      | Return(_)
+      | Raise(_)
+      | ArrayLit(_)
+      | Defer(_, _) => Some(true)
+      Try(_, _) | Seq(_, _) if !evaluated => Some(true)
+      // a fresh marker of a handler of `ctl` operations (run, see exec.mbt)
+      App(Global("%effect_marker"), _, _) => Some(true)
+      // quoted code is not run where it is written; its splices are
+      // (staging.mbt)
+      App(_, _, _) if quote_parts(x) is Some((_, s, _)) =>
+        Some(has_statements(s, evaluated~))
+      _ => None
+    }
+  })
 }
 
 ///|
@@ -86,48 +86,19 @@ fn zonk(lvl : Int32, t : Tm) -> Tm {
         apps(go(h), args.map(a => (go(a.0), a.1)))
       }
     }
-    Lam(x, i, g, b) => Lam(x, i, g, zonk(lvl + 1, b))
-    Pi(x, i, g, a, b) => Pi(x, i, g, go(a), zonk(lvl + 1, b))
-    Let(x, a, v, b) => Let(x, go(a), go(v), zonk(lvl + 1, b))
-    LetMut(x, a, v, b) => LetMut(x, go(a), go(v), zonk(lvl + 1, b))
-    Match(ss, cls) =>
-      Match(
-        ss.map(go),
-        cls.map(cl => cl.map(b => zonk(lvl + pats_slots(cl.pats), b))),
-      )
-    Try(b, cls) =>
-      Try(go(b), cls.map(cl => cl.map(b => zonk(lvl + pats_slots(cl.pats), b))))
-    Raises(a, e) => Raises(go(a), go(e))
-    Assign(ix, v) => Assign(ix, go(v))
-    While(c, b, s) => While(go(c), go(b), go(s))
-    Return(v) => Return(go(v))
-    Raise(v) => Raise(go(v))
-    ArrayLit(es) => ArrayLit(es.map(go))
-    Seq(a, b) => Seq(go(a), go(b))
-    Defer(a, b) => Defer(go(a), go(b))
-    _ => t
+    _ => tm_map_d(t, lvl, (x, l) => zonk(l, x))
   }
 }
 
 ///|
 fn has_metas(t : Tm) -> Bool {
-  match t {
-    Meta(_) | InsertedMeta(_, _) => true
-    Lam(_, _, _, b) => has_metas(b)
-    App(f, a, _) => has_metas(f) || has_metas(a)
-    Pi(_, _, _, a, b) => has_metas(a) || has_metas(b)
-    Let(_, a, v, b) | LetMut(_, a, v, b) =>
-      has_metas(a) || has_metas(v) || has_metas(b)
-    Match(ss, cls) =>
-      ss.iter().any(has_metas) || cls.iter().any(cl => has_metas(cl.body))
-    Try(b, cls) => has_metas(b) || cls.iter().any(cl => has_metas(cl.body))
-    Raises(a, e) => has_metas(a) || has_metas(e)
-    Assign(_, v) | Return(v) | Raise(v) => has_metas(v)
-    While(c, b, s) => has_metas(c) || has_metas(b) || has_metas(s)
-    ArrayLit(es) => es.iter().any(has_metas)
-    Seq(a, b) | Defer(a, b) => has_metas(a) || has_metas(b)
-    _ => false
-  }
+  tm_has(t, x => {
+    if x is (Meta(_) | InsertedMeta(_, _)) {
+      Some(true)
+    } else {
+      None
+    }
+  })
 }
 
 ///|
