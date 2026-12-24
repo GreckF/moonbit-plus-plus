@@ -12,7 +12,8 @@ fn main {
 }
 ```
 
-- **Construction**: `{ x: 1, y: 2 }`; the type is determined by the expected type.
+- **Construction**: `{ x: 1, y: 2 }`; the type is determined by the expected type. The fields are
+  evaluated in the order in which they are written.
 - **Field access**: `p.x`.
 - **Parameters**: `struct Name[T, n : Nat] { … }`.
 

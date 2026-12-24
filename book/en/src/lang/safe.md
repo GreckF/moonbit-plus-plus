@@ -165,7 +165,10 @@ fn main {
 - If a function has a lambda that uses an outer `let mut` variable, the type checker does not compute that
   function: the type of the lambda does not say that it changes variables. The arms of effect handlers are not
   restricted.
-- The result of calling a lambda that reads an array or a mutable field is an unknown, too.
+- Each call of such a lambda, or of one that reads an array or a mutable field, gives a new unknown. The same
+  holds when the lambda is in a struct, an `Option` or an array, or is passed to another function.
+- A match reads such a value once, so the two `x` in `match (x, f(), x) { .. }` may differ, and all the cases
+  have to be written.
 - Types do not compute `hash`: the interpreter and compiled programs give different hashes.
 - For the same reason, there is no error when such a lambda is given to a function that takes its parameter to
   be pure: at run time, a proof of `f(()) === f(())` may then be about two different values. The type checker

@@ -47,7 +47,8 @@ fn main {
 
 - Levels that are not written are inferred. `[A]` (a parameter without a type) is at any level, so `same` is as
   general as `id`;
-- `Type`, when written, is always `Type(0)`.
+- `Type`, when written, is always `Type(0)`;
+- A `suberror` has no level parameters, as `Error` does not say at which levels an error was raised.
 
 ## Level Expressions
 

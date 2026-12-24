@@ -26,6 +26,7 @@ fn main {
 | `x~ : T = d` | May be omitted | The default `d` may refer to earlier parameters and is evaluated on each call |
 | `x? : T` | `f(x=e)`, `f(x?=opt)`, omitted | Has type `T?` in the body; `None` when omitted |
 
-- Labelled arguments can be passed in any order and interleaved with positional arguments.
+- Labelled arguments can be passed in any order and interleaved with positional arguments. They are evaluated in
+  the order of the declaration, each once.
 - Only top-level functions (including methods) can have labelled arguments; lambdas and local functions cannot.
 - When a function is used as a value, its function type lists only the parameters in declaration order, without labels.
