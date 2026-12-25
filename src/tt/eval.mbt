@@ -159,13 +159,7 @@ pub fn app_val(f : Val, a : Val, i : Icit) -> Val {
     VGlobal("%levels" | "%ann" | "%with" | "%motive" | "%match", [_], ..) if i ==
       Expl => a
     VGlobal(n, sp, ..) => v_global(n, sp_push(sp, a, i))
-    // (see `raising_arg`)
-    VData(n, sp) =>
-      if i != Impl && raises(a) && !is_equation(n) {
-        strict(a).unwrap_or(a)
-      } else {
-        VData(n, sp_push(sp, a, i))
-      }
+    VData(n, sp) => VData(n, sp_push(sp, a, i))
     VCon(n, sp) if i != Impl =>
       match strict(a) {
         Some(r) if is_raise(r) => r
@@ -455,9 +449,8 @@ fn strict_call(n : String, sp : Spine) -> Val?? {
   match globals.get(n) {
     Some({ kind: GFunc(Some(b), _, arity), .. }) if sp.length() >= arity =>
       match strict_args(sp) {
-        // `Path(x, y)` is `PathP((_) => A, x, y)`, which raises what `x` and
-        // `y` do (`raising_arg`)
-        ArgsUnknown if prelude_name(k_base(n)) is Some("Path") =>
+        // (`Path(x, y)` is `PathP((_) => A, x, y)`)
+        ArgsUnknown | ArgsRaise(_) if is_type_con(n) =>
           Some(Some(subst_spine(eval([], b), sp)))
         ArgsUnknown => Some(None)
         ArgsRaise(r) => Some(Some(r))
@@ -717,7 +710,8 @@ fn axiom_refl(ty : Tm, sp : Spine) -> Val? {
     t = force(inst(cl, a.0))
   }
   match t {
-    VData("Id", [a, x, _]) => Some(VCon("Id::Refl", [a, (x.0, Impl)]))
+    VData(d, [a, x, _]) if is_equation(d) =>
+      Some(VCon("Id::Refl", [a, (x.0, Impl)]))
     _ => None
   }
 }

@@ -4,6 +4,17 @@ pub suberror ElabError {
 }
 
 ///|
+/// After `let y = f(x)`, where `f` may raise, `f(x)` has a value: that of the
+/// variable `y`. A call that cannot be computed yet is given a name too: a
+/// program that needs its value (for an implicit argument) then uses `y`, and
+/// does not call `f` again. `call` is `f(x)`, a term over the variables below `at`.
+pub(all) struct KnownCall {
+  lvl : Int32
+  at : Int32
+  call : Tm
+}
+
+///|
 /// Elaboration context. Variables are either bound (`bound[l]`, the value
 /// is the variable itself) or defined (by `let` or by pattern refinement,
 /// the value is their definition, which only mentions bound variables).
@@ -16,6 +27,8 @@ pub(all) struct Cxt {
   /// The variables that `let` binds to a value that is only known when the
   /// program runs (see kernel_purity.mbt).
   loose : Array[Int32]
+  /// The variables that have the values of calls that may raise.
+  known : Array[KnownCall]
   /// The variables whose values have lambdas that do what their types do not
   /// say (see pure_proofs.mbt).
   acting : Array[Int32]
@@ -68,6 +81,7 @@ pub fn empty_cxt(pos : Pos) -> Cxt {
     env: [],
     names: [],
     loose: [],
+    known: [],
     acting: [],
     types: [],
     bound: [],
@@ -149,6 +163,107 @@ pub fn Cxt::define_local(self : Cxt, x : String, ty : Val, v : Val) -> Cxt {
 }
 
 ///|
+/// `let x : ty = v`. If `v` is a call that may raise, or that cannot be computed
+/// yet, `x` is a variable; see `KnownCall`.
+fn Cxt::define_value(self : Cxt, x : String, ty : Val, v : Val) -> Cxt {
+  if may_raise(v) || (is_stuck_call(v) && !(force(ty) is (VU(_) | VProp))) {
+    self.bind(x, ty).know(self.lvl, v)
+  } else {
+    self.define_local(x, ty, v)
+  }
+}
+
+///|
+/// Is `v` a call whose value depends on what is not known?
+fn is_stuck_call(v : Val) -> Bool {
+  force(v) is (VRigid(_, sp) | VGlobal(_, sp, ..) | VMatch(_, _, _, sp, ..)) &&
+  sp.iter().any(a => a.1 == Expl)
+}
+
+///|
+/// The variable `lvl` has the value of `v`.
+fn Cxt::know(self : Cxt, lvl : Int32, v : Val) -> Cxt {
+  let known = { lvl, at: self.lvl, call: self.quote(v), }
+  { ..self, known: push1(self.known, known), }
+}
+
+///|
+/// `v`, with the variables of `self.known` for the calls that have their
+/// values; `None` if there are none in it.
+fn Cxt::name_known(self : Cxt, v : Val) -> Val? {
+  let names : Array[(Tm, Tm)] = []
+  let mut found = false
+  letrec go = (t : Tm, d : Int32) => {
+    let t = tm_map_d(t, d, go)
+    for p in names {
+      if tm_eq(t, shift_tm(p.0, d, 0)) {
+        found = true
+        return shift_tm(p.1, d, 0)
+      }
+    }
+    t
+  }
+  for k in self.known {
+    let call = self.quote(self.eval(shift_tm(k.call, self.lvl - k.at, 0)))
+    names.push((go(call, 0), self.quote(self.env[k.lvl])))
+  }
+  found = false
+  let t = go(self.quote(v), 0)
+  if found {
+    Some(self.eval(t))
+  } else {
+    None
+  }
+}
+
+///|
+/// `v`, with the calls of `self.known` for the variables that have their
+/// values; `None` if there are none in it.
+fn Cxt::expand_known(self : Cxt, v : Val) -> Val? {
+  let t = self.quote(v)
+  let env = self.env.copy()
+  let mut found = false
+  for k in self.known {
+    // (not those that a match has given another value)
+    if self.env[k.lvl] is VRigid(l, []) && l == k.lvl {
+      env[k.lvl] = eval(env, shift_tm(k.call, self.lvl - k.at, 0))
+      found = found || var_exists(t, 0, ix => ix == self.lvl - 1 - k.lvl)
+    }
+  }
+  if found {
+    Some(eval(env, t))
+  } else {
+    None
+  }
+}
+
+///|
+/// `unify`, also with the names of `self.known`.
+fn Cxt::unify_known(self : Cxt, a : Val, b : Val) -> Unit raise UnifyError {
+  let snap = snapshot_metas()
+  let err = try unify(self.ltypes(), a, b) catch {
+    e => e
+  } noraise {
+    _ => return
+  }
+  if !self.known.is_empty() {
+    for change in [Cxt::name_known, Cxt::expand_known] {
+      restore_metas(snap)
+      let (a2, b2) = (change(self, a), change(self, b))
+      if a2 is None && b2 is None {
+        continue
+      }
+      try unify(self.ltypes(), a2.unwrap_or(a), b2.unwrap_or(b)) catch {
+        _ => ()
+      } noraise {
+        _ => return
+      }
+    }
+  }
+  raise err
+}
+
+///|
 pub fn Cxt::at(self : Cxt, pos : Pos) -> Cxt {
   { ..self, pos, }
 }
@@ -217,7 +332,7 @@ pub fn Cxt::unify(
     }
     clear_blocked()
   }
-  unify(self.ltypes(), expected, actual) catch {
+  self.unify_known(expected, actual) catch {
     UnifyError(_) =>
       self.fail(
         "type mismatch\n  expected: " +
@@ -257,7 +372,7 @@ fn Cxt::loose_hint(self : Cxt, vs : Array[Val]) -> String {
 pub fn Cxt::try_unify(self : Cxt, a : Val, b : Val) -> Bool {
   let snap = snapshot_metas()
   try {
-    unify(self.ltypes(), a, b)
+    self.unify_known(a, b)
     true
   } catch {
     _ => {
@@ -411,6 +526,11 @@ pub fn Cxt::refine(self : Cxt, eqs0 : Array[(Val, Val)]) -> Refined {
             continue
           }
           return RStuck("cyclic equation")
+        } else if is_raise(other) {
+          // a variable has a value
+          return RConflict
+        } else if !cubical() && may_raise(other) {
+          cur = cur.know(x, other)
         } else if cur.type_mentions(x, other) {
           // the types of the variables of `other` would mention what they
           // are part of

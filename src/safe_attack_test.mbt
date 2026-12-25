@@ -1537,7 +1537,7 @@ test "safe, attack: implicit arguments are values" {
     ),
     content=(
       #|t.mbtpp:4:31: error: type mismatch
-      #|  expected: raise Er
+      #|  expected: Ex(raise Er)
       #|  actual:   Ex(?861(_))
     ),
   )
@@ -1556,7 +1556,7 @@ test "safe, attack: implicit arguments are values" {
     ),
     content=(
       #|t.mbtpp:5:37: error: type mismatch
-      #|  expected: raise Er
+      #|  expected: Ex(raise Er)
       #|  actual:   Ex(?861(_))
     ),
   )
@@ -3661,7 +3661,7 @@ test "safe, attack: a function that reads an array through a later one" {
     content=(
       #|t.mbtpp:10:1: error: in bad: type mismatch
       #|  expected: a === b
-      #|  actual:   first(xs) === first(xs)
+      #|  actual:   second(xs) === second(xs)
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
       #|hint: this is an error because of #extension(safe)
     ),
@@ -4156,9 +4156,8 @@ test "safe, attack: closures hidden by their types" {
     content=(
       #|t.mbtpp:12:1: error: in bad: type mismatch
       #|  expected: a === b
-      #|  actual:   <unknown x>(()) === <unknown x>(())
+      #|  actual:   a === a
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
-      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -5493,7 +5492,7 @@ test "safe, attack: methods of unknown instances" {
     content=(
       #|t.mbtpp:3:1: error: in two: type mismatch
       #|  expected: a === b
-      #|  actual:   Show::to_string(x) === Show::to_string(x)
+      #|  actual:   a === a
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
       #|hint: this is an error because of #extension(safe)
     ),
@@ -5523,7 +5522,7 @@ test "safe, attack: methods of unknown instances" {
     content=(
       #|t.mbtpp:12:1: error: in two: type mismatch
       #|  expected: a === b
-      #|  actual:   Get::get(m) === Get::get(m)
+      #|  actual:   a === a
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
       #|hint: this is an error because of #extension(safe)
     ),
@@ -5547,7 +5546,7 @@ test "safe, attack: methods of unknown instances" {
     content=(
       #|t.mbtpp:6:1: error: in h: type mismatch
       #|  expected: a === b
-      #|  actual:   Val::val(x) === Val::val(x)
+      #|  actual:   a === a
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
       #|hint: this is an error because of #extension(safe)
     ),
@@ -5705,9 +5704,8 @@ test "safe, attack: more values that depend on a state" {
     content=(
       #|t.mbtpp:10:1: error: in two: type mismatch
       #|  expected: a === b
-      #|  actual:   <unknown %arg0>(()) === <unknown %arg0>(())
+      #|  actual:   a === a
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
-      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -6355,9 +6353,8 @@ test "safe, attack: closures that tell the state of the program" {
     content=(
       #|t.mbtpp:12:1: error: in two: type mismatch
       #|  expected: a === b
-      #|  actual:   <unknown g>(()) === <unknown g>(())
+      #|  actual:   a === a
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
-      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -6476,9 +6473,8 @@ test "safe, attack: closures that tell the state of the program" {
     content=(
       #|t.mbtpp:10:1: error: in two: type mismatch
       #|  expected: a === b
-      #|  actual:   <unknown mk((), ())> === <unknown mk((), ())>
+      #|  actual:   a === a
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
-      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -6936,7 +6932,7 @@ test "safe: known instances of known functions" {
     content=(
       #|t.mbtpp:6:1: error: in t: type mismatch
       #|  expected: a === c
-      #|  actual:   mk(b, ()) === mk(b, ())
+      #|  actual:   R::rd(b) === R::rd(b)
       #|hint: `a`, `c` are only known when the program runs, so types have no equation about them
       #|hint: this is an error because of #extension(safe)
     ),
@@ -7340,9 +7336,8 @@ test "safe, attack: what is known of a function does not depend on the order" {
     content=(
       #|t.mbtpp:6:1: error: in two: type mismatch
       #|  expected: a === b
-      #|  actual:   <unknown mk((), ())> === <unknown mk((), ())>
+      #|  actual:   a === a
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
-      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -7367,7 +7362,7 @@ test "safe, attack: what is known of a function does not depend on the order" {
     content=(
       #|t.mbtpp:7:1: error: in two: type mismatch
       #|  expected: a === b
-      #|  actual:   <unknown cnt(())> === <unknown cnt(())>
+      #|  actual:   <unknown mk((), ())> === <unknown mk((), ())>
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
       #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
       #|hint: this is an error because of #extension(safe)
@@ -8806,7 +8801,7 @@ test "safe, attack: impls whose types do not agree" {
     content=(
       #|t.mbtpp:8:1: error: in u: type mismatch
       #|  expected: x === y
-      #|  actual:   Tr::m(b) === Tr::m(b)
+      #|  actual:   x === x
       #|hint: `x`, `y` are only known when the program runs, so types have no equation about them
       #|hint: this is an error because of #extension(safe)
     ),
@@ -9347,8 +9342,9 @@ test "safe, attack: errors as arguments of types" {
       ),
     ),
     content=(
-      #|t.mbtpp:11:35: error: match is not exhaustive; missing case(s):
-      #|  x
+      #|t.mbtpp:8:109: error: type mismatch
+      #|  expected: raise Ez(1)
+      #|  actual:   D(g(true))
     ),
   )
   inspect(
@@ -9362,8 +9358,7 @@ test "safe, attack: errors as arguments of types" {
       ),
     ),
     content=(
-      #|t.mbtpp:5:59: error: cannot match on a value of type V(g(b)), as g(b) may raise an error
-      #|hint: `let y = e` gives the value a name
+      #|t.mbtpp:5:59: error: cannot decide whether VT matches V(g(b)) (g(b) = true); use `match e as x in T return R`
     ),
   )
   inspect(
@@ -9402,8 +9397,9 @@ test "safe, attack: errors as arguments of types" {
       ),
     ),
     content=(
-      #|t.mbtpp:10:35: error: match is not exhaustive; missing case(s):
-      #|  x
+      #|t.mbtpp:8:127: error: type mismatch
+      #|  expected: raise Ez(1)
+      #|  actual:   D(g(true))
     ),
   )
   inspect(
@@ -9784,8 +9780,8 @@ test "safe, attack: names for the calls in implicit arguments" {
     ),
     content=(
       #|t.mbtpp:17:82: error: type mismatch
-      #|  expected: Rn::run(r, 1) === not(idx(mkw(Rn::run(r, 1))))
-      #|  actual:   ?890(r) === ?890(r)
+      #|  expected: a === not(idx(mkw(a)))
+      #|  actual:   ?890(r, a) === ?890(r, a)
     ),
   )
   inspect(
@@ -10095,6 +10091,1038 @@ test "safe, attack: an error is not a value of its type" {
     ),
     content=(
       #|ok
+    ),
+  )
+}
+
+///|
+/// `D(raise e)` is a type and mentions the error: `D` is no function, and its
+/// constructors take values, so it has no elements.
+test "safe, attack: types with arguments that raise" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Bad { Bad }
+        #|fn h(b : Bool) -> Nat raise Bad { if b { raise Bad } else { 0 } }
+        #|enum D(n : Nat) { A; B }
+        #|enum P(n : Nat) : Prop { MkP }
+        #|lemma irrel(b : Bool, p : P(h(b)), q : P(h(b))) -> p === q { Refl }
+        #|fn x(b : Bool) -> D(h(b)) { A }
+        #|fn y(b : Bool) -> D(h(b)) { B }
+        #|lemma no(b : Bool, p : x(b) === y(b)) -> False { match p {} }
+        #|lemma bad() -> False { no(true, irrel(true, x(true), y(true))) }
+        #|fn main { match bad() {} }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:46: error: type mismatch
+      #|  expected: P(h(true))
+      #|  actual:   D(h(true))
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Bad { Bad }
+        #|fn h(b : Bool) -> Nat raise Bad { if b { raise Bad } else { 0 } }
+        #|enum D(n : Nat) { A; B }
+        #|enum P(n : Nat) : Prop { MkP }
+        #|fn x(b : Bool) -> (Nat) -> D(h(b)) { k => A }
+        #|fn y(b : Bool) -> (Nat) -> D(h(b)) { k => B }
+        #|lemma irrel(b : Bool, p : (Nat) -> P(h(b)), q : (Nat) -> P(h(b))) -> p === q { Refl }
+        #|lemma ap1(b : Bool, p : x(b) === y(b)) -> x(b)(0) === y(b)(0) { Id::cong(f => f(0), p) }
+        #|lemma no(b : Bool, p : x(b)(0) === y(b)(0)) -> False { match p {} }
+        #|lemma bad() -> False { no(true, ap1(true, irrel(true, x(true), y(true)))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:43: error: type mismatch
+      #|  expected: D(h(b))
+      #|  actual:   D(?861(b, k))
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Bad { Bad }
+        #|fn h(b : Bool) -> Nat raise Bad { if b { raise Bad } else { 0 } }
+        #|enum D2(n : Nat) { A }
+        #|enum W { K(b : Bool, D2(h(b))) }
+        #|enum D1(n : Nat) { C((W) -> Prop) }
+        #|fn c(b : Bool, p : (W) -> Prop) -> D1(h(b)) { C(p) }
+        #|lemma injc(b : Bool, p : (W) -> Prop, q : (W) -> Prop, e : c(b, p) === c(b, q)) -> p === q { match e { Refl => Refl } }
+        #|fn k(b : Bool, x : D2(h(b))) -> W { K(b, x) }
+        #|lemma injk(b : Bool, x : D2(h(b)), y : D2(h(b)), e : k(b, x) === k(b, y)) -> x === y { match e { Refl => Refl } }
+        #|fn cast(x : D1(h(true))) -> D2(h(true)) { x }
+        #|fn i(p : (W) -> Prop) -> W { k(true, cast(c(true, p))) }
+        #|lemma inj(p : (W) -> Prop, q : (W) -> Prop, e : i(p) === i(q)) -> p === q {
+        #|  injc(true, p, q, injk(true, cast(c(true, p)), cast(c(true, q)), e))
+        #|}
+        #|enum R(a : W) : Prop { MkR(p : (W) -> Prop, e : i(p) === a, n : (p(a)) -> False) }
+        #|fn rr() -> (W) -> Prop { a => R(a) }
+        #|lemma step(p : (W) -> Prop, a : W, e : p === rr(), n : (p(a)) -> False, x : R(a)) -> False {
+        #|  match e { Refl => n(x) }
+        #|}
+        #|lemma no(x : R(i(rr()))) -> False {
+        #|  match x { MkR(p, e, n) => step(p, i(rr()), inj(p, rr(), e), n, x) }
+        #|}
+        #|lemma bad() -> False { no(MkR(rr(), Refl, y => no(y))) }
+        #|fn main { println("False is proved") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:48: error: type mismatch
+      #|  expected: D1(h(b))
+      #|  actual:   D1(?861(b, p))
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|suberror Bad { Bad }
+        #|fn h(b : Bool) -> Nat raise Bad { if b { raise Bad } else { 0 } }
+        #|enum D2(n : Nat) { A }
+        #|enum W { K(b : Bool, D2(h(b))) }
+        #|enum D1(n : Nat) { C((W) -> Prop) }
+        #|fn c(b : Bool, p : (W) -> Prop) -> D1(h(b)) { C(p) }
+        #|lemma injc(b : Bool, p : (W) -> Prop, q : (W) -> Prop, e : c(b, p) === c(b, q)) -> p === q { match e { Refl => Refl } }
+        #|fn k(b : Bool, x : D2(h(b))) -> W { K(b, x) }
+        #|lemma injk(b : Bool, x : D2(h(b)), y : D2(h(b)), e : k(b, x) === k(b, y)) -> x === y { match e { Refl => Refl } }
+        #|fn cast(x : D1(h(true))) -> D2(h(true)) { x }
+        #|fn i(p : (W) -> Prop) -> W { k(true, cast(c(true, p))) }
+        #|lemma inj(p : (W) -> Prop, q : (W) -> Prop, e : i(p) === i(q)) -> p === q {
+        #|  injc(true, p, q, injk(true, cast(c(true, p)), cast(c(true, q)), e))
+        #|}
+        #|enum R(a : W) : Prop { MkR(p : (W) -> Prop, e : i(p) === a, n : (p(a)) -> False) }
+        #|fn rr() -> (W) -> Prop { a => R(a) }
+        #|lemma step(p : (W) -> Prop, a : W, e : p === rr(), n : (p(a)) -> False, x : R(a)) -> False {
+        #|  match e { Refl => n(x) }
+        #|}
+        #|lemma no(x : R(i(rr()))) -> False {
+        #|  match x { MkR(p, e, n) => step(p, i(rr()), inj(p, rr(), e), n, x) }
+        #|}
+        #|lemma bad() -> False { no(MkR(rr(), Refl, y => no(y))) }
+        #|fn main { println("False is proved") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:48: error: type mismatch
+      #|  expected: D1(h(b))
+      #|  actual:   D1(?921(b, p))
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|enum D(b : Bool) { Mk }
+        #|fn zero(A : Type) -> Nat { 0 }
+        #|lemma q(b : Bool) -> zero(D(h(b))) === 0 { Refl }
+        #|lemma ne(p : zero(D(h(true))) === 0) -> False { match p { } }
+        #|lemma bad() -> False { ne(q(true)) }
+        #|fn main { println(1) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:49: error: match is not exhaustive; missing case(s):
+      #|  p
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|fn zero(A : Type) -> Nat { 0 }
+        #|lemma q(b : Bool) -> zero(Path(h(b), h(b))) === 0 { Refl }
+        #|lemma ne(p : zero(Path(h(true), h(true))) === 0) -> False { match p { } }
+        #|lemma bad() -> False { ne(q(true)) }
+        #|fn main { println(1) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:61: error: match is not exhaustive; missing case(s):
+      #|  p
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|enum D(b : Bool) { Mk }
+        #|enum Empty { }
+        #|fn mk(b : Bool) -> D(h(b)) { Mk }
+        #|fn ur(b : Bool) -> Empty raise Ez { raise Ez(1) }
+        #|// the type of `p` is `raise Ez(1)` when `u(b)` is, and then it has the element `Mk`
+        #|fn no(b : Bool, u : (Bool) -> Empty raise Ez, p : Path(u(b), u(b))) -> Empty { p(i0) }
+        #|fn bad() -> False { match no(true, ur, mk(true)) { } }
+        #|fn main { println(1) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:42: error: type mismatch
+      #|  expected: Path(ur(true), ur(true))
+      #|  actual:   D(h(true))
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|enum D(b : Bool) { Mk }
+        #|enum Empty { }
+        #|fn mk(b : Bool) -> D(h(b)) { Mk }
+        #|fn ur(b : Bool) -> Empty raise Ez { raise Ez(1) }
+        #|// the type of `p` is `raise Ez(1)` when `u(b)` is, and then it has the element `Mk`
+        #|fn no(b : Bool, u : (Bool) -> Empty raise Ez, p : Path(u(b), u(b))) -> Empty { p(i0) }
+        #|fn bad() -> False { match no(true, ur, mk(true)) { } }
+        #|fn main { println(1) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:42: error: type mismatch
+      #|  expected: Path(ur(true), ur(true))
+      #|  actual:   D(h(true))
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|enum D(b : Bool) { Mk }
+        #|fn zt(t : Type) -> Nat { 0 }
+        #|lemma a(b : Bool) -> zt(D(h(b))) === 0 { Refl }
+        #|lemma ne(p : zt(D(h(true))) === 0) -> False { match p { } }
+        #|lemma bad() -> False { ne(a(true)) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:47: error: match is not exhaustive; missing case(s):
+      #|  p
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|enum D(b : Bool) { Mk }
+        #|fn zt(t : Type) -> Nat { 0 }
+        #|lemma a(b : Bool) -> zt(D(h(b))) === 0 { Refl }
+        #|lemma ne(p : zt(D(h(true))) === 0) -> False { match p { } }
+        #|lemma bad() -> False { ne(a(true)) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:47: error: match is not exhaustive; missing case(s):
+      #|  p
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|enum D(b : Bool) { Mk }
+        #|fn zt(t : Type) -> Nat { 0 }
+        #|lemma a(b : Bool) -> zt(D(h(b))) === 0 { Refl }
+        #|lemma ne(p : zt(D(h(true))) === 0) -> False { match p { } }
+        #|lemma bad() -> False { ne(a(true)) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:47: error: match is not exhaustive; missing case(s):
+      #|  p
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|struct D(b : Bool) { x : Nat }
+        #|struct W { t : Type }
+        #|fn mkw(t : Type) -> Bool { true }
+        #|lemma a(b : Bool) -> mkw(D(h(b))) === true { Refl }
+        #|lemma ne(p : mkw(D(h(true))) === true) -> False { match p { } }
+        #|lemma bad() -> False { ne(a(true)) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:51: error: match is not exhaustive; missing case(s):
+      #|  p
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|enum Em { }
+        #|enum D(b : Em) { Mk }
+        #|fn em(b : Bool) -> Em raise Ez { match b { true => raise Ez(1); false => raise Ez(1) } }
+        #|fn u(b : Bool) -> D(em(b)) { D::Mk }
+        #|fn ex(b : Bool, p : Path(em(b), em(b))) -> Em { p(i0) }
+        #|fn bad0() -> Em { ex(true, u(true)) }
+        #|lemma bad() -> False { match bad0() { } }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:29: error: type mismatch
+      #|  expected: Path(em(true), em(true))
+      #|  actual:   D(em(true))
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|enum Em { }
+        #|enum D(b : Em) { Mk }
+        #|fn em(b : Bool) -> Em raise Ez { match b { true => raise Ez(1); false => raise Ez(1) } }
+        #|fn u(b : Bool) -> D(em(b)) { D::Mk }
+        #|fn ex(b : Bool, p : Path(em(b), em(b))) -> Em { p(i0) }
+        #|fn bad0() -> Em { ex(true, u(true)) }
+        #|lemma bad() -> False { match bad0() { } }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:29: error: type mismatch
+      #|  expected: Path(em(true), em(true))
+      #|  actual:   D(em(true))
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|enum P(b : Bool) : Prop { MkP }
+        #|enum D(b : Bool) { A; B }
+        #|fn da(b : Bool) -> D(h(b)) { D::A }
+        #|fn db(b : Bool) -> D(h(b)) { D::B }
+        #|lemma irr(b : Bool, x : P(h(b)), y : P(h(b))) -> x === y { Refl }
+        #|lemma ne(p : da(true) === db(true)) -> False { match p { } }
+        #|lemma bad() -> False { ne(irr(true, da(true), db(true))) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:39: error: type mismatch
+      #|  expected: P(h(true))
+      #|  actual:   D(h(true))
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|struct U1(b : Bool) { }
+        #|enum D(b : Bool) { A; B }
+        #|fn da(b : Bool) -> D(h(b)) { D::A }
+        #|fn u1(b : Bool) -> U1(h(b)) { U1::mk }
+        #|lemma eta(b : Bool, x : U1(h(b))) -> x === u1(b) { Refl }
+        #|lemma ne(p : da(true) === u1(true)) -> False { match p { } }
+        #|lemma bad() -> False { ne(eta(true, da(true))) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:29: error: type mismatch
+      #|  expected: D(h(true))
+      #|  actual:   U1(h(true))
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|struct U1(b : Bool) { }
+        #|enum D(b : Bool) { A; B }
+        #|fn da(b : Bool) -> D(h(b)) { D::A }
+        #|fn u1(b : Bool) -> U1(h(b)) { U1::mk }
+        #|lemma eta(b : Bool, x : U1(h(b))) -> x === u1(b) { Refl }
+        #|lemma ne(p : da(true) === u1(true)) -> False { match p { } }
+        #|lemma bad() -> False { ne(eta(true, da(true))) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:29: error: type mismatch
+      #|  expected: D(h(true))
+      #|  actual:   U1(h(true))
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn n(b : Bool) -> Nat raise Ez { match b { true => raise Ez(1); false => 0 } }
+        #|fn g(b : Bool) -> I raise Ez { match b { true => raise Ez(1); false => i0 } }
+        #|enum D(b : Nat) { A; B }
+        #|fn da(b : Bool) -> D(n(b)) { D::A }
+        #|fn db(b : Bool) -> D(n(b)) { D::B }
+        #|lemma one(b : Bool, x : IsOne(g(b)), y : IsOne(g(b)), f : (IsOne(g(b))) -> D(n(b))) -> f(x) === f(y) { Refl }
+        #|fn idd(z : D(n(true))) -> D(n(true)) { z }
+        #|lemma ne(p : da(true) === db(true)) -> False { match p { } }
+        #|lemma bad() -> False { ne(one(true, da(true), db(true), idd)) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:11:39: error: type mismatch
+      #|  expected: IsOne(g(true))
+      #|  actual:   D(n(true))
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn n(b : Bool) -> Nat raise Ez { match b { true => raise Ez(1); false => 0 } }
+        #|fn g(b : Bool) -> I raise Ez { match b { true => raise Ez(1); false => i0 } }
+        #|enum D(b : Nat) { A; B }
+        #|fn da(b : Bool) -> D(n(b)) { D::A }
+        #|fn db(b : Bool) -> D(n(b)) { D::B }
+        #|lemma one(b : Bool, x : IsOne(g(b)), y : IsOne(g(b)), f : (IsOne(g(b))) -> D(n(b))) -> f(x) === f(y) { Refl }
+        #|fn idd(z : D(n(true))) -> D(n(true)) { z }
+        #|lemma ne(p : da(true) === db(true)) -> False { match p { } }
+        #|lemma bad() -> False { ne(one(true, da(true), db(true), idd)) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:11:39: error: type mismatch
+      #|  expected: IsOne(g(true))
+      #|  actual:   D(n(true))
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|enum D(b : Bool) { Mk }
+        #|fn g(b : Bool) -> D(h(b)) raise Ez { let y = h(b); let d : D(y) = Mk; d }
+        #|fn k(b : Bool, d : D(h(b))) -> Nat { match d { Mk => 1 } }
+        #|fn main { println(try { k(false, g(false)) } catch { _ => 7 }) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe, attack: rules of cubical type theory only hold for values" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum D : (A : Type, A) -> Type(1) { Mk : D(Bool, true); Mk2(p : False) : D(Bool, false) }
+        #|fn inv(b : Bool) -> Bool { match b { true => false; false => true } }
+        #|fn inv2(b : Bool) -> Path(inv(inv(b)), b) { match b { true => Path::refl; false => Path::refl } }
+        #|let q : Path(Bool, Bool) = Equiv::ua(Equiv::from_iso({ f: inv, g: inv, right: inv2, left: inv2 }))
+        #|fn el() -> D(Bool, transp((i) => q(i), i0, true)) {
+        #|  transp((i) => D(q(i), transp((j) => q(i && j), !i, true)), i0, D::Mk)
+        #|}
+        #|lemma f(x : D(Bool, false), u : Unit) -> False { match u { } }
+        #|lemma bad() -> False { f(el(), ()) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:50: error: match is not exhaustive; missing case(s):
+      #|  u
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum E : (Bool) -> Type { ET : E(true) }
+        #|enum D : (A : Type, A) -> Type(1) { Mk(b : Bool, q : E(b)) : D(Bool, b) }
+        #|fn f(x : D(Bool, false), u : Unit) -> False { match u { } }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:47: error: match is not exhaustive; missing case(s):
+      #|  u
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn g(b : Bool) -> I raise Ez { if b { raise Ez(1) } else { i0 } }
+        #|fn zi(i : I) -> Nat { 0 }
+        #|lemma a(b : Bool) -> zi(i0 && g(b)) === zi(i0) { Refl }
+        #|lemma ne(p : zi(i0 && g(true)) === 0) -> False { match p { } }
+        #|lemma bad() -> False { ne(a(true)) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:50: error: type mismatch
+      #|  expected: zi(i0 && g(b)) === zi(i0)
+      #|  actual:   ?1126(b) === ?1126(b)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn g(b : Bool) -> I raise Ez { if b { raise Ez(1) } else { i0 } }
+        #|fn zi(i : I) -> Nat { 0 }
+        #|lemma a(b : Bool) -> zi(i0 && g(b)) === zi(i0) { Refl }
+        #|lemma ne(p : zi(i0 && g(true)) === 0) -> False { match p { } }
+        #|lemma bad() -> False { ne(a(true)) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:50: error: type mismatch
+      #|  expected: zi(i0 && g(b)) === zi(i0)
+      #|  actual:   ?922(b) === ?922(b)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn g(b : Bool) -> I raise Ez { if b { raise Ez(1) } else { i0 } }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|enum D(b : Bool) { Mk }
+        #|enum Em { }
+        #|fn u(b : Bool) -> D(h(b)) { D::Mk }
+        #|fn o(b : Bool) -> (IsOne(i0 && g(b))) -> Em { [] }
+        #|fn bad0() -> Em { o(true)(u(true)) }
+        #|lemma bad() -> False { match bad0() { } }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:47: error: this system is defined when never, but it should be when never && g(b) = i1
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn g(b : Bool) -> I raise Ez { if b { raise Ez(1) } else { i0 } }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|enum D(b : Bool) { Mk }
+        #|enum Em { }
+        #|fn u(b : Bool) -> D(h(b)) { D::Mk }
+        #|fn o(b : Bool) -> (IsOne(i0 && g(b))) -> Em { [] }
+        #|fn bad0() -> Em { o(true)(u(true)) }
+        #|lemma bad() -> False { match bad0() { } }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:47: error: this system is defined when never, but it should be when never && g(b) = i1
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|fn tu(b : Bool) -> (I) -> Partial(i0, Nat) { (i) => [] }
+        #|lemma a(b : Bool, x : Nat) -> hcomp(tu(h(b)), x) === hcomp((j) => [], x) { Refl }
+        #|lemma ne(p : hcomp(tu(h(true)), Z) === hcomp((j) => [], Z)) -> False { match p { } }
+        #|lemma bad() -> False { ne(a(true, Z)) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:76: error: type mismatch
+      #|  expected: hcomp(tu(h(b)), x) === hcomp((j) => %nil, x)
+      #|  actual:   ?1127(b, x) === ?1127(b, x)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|fn tu(b : Bool) -> (I) -> Partial(i0, Nat) { (i) => [] }
+        #|lemma a(b : Bool, x : Nat) -> hcomp(tu(h(b)), x) === hcomp((j) => [], x) { Refl }
+        #|lemma ne(p : hcomp(tu(h(true)), Z) === hcomp((j) => [], Z)) -> False { match p { } }
+        #|lemma bad() -> False { ne(a(true, Z)) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:76: error: type mismatch
+      #|  expected: hcomp(tu(h(b)), x) === hcomp((j) => %nil, x)
+      #|  actual:   ?923(b, x) === ?923(b, x)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|enum H { N(Bool); L(x : Bool) : Path(H::N(h(x)), H::N(true)) }
+        #|fn l(b : Bool) -> H { H::L(b)(i0) }
+        #|fn zz(x : H) -> Nat { 0 }
+        #|lemma e() -> H::N(h(true)) === l(true) { Refl }
+        #|lemma e2() -> zz(H::N(h(true))) === zz(l(true)) { Id::cong(zz, e()) }
+        #|lemma ne(p : zz(H::N(h(true))) === 0) -> False { match p { } }
+        #|lemma bad() -> False { ne(e2()) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:19: error: an end of the path L may raise an error
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|enum H { N(Bool); L(x : Bool) : Path(H::N(h(x)), H::N(true)) }
+        #|fn l(b : Bool) -> H { H::L(b)(i0) }
+        #|fn zz(x : H) -> Nat { 0 }
+        #|lemma e() -> H::N(h(true)) === l(true) { Refl }
+        #|lemma e2() -> zz(H::N(h(true))) === zz(l(true)) { Id::cong(zz, e()) }
+        #|lemma ne(p : zz(H::N(h(true))) === 0) -> False { match p { } }
+        #|lemma bad() -> False { ne(e2()) }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:19: error: an end of the path L may raise an error
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|fn zero(b : Bool) -> Nat { 0 }
+        #|enum B[b : Bool] { MkB((n : Nat) -> zero(match n { Z => b; S(_) => true }) === 0) }
+        #|fn w(n : Nat) -> Z === Z { Refl }
+        #|lemma ne(p : zero(h(true)) === 0) -> False { match p { } }
+        #|fn v() -> B[h(true)] { B::MkB(w) }
+        #|lemma bad() -> False { match v() { MkB(p) => ne(p(0)) } }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:30: error: type mismatch
+      #|  expected: B[h(true)]
+      #|  actual:   B[?1127(_)]
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|fn zero(b : Bool) -> Nat { 0 }
+        #|enum B[b : Bool] { MkB((n : Nat) -> zero(match n { Z => b; S(_) => true }) === 0) }
+        #|fn w(n : Nat) -> Z === Z { Refl }
+        #|lemma ne(p : zero(h(true)) === 0) -> False { match p { } }
+        #|fn v() -> B[h(true)] { B::MkB(w) }
+        #|lemma bad() -> False { match v() { MkB(p) => ne(p(0)) } }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:30: error: type mismatch
+      #|  expected: B[h(true)]
+      #|  actual:   B[?863(_)]
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|fn zero(b : Bool) -> Nat { 0 }
+        #|enum B[b : Bool] { MkB((n : Nat) -> zero(match n { Z => b; S(_) => true }) === 0) }
+        #|fn w(n : Nat) -> Z === Z { Refl }
+        #|lemma ne(p : zero(h(true)) === 0) -> False { match p { } }
+        #|fn v() -> B[h(true)] { B::MkB(w) }
+        #|lemma bad() -> False { match v() { MkB(p) => ne(p(0)) } }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:30: error: type mismatch
+      #|  expected: B[h(true)]
+      #|  actual:   B[?923(_)]
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn hi(b : Bool) -> I raise Ez { if b { raise Ez(1) } else { i0 } }
+        #|fn zI(x : I) -> Nat { 0 }
+        #|lemma q(b : Bool) -> zI(hi(b) && i0) === zI(i0) { Refl }
+        #|lemma ne(p : zI(hi(true) && i0) === zI(i0)) -> False { match p { } }
+        #|lemma bad() -> False { ne(q(true)) }
+        #|fn main { println(1) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:51: error: type mismatch
+      #|  expected: zI(hi(b) && i0) === zI(i0)
+      #|  actual:   ?1126(b) === ?1126(b)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn hi(b : Bool) -> I raise Ez { if b { raise Ez(1) } else { i0 } }
+        #|fn zI(x : I) -> Nat { 0 }
+        #|lemma q(b : Bool) -> zI(hi(b) && i0) === zI(i0) { Refl }
+        #|lemma ne(p : zI(hi(true) && i0) === zI(i0)) -> False { match p { } }
+        #|lemma bad() -> False { ne(q(true)) }
+        #|fn main { println(1) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:51: error: type mismatch
+      #|  expected: zI(hi(b) && i0) === zI(i0)
+      #|  actual:   ?922(b) === ?922(b)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|enum D(b : Bool) { Mk }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|fn hi(b : Bool) -> I raise Ez { if b { raise Ez(1) } else { i0 } }
+        #|fn mk(b : Bool) -> D(h(b)) { Mk }
+        #|fn no(b : Bool, o : IsOne(hi(b) && i0)) -> False { ([] : (IsOne(hi(b) && i0)) -> False)(o) }
+        #|fn bad() -> False { no(true, mk(true)) }
+        #|fn main { println(1) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:53: error: this system is defined when never, but it should be when hi(b) = i1 && never
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|fn hi(b : Bool) -> I raise Ez { if b { raise Ez(1) } else { i0 } }
+        #|enum D(b : Bool) { Mk }
+        #|enum Empty { }
+        #|fn mk(b : Bool) -> D(h(b)) { Mk }
+        #|fn no(b : Bool, x : Extension(Empty, hi(b) && i0, [])) -> Empty { outS(x) }
+        #|fn bad() -> False { match no(true, mk(true)) { } }
+        #|fn main { println(1) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:51: error: this system is defined when never, but it should be when hi(b) = i1 && never
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn hi(b : Bool) -> I raise Ez { if b { raise Ez(1) } else { i0 } }
+        #|fn zI(x : I) -> Nat { 0 }
+        #|lemma l(x : I) -> zI(x && i0) === zI(i0) { Refl }
+        #|fn m(b : Bool) -> Nat raise Ez { let y = hi(b); let p : zI(y) === 0 = Refl; zI(y) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe: a variable has the value of the call that it names" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|fn zero(b : Bool) -> Nat { 0 }
+        #|fn t(b : Bool) -> Nat raise Ez { let y = h(b); let p : zero(y) === 0 = Refl; 3 }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn hd(xs : List[Nat]) -> Nat raise Ez { match xs { Nil => raise Ez(0); Cons(x, _) => x } }
+        #|enum F : (Nat) -> Type { MF(n : Nat) : F(n) }
+        #|fn g(xs : List[Nat]) -> Nat raise Ez { let y = hd(xs); let f = F::MF(y); match f { MF(n) => n } }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn hd(xs : List[Nat]) -> Nat raise Ez { match xs { Nil => raise Ez(0); Cons(x, _) => x } }
+        #|lemma no(xs : List[Nat], x : Nat, p : hd(xs) === x) -> Not(xs === Nil) { match xs { Nil => match p { }; Cons(_, _) => (q) => match q { } } }
+        #|
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|fn zero(_ : Bool) -> Nat { 0 }
+        #|fn u(b : Bool) -> Nat raise Ez {
+        #|  let y = h(b)
+        #|  let p : zero(y) === 0 = Refl
+        #|  y |> zero
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|fn u(b : Bool) -> Bool raise Ez {
+        #|  let y = h(b)
+        #|  let z = h(b)
+        #|  let p : y === z = Refl
+        #|  let q : z === h(b) = Refl
+        #|  match y { true => z; false => y }
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|fn h(b : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { b } }
+        #|lemma l(f : (Nat) -> Nat, x : Nat) -> f(x) === f(x) {
+        #|  let y = f(x)
+        #|  let z = f(x)
+        #|  let p : y === z = Refl
+        #|  let q : y === f(x) = p
+        #|  match y { Z => Refl; S(_) => Refl }
+        #|}
+        #|lemma m(f : (Nat) -> Nat, x : Nat, p : f(x) === Z) -> Z === f(x) {
+        #|  let y = f(x)
+        #|  let q : y === Z = p
+        #|  Id::sym(q)
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|let st : Array[Bool] = [false]
+        #|fn flip(_u : Int) -> Bool { st[0] = not(st[0]); st[0] }
+        #|struct Rn { run : (Int) -> Bool }
+        #|enum W(n : Bool) { W(Bool) }
+        #|fn mkw(n : Bool) -> W(n) { W::W(true) }
+        #|fn[n : Bool] idx(w : W(n)) -> Bool { n }
+        #|fn bad(n : False) -> String { match n { } }
+        #|fn go(r : Rn) -> String {
+        #|  let a = (r.run)(1) // one call
+        #|  let c = a
+        #|  match Bool::deq(a, idx(mkw(a))) {
+        #|    Yes(_) => "equal"
+        #|    No(n) => { println("impossible"); bad(n(Refl)) }
+        #|  }
+        #|}
+        #|fn main { println(go({ run: flip })) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|// valid: without `let b = a` it is accepted
+        #|trait Q { q(Self) -> Int }
+        #|impl Q for Int with q(x) { println("run"); x }
+        #|enum V : Int -> Type { V(x : Int) : V(x) }
+        #|fn[x : Int] get(p : V(x)) -> Int { x }
+        #|fn[T : Q] g(r : T) -> Int { let a = r.q(); let b = a; get(V(a)) }
+        #|fn main { println(g(3)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|// valid: `say(i)` has the name `a`
+        #|enum V : Int -> Type { V(x : Int) : V(x) }
+        #|fn say(n : Int) -> Int { println("s\{n}"); n }
+        #|fn[x : Int] get(p : V(x)) -> Int { x }
+        #|fn main { for i in 0..<3 { let a = say(i); println(get(V(a))) } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|// valid: `say(i)` has the name `a`
+        #|enum V : Int -> Type { V(x : Int) : V(x) }
+        #|fn say(n : Int) -> Int { println("s\{n}"); n }
+        #|fn[x : Int] get(p : V(x)) -> Int { x }
+        #|fn main { let mut m = 0; let i = m; let a = say(i); println(get(V(a))); m = 3; println(m) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe, attack: a type of the package with the name `Id`" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Id[A](x : A, y : A) { Refl }
+        #|enum P : Nat -> Prop { P0 : P(0) }
+        #|fn r() -> Id((0 : Nat), 1) { Refl }
+        #|lemma l : (q : P(0)) -> P(1) = proof {
+        #|  intros q
+        #|  rewrite <- r()
+        #|  exact q
+        #|}
+        #|lemma no(p : P(1)) -> False { match p {} }
+        #|lemma bad() -> False { no(l(P0)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:3: error: rewrite needs an equation, not 0 === 1
     ),
   )
 }

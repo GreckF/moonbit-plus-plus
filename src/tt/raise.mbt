@@ -14,8 +14,8 @@
 ///   would be `0`, but it raises when `xs` is empty.
 ///
 /// Implicit arguments are erased, so they are not evaluated at run time and
-/// do not propagate errors. The explicit arguments of types do, like those of
-/// the functions `(x) => D(x)`, except the sides of an equation (`raising_arg`).
+/// do not propagate errors. Neither do the arguments of type constructors
+/// (`is_type_con`).
 ///
 /// What is said of every value of a type is not said of errors: they are
 /// neither proofs nor functions (`has_value`).
@@ -59,13 +59,15 @@ fn global_raises(n : String) -> Bool {
     Some(b) => b
     None => {
       let b = match globals.get(n) {
-        Some({ kind: GFunc(_, _, arity), ty, .. }) =>
+        // (a function of another package is a primitive)
+        Some({ kind: GFunc(_, _, arity) | GPrim(_, arity), ty, .. }) =>
           fn_raises(n, arity) ||
           (tm_result(ty, arity) is Some(r) && has_items(r))
         _ => false
       }
       // a global without a body yet may get one: only remember defined ones
-      if globals.get(n) is Some({ kind: GFunc(Some(_), _, _), .. }) {
+      if globals.get(n)
+        is Some({ kind: GFunc(Some(_), _, _) | GPrim(_, _), .. }) {
         raises_cache.set(n, b)
       }
       b
@@ -76,7 +78,7 @@ fn global_raises(n : String) -> Bool {
 ///|
 fn global_arity(n : String) -> Int32 {
   match globals.get(n) {
-    Some({ kind: GFunc(_, _, arity), .. }) => arity
+    Some({ kind: GFunc(_, _, arity) | GPrim(_, arity), .. }) => arity
     _ => 0
   }
 }
@@ -87,13 +89,21 @@ fn sp_may_raise(sp : Spine) -> Bool {
 }
 
 ///|
+/// Is `d` the type of equations of the Prelude?
+fn is_equation(d : String) -> Bool {
+  prelude_name(k_base(d)) is Some("Id")
+}
+
+///|
 /// Could `v` be an error that is not computed yet (or an error)? Constructor
 /// applications never are: a constructor applied to such an argument is a
 /// `%app`.
 pub fn may_raise(v : Val) -> Bool {
   // (nor do these compute without the values of their arguments)
   if v is VPrim(n, sp, ..) && is_cubical_prim(n) {
-    return sp_may_raise(computed_args(n, sp))
+    // (a call of the function that it gives has no mark when a program runs)
+    return (unfold_everything.val && made_may_raise(n, sp)) ||
+      sp_may_raise(computed_args(n, sp))
   }
   // `a + b` raises what `a` and `b` do. (Forcing it would ask the same of
   // them first: twice for each `+` of a chain.)
@@ -129,21 +139,29 @@ fn head_may_raise(v : Val) -> Bool {
       // (a call of the function that `n` gives has no mark when a program runs)
       (unfold_everything.val && result_raises(n, sp))
     // code that is not known yet may raise when it is run (staging.mbt)
-    VPrim(n, sp, ..) => splice_may_raise(n, sp)
+    VPrim(n, sp, ..) =>
+      splice_may_raise(n, sp) ||
+      (
+        splice_arity(n) is None &&
+        sp.length() >= global_arity(n) &&
+        (global_raises(n) || call_raises(n, sp))
+      )
     _ => false
   }
 }
 
 ///|
-/// Is `n`, applied to `nargs` arguments, a primitive that only computes with
-/// their values (`prim_pure`)?
+/// Is `n`, applied to `nargs` arguments, a primitive (or a function of another
+/// package) that only computes with their values (`prim_pure`)?
 fn computes_only(n : String, nargs : Int32) -> Bool {
   !unfold_everything.val &&
   !(n is "%raise") &&
   splice_arity(n) is None &&
   globals.get(n) is Some({ kind: GPrim(p, arity), .. }) &&
   arity == nargs &&
-  p != "%axiom"
+  p != "%axiom" &&
+  !global_raises(n) &&
+  !global_row_has_var(n)
 }
 
 ///|
@@ -153,12 +171,17 @@ fn tm_may_raise(t : Tm, env : Env, depth : Int32) -> Bool {
   let go = (x : Tm) => tm_may_raise(x, env, depth)
   let under = (x : Tm) => tm_may_raise(x, env, depth + 1)
   match t {
+    // (the parameters of a datatype may be errors)
+    Var(ix) if ix >= depth => may_raise(env[env.length() - 1 - (ix - depth)])
     Raise(_) => true
     Global("%raise") => true
     App(App(App(Global("%call"), row, _), f, _), a, _) =>
       tm_row_may_raise(row, env, depth) || go(f) || go(a)
     App(_, _, _) => {
       let (h, args) = flatten_app(t)
+      if h is Global(n) && is_type_con(n) {
+        return false
+      }
       (h is Global(n) && args.length() >= global_arity(n) && global_raises(n)) ||
       (h is Global(n) && is_performed(n, args.length())) ||
       // a splice of code that raises (staging.mbt)
@@ -235,7 +258,11 @@ pub fn strict(v : Val) -> Val? {
   // if only its arguments may raise, they may be known: `add(f(1))` is a value
   // when `f(1)` is
   guard w
-    is (VGlobal(_, sp, ..) | VPrim(_, sp, ..) | VRigid(_, sp) | VFlex(_, sp)) &&
+    is (VGlobal(_, sp, ..)
+    | VPrim(_, sp, ..)
+    | VRigid(_, sp)
+    | VFlex(_, sp)
+    | VData(_, sp)) &&
     !head_may_raise(w) else {
     return None
   }
@@ -271,67 +298,34 @@ fn raises(v : Val) -> Bool {
 }
 
 ///|
-/// An argument of the datatype `d` that may raise, if there is one. The type
-/// `D(raise e)` is `raise e`, as `F(raise e)` is for the function
-/// `F = (x) => D(x)`, which is equal to `D`: so nothing can be said of the
-/// values of the type `D(f(x))` if `f(x)` may raise, as they may be those of
-/// any other type `E(f(x))`. (An equation is about terms that may raise.)
-fn raising_arg(cxt : Cxt, d : String, sp : Spine) -> Val? {
-  if is_equation(d) {
-    return None
-  }
-  match
-    sp
-    .iter()
-    .find_first(a => a.1 != Impl && may_raise(a.0) && !is_known_value(cxt, a.0)) {
-    Some((x, _)) => Some(x)
-    None => None
+/// Is `n` a type constructor: a datatype, or `Path`? Its arguments are
+/// mentioned and not computed: `D(raise e)` is a type, and `x === y` says that
+/// both sides have the same value, or raise the same error. So it is not equal
+/// to the function `(x) => D(x)`, which raises what its argument does.
+fn is_type_con(n : String) -> Bool {
+  match globals.get(n) {
+    Some({ kind: GData(_), .. }) => true
+    Some({ kind: GFunc(_, _, _), .. }) =>
+      prelude_name(k_base(n)) is Some("Path")
+    _ => false
   }
 }
 
 ///|
-/// Does `v`, which may raise, not do so where `cxt` is? What follows
-/// `let x = f(y)` is only run if `f(y)` has a value.
-fn is_known_value(cxt : Cxt, v : Val) -> Bool {
-  let known : Array[Tm] = []
-  for l in 0..<cxt.lvl {
-    if !cxt.bound[l] && may_raise(cxt.env[l]) {
-      known.push(cxt.quote(cxt.env[l]))
-    }
-  }
-  if known.is_empty() {
+/// Is `n`, applied to `nargs` arguments, a type constructor without some of
+/// its explicit arguments? The elaborator makes a function of it.
+fn is_partial_type(n : String, nargs : Int32) -> Bool {
+  guard is_type_con(n) && globals.get(n) is Some({ ty, .. }) else {
     return false
   }
-  letrec without = (t : Tm, d : Int32) => {
-    if known.iter().any(k => tm_eq(t, shift_tm(k, d, 0))) {
-      Lit(LUnit)
-    } else {
-      tm_map_d(t, d, without)
+  let mut ty = ty
+  for k = 0; ty is Pi(_, i, _, _, b); k = k + 1 {
+    if k >= nargs && i == Expl {
+      return true
     }
+    ty = b
   }
-  !tm_may_raise(without(cxt.quote(v), 0), cxt.env, 0)
-}
-
-///|
-/// Is `d` the datatype of `x === y`, which says that both have the same value,
-/// or raise the same error? As it does not raise what `x` does, it is not a
-/// function: it is only used with both sides.
-fn is_equation(d : String) -> Bool {
-  prelude_name(k_base(d)) is Some("Id")
-}
-
-///|
-/// The type `ty` of a scrutinee, whose arguments must be values.
-fn check_type_args(cxt : Cxt, d : String, sp : Spine) -> Unit raise ElabError {
-  if raising_arg(cxt, d, sp) is Some(x) {
-    cxt.fail(
-      "cannot match on a value of type " +
-      cxt.show(VData(d, sp)) +
-      ", as " +
-      cxt.show(x) +
-      " may raise an error\nhint: `let y = e` gives the value a name",
-    )
-  }
+  false
 }
 
 ///|
@@ -407,6 +401,19 @@ fn result_raises(n : String, sp : Spine) -> Bool {
     t = inst(cl, a.0)
     if k >= arity && row_may_raise(codomain_row(t)) {
       return true
+    }
+  }
+  false
+}
+
+///|
+/// May a call of the function that the cubical primitive `n` makes raise?
+fn made_may_raise(n : String, sp : Spine) -> Bool {
+  guard cub_arity.get(n) is Some(arity) else { return false }
+  for k in arity..<sp.length() {
+    match cub_type_of(n, sp[:k + 1].to_owned()) {
+      Some(t) => if row_may_raise(codomain_row(t)) { return true }
+      None => return true
     }
   }
   false

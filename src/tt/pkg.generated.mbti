@@ -366,6 +366,7 @@ pub(all) struct Cxt {
   bound : Array[Bool]
   muts : Array[Bool]
   loose : Array[Int32]
+  known : Array[KnownCall]
   acting : Array[Int32]
   lvl : Int32
   pos : @parser.Pos
@@ -456,6 +457,12 @@ pub(all) struct Import {
   mbti : String
   extensions : Array[String]?
   mut meanings : Map[String, Meaning]?
+}
+
+pub(all) struct KnownCall {
+  lvl : Int32
+  at : Int32
+  call : Tm
 }
 
 pub(all) enum LVar {

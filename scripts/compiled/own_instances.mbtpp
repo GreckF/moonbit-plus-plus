@@ -1,0 +1,32 @@
+#extension(safe)
+// Instances of the program for types that MoonBit has instances for.
+
+impl[T : Eq, E : Eq] Eq for Result[T, E] with op_equal(a, b) {
+  true
+}
+
+fn[T : Eq] same(a : T, b : T) -> Bool {
+  a == b
+}
+
+fn x() -> Result[Int, Int] {
+  Ok(1)
+}
+
+fn y() -> Result[Int, Int] {
+  Ok(2)
+}
+
+lemma l() -> same(x(), y()) === true {
+  Refl
+}
+
+fn main {
+  println(same(x(), y()))
+  println(same(Some(x()), Some(y())))
+  println(same(Some(1), Some(2)))
+  match reflect(same(x(), y())) {
+    IsTrue(_) => println("as proved")
+    IsFalse(p) => println("contradiction")
+  }
+}

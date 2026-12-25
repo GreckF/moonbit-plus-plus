@@ -915,7 +915,12 @@ fn elab_path_con(
   // the names of the arguments and dimensions are the labels of patterns
   let fs : Array[(Tm, Tm)] = []
   for k = 2; k < ts.length(); k = k + 2 {
-    fs.push((strip(ts[k]), strip(ts[k + 1])))
+    let end = strip(ts[k + 1])
+    // (a path has values)
+    if tm_may_raise(end, fresh_vars(0, all.length()), 0) {
+      c.fail("an end of the path " + cd.name + " may raise an error")
+    }
+    fs.push((strip(ts[k]), end))
   }
   register(
     name,

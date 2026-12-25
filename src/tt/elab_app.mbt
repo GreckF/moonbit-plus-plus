@@ -618,15 +618,24 @@ fn infer_head(
 }
 
 ///|
-/// The relation `t : ty` made of `===`, as a function of the sides that it
-/// does not have yet (see `is_equation`).
+/// The type constructor `t : ty`, as a function of the explicit arguments that
+/// it does not have yet (see `is_type_con`).
 fn as_function(cxt : Cxt, t : Tm, ty : Val) -> Tm {
-  guard flatten_app(t) is (Global(n), args) &&
-    args.length() < 3 &&
-    is_equation(n) else {
-    return t
+  let mut h = t
+  let mut n = 0
+  while h is App(f, a, _) {
+    if f is App(Global("%levels"), _, _) {
+      h = a
+    } else {
+      h = f
+      n = n + 1
+    }
   }
-  eta(cxt.lvl, t, ty)
+  if h is Global(d) && is_partial_type(d, n) {
+    eta(cxt.lvl, t, ty)
+  } else {
+    t
+  }
 }
 
 ///|

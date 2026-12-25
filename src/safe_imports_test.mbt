@@ -4264,3 +4264,165 @@ test "safe packages: lemmas about higher-order functions, and impls without meth
     ),
   )
 }
+
+///|
+/// Their calls say themselves that they may raise, as those of the functions of
+/// the package do.
+test "safe: imported functions that raise" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) suberror Bad { Bad(Int) }
+            #|
+            #|pub fn pr(x : Nat) -> Nat raise Bad
+            #|
+            #|pub fn l(x : Nat) -> pr(S(x)) === x
+          ),
+          (
+            #|pub(all) suberror Bad { Bad(Int) }
+            #|pub fn pr(x : Nat) -> Nat raise Bad { match x { Z => raise Bad(0); S(k) => k } }
+            #|pub lemma l(x : Nat) -> pr(S(x)) === x { Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma m(x : Nat) -> @geo.pr(S(x)) === x { @geo.l(x) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) suberror Bad { Bad(Int) }
+            #|
+            #|pub(all) enum Vec[A] : Nat -> Type { Nl : Vec[A](Z); Cs[n : Nat](A, Vec[A](n)) : Vec[A](S(n)) }
+            #|
+            #|pub fn pr(x : Nat) -> Nat raise Bad
+            #|
+            #|pub(open) trait Sz { sz(Self) -> Nat }
+          ),
+          (
+            #|pub(all) suberror Bad { Bad(Int) }
+            #|pub(all) enum Vec[A] : Nat -> Type { Nl : Vec[A](Z); Cs[n : Nat](A, Vec[A](n)) : Vec[A](S(n)) }
+            #|pub fn pr(x : Nat) -> Nat raise Bad { match x { Z => raise Bad(0); S(k) => k } }
+            #|pub(open) trait Sz { sz(Self) -> Nat }
+          ),
+        ),
+      ],
+      (
+        #|fn[A] rep(x : A, n : Nat) -> @geo.Vec[A](n) { match n { Z => @geo.Nl; S(k) => @geo.Cs(x, rep(x, k)) } }
+        #|fn f(x : Nat) -> @geo.Vec[Nat](@geo.pr(x)) raise @geo.Bad { let n = @geo.pr(x)
+        #|  rep((0 : Nat), n) }
+        #|fn g(x : Nat) -> Nat raise @geo.Bad { let n = @geo.pr(x)
+        #|  let v : @geo.Vec[Nat](n) = rep((0 : Nat), n)
+        #|  match v { Nl => 0; Cs(a, _) => a } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) suberror Bad { Bad(Int) }
+            #|
+            #|pub fn[e] ap(f : (Nat) -> Nat!e, x : Nat) -> Nat!e
+            #|
+            #|pub fn[e] l(f : (Nat) -> Nat!e, x : Nat) -> ap(f, x) === f(x)
+          ),
+          (
+            #|pub(all) suberror Bad { Bad(Int) }
+            #|pub fn[e] ap(f : (Nat) -> Nat!e, x : Nat) -> Nat!e { f(x) }
+            #|pub lemma[e] l(f : (Nat) -> Nat!e, x : Nat) -> ap(f, x) === f(x) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma[e] m(f : (Nat) -> Nat!e, x : Nat) -> @geo.ap(f, x) === f(x) { @geo.l(f, x) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) suberror Bad { Bad(Int) }
+            #|
+            #|pub fn pr(x : Nat) -> Nat raise Bad
+            #|
+            #|pub fn l() -> pr(0) === raise Bad(0)
+          ),
+          (
+            #|pub(all) suberror Bad { Bad(Int) }
+            #|pub fn pr(x : Nat) -> Nat raise Bad { match x { Z => raise Bad(0); S(k) => k } }
+            #|pub lemma l() -> pr(0) === raise Bad(0) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma m() -> @geo.pr(0) === raise @geo.Bad(0) { @geo.l() }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) suberror Bad { Bad(Int) }
+            #|
+            #|pub fn pr(x : Nat) -> Nat raise Bad
+            #|
+            #|pub fn l(x : Nat) -> pr(S(x)) === x
+          ),
+          (
+            #|pub(all) suberror Bad { Bad(Int) }
+            #|pub fn pr(x : Nat) -> Nat raise Bad { match x { Z => raise Bad(0); S(k) => k } }
+            #|pub lemma l(x : Nat) -> pr(S(x)) === x { Refl }
+          ),
+        ),
+      ],
+      (
+        #|fn k(x : Nat) -> Nat { 1 }
+        #|lemma m(x : Nat) -> k(@geo.pr(x)) === 1 { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:43: error: type mismatch
+      #|  expected: k(@geo.pr(x)) === 1
+      #|  actual:   ?863(x) === ?863(x)
+    ),
+  )
+}

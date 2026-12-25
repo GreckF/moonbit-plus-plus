@@ -1,0 +1,112 @@
+#extension(safe)
+// Implicit arguments that are the results of calls: the names of these are used,
+// also when a value has several names, or was the value of a mutable variable.
+
+let st : Array[Bool] = [false]
+
+fn flip(_u : Int) -> Bool {
+  st[0] = not(st[0])
+  println("flip")
+  st[0]
+}
+
+struct Rn {
+  run : (Int) -> Bool
+}
+
+struct R {
+  run : (Int) -> Int
+}
+
+enum W(n : Bool) {
+  W(Bool)
+}
+
+enum V : Int -> Type {
+  V(x : Int) : V(x)
+}
+
+trait Q {
+  q(Self) -> Int
+}
+
+impl Q for Int with q(x) {
+  println("q")
+  x
+}
+
+fn mkw(n : Bool) -> W(n) {
+  W::W(true)
+}
+
+fn[n : Bool] idx(w : W(n)) -> Bool {
+  n
+}
+
+fn[n : Bool, m : Bool] both(w : W(n), v : W(m)) -> String {
+  "\{n} \{m}"
+}
+
+fn[x : Int] get(p : V(x)) -> Int {
+  x
+}
+
+fn[x : Int, y : Int] get2(p : V(x), q : V(y)) -> Int {
+  x * 10 + y
+}
+
+fn say(n : Int) -> Int {
+  println("s\{n}")
+  n
+}
+
+fn alias(r : Rn) -> String {
+  let a = (r.run)(1)
+  let c = a
+  match Bool::deq(a, idx(mkw(a))) {
+    Yes(_) => "equal \{idx(mkw(c))}"
+    No(n) => "not equal"
+  }
+}
+
+fn two_flips(r : Rn) -> String {
+  let a = (r.run)(1)
+  let b = (r.run)(1)
+  both(mkw(a), mkw(b))
+}
+
+fn two_calls(r : R) -> Int {
+  let a = (r.run)(1)
+  let b = (r.run)(1)
+  get2(V(a), V(b))
+}
+
+fn[T : Q] method(r : T) -> Int {
+  let a = r.q()
+  let b = a
+  get(V(a)) + get(V(b))
+}
+
+fn main {
+  println(alias({ run: flip }))
+  println(two_flips({ run: flip }))
+  println(
+    two_calls({
+      run: (x) => {
+        println("run")
+        x
+      },
+    }),
+  )
+  println(method(3))
+  for i in 0..<3 {
+    let a = say(i)
+    println(get(V(a)))
+  }
+  let mut m = 0
+  let i = m
+  let a = say(i)
+  m = 5
+  println(get(V(a)))
+  println(m)
+}

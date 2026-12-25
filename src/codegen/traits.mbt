@@ -306,11 +306,13 @@ fn Gen::satisfies(self : Gen, t : NTy, tr : String) -> Bool {
     NSelf | NAny => false
     // MoonBit's own impls for its `Option` and `Result`, which print and
     // compare as the Prelude's instances do (not `Hash`: its values differ)
-    NEnum("Option", [a]) if tr is ("Show" | "Eq" | "Compare") =>
-      self.satisfies(a, tr)
-    NEnum("Result", [a, b]) if tr is ("Show" | "Eq") =>
+    // (the Prelude has no `Eq` for `Result`)
+    NEnum("Option", [a]) if tr is ("Show" | "Eq" | "Compare") &&
+      !own_impl(t, tr) => self.satisfies(a, tr)
+    NEnum("Result", [a, b]) if tr == "Show" && !own_impl(t, tr) =>
       self.satisfies(a, tr) && self.satisfies(b, tr)
-    NForeign("Array", [a]) if tr == "Show" => self.satisfies(a, tr)
+    NForeign("Array", [a]) if tr == "Show" && !own_impl(t, tr) =>
+      self.satisfies(a, tr)
     _ => {
       for i in @tt.instances_of(tr) {
         // imported impls exist in MoonBit already
@@ -360,10 +362,11 @@ fn own_impl(t : NTy, tr : String) -> Bool {
     NByte => "Byte"
     NFloat => "Float"
     NNat(d) => d
-    NForeign(d, _) => d
+    NForeign(d, _) | NEnum(d, _) => d
     _ => return false
   }
   @tt.prelude_name(tr) is None ||
+  @tt.prelude_name(name) is None ||
   @tt.prelude_name(@tt.instance_name(tr, name)) is None
 }
 

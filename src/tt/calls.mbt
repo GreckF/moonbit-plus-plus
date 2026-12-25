@@ -96,6 +96,9 @@ fn is_known_call(t : Tm) -> Bool {
     Global(n) =>
       match globals.get(n) {
         Some({ kind: GFunc(_, _, arity), .. }) => args.length() == arity
+        // (a function of another package)
+        Some({ kind: GPrim(_, arity), .. }) if !is_splice_prim(n) =>
+          args.length() == arity
         _ => is_splice_prim(n) || n == "%raise"
       }
     _ => false

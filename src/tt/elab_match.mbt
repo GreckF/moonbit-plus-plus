@@ -130,7 +130,6 @@ fn check_pat(
             "cannot match constructor " + name + " against type " + cxt.show(ty),
           )
       }
-      check_type_args(cxt, d, sp)
       // the tuple struct `P(a, b)`
       let name = if name == d && tuple_structs.contains(d) {
         d + "::mk"
@@ -890,7 +889,7 @@ fn split_var(cxt : Cxt, l : Int32) -> Array[Cxt]? raise ElabError {
       ])
     VData(d, sp) =>
       match data_info(d) {
-        Some(di) if !di.builtin && raising_arg(cxt, d, sp) is None => {
+        Some(di) if !di.builtin => {
           let out : Array[Cxt] = []
           known_cons(cxt, di)
           for c in di.cons {
@@ -1001,9 +1000,10 @@ fn cover(
 ///|
 /// Is there no value for each constructor of some variable whose type has
 /// indices, as they say something about the other variables? (Asked `depth`
-/// constructors deep.)
+/// constructors deep.) What they say is only so with the K rule: see
+/// `empty_without_k`.
 fn impossible(cxt : Cxt, depth : Int32) -> Bool raise ElabError {
-  if depth == 0 {
+  if depth == 0 || (cubical() && !xtt()) {
     return false
   }
   for l = 0; l < cxt.lvl; l = l + 1 {

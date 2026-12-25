@@ -478,7 +478,7 @@ fn global_row_has_var(name : String) -> Bool {
 /// The parameter of the function that is the effect variable of its row.
 fn global_row_param(name : String) -> Int32? {
   match globals.get(name) {
-    Some({ ty, kind: GFunc(_, _, n), .. }) => {
+    Some({ ty, kind: GFunc(_, _, n) | GPrim(_, n), .. }) => {
       let mut t = ty
       for _ in 0..<n {
         match t {

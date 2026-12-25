@@ -268,7 +268,7 @@ fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
     }
     Global("%raise") => (t, any_val())
     Global(n) => {
-      k_no_relation(c, n, 0)
+      k_no_partial_type(c, n, 0)
       let (t, ty) = k_use(c, n, [])
       k_note_use(c, n, [])
       k_partial_use(c, n, [], ty)
@@ -393,7 +393,7 @@ fn k_let(
     (value is VGlobal(n, [], ..) && kunknown.contains(n) && !kloose.contains(n)) {
     c.bind_loose(x, ty)
   } else {
-    c.define_local(x, ty, value)
+    c.define_value(x, ty, value)
   }
   (a, v, value, c2)
 }
@@ -602,7 +602,7 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       )
     (Global(n), _) if is_cubical_prim(n) => k_cubical(c, n, args)
     (Global(n), _) => {
-      k_no_relation(c, n, args.length())
+      k_no_partial_type(c, n, args.length())
       let (f, ty) = k_use(c, n, [])
       k_note_use(c, n, args)
       let is_op = is_operation(n)
@@ -637,10 +637,17 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
 }
 
 ///|
-/// `===` is no function, see `is_equation`: the elaborator makes one of it.
-fn k_no_relation(c : Cxt, n : String, nargs : Int32) -> Unit raise ElabError {
-  if nargs < 3 && is_equation(n) {
-    c.fail("internal error: `===` without its two sides")
+/// A type constructor is no function (see `is_type_con`): the elaborator makes
+/// one of it.
+fn k_no_partial_type(
+  c : Cxt,
+  n : String,
+  nargs : Int32,
+) -> Unit raise ElabError {
+  if is_partial_type(n, nargs) {
+    c.fail(
+      "internal error: the type " + short_name(n) + " without its arguments",
+    )
   }
 }
 
@@ -1213,7 +1220,6 @@ fn k_pat(
       guard ty is VData(d, sp) && data_info(d) is Some(di) else {
         cxt.fail("the constructor " + n + " against " + cxt.show(ty))
       }
-      check_type_args(cxt, d, sp)
       let con = match di.cons.iter().find_first(x => k_base(x) == k_base(n)) {
         Some(x) => x
         None => n

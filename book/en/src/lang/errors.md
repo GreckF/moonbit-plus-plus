@@ -135,13 +135,13 @@ The rules follow call-by-value evaluation at run time:
   function, so no error can be built in a proof, and errors do not make the logic inconsistent.
 - The parameters of a lemma (implicit ones included) stand for values: when a lemma is used,
   unification does not infer its implicit arguments as terms that may raise, or a lemma about values
-  could be applied to errors; the same goes for implicit arguments that are written. A constructor's own
-  implicit arguments (other than the parameters of its datatype) are values too, as a match takes them
-  out. The implicit arguments of types, the parameters of the datatype in a constructor, and the implicit arguments
-  of `Id::sym`, `Id::trans`, `Id::cong` and `Id::subst` have no such restriction: these hold for every term.
-- The explicit arguments of a type propagate errors as those of a function do: `D(raise e)` is `raise e` for every
-  datatype `D`. So a value of the type `D(f(x))` cannot be matched on if `f(x)` may raise; after `let y = f(x)`, `y`
-  is a value. An equation is the exception: `x === y` says that both sides have the same value, or raise the same error.
+  could be applied to errors; the same goes for implicit arguments that are written. The implicit arguments of a
+  constructor, with the parameters of its datatype, are values too, as a match takes them out. Those of `Refl` and of
+  `Id::sym`, `Id::trans`, `Id::cong` and `Id::subst` have no such restriction: these hold for every term.
+- A type only mentions its arguments and does not compute them: `D(raise e)` is a type, not an error. But it has no
+  elements, so no value of the type `D(f(x))` can be built if `f(x)` may raise: write `let y = f(x)` first, as `y` is
+  a value, and build one of `D(y)`. An equation `x === y` says that both sides have the same value, or raise the same
+  error.
 - A function that returns a proof (a type in `Prop`) cannot declare `raise`: proofs are erased at run
   time, and the error would be lost with them.
 - The argument of `raise` is the whole expression: `raise Empty === x` is `raise (Empty === x)`; write

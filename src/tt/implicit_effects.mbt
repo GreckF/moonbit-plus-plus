@@ -56,17 +56,34 @@ fn Names::bind_mut(self : Names) -> Names {
 }
 
 ///|
-/// Under variables with the values `vs` (values of this place).
-fn Names::with_values(self : Names, vs : Array[Val]) -> Names {
+/// Under variables with the values `vs` (values of this place). `renames`: they
+/// are other names of variables.
+fn Names::with_values(
+  self : Names,
+  vs : Array[Val],
+  renames~ : Bool = false,
+) -> Names {
   let env = self.env.copy()
   let named = self.named.copy()
   for v in vs {
     let lvl = env.length()
     let value = quote(lvl, v)
-    // (an error is not the value of a variable)
+    if var_exists(value, 0, ix => self.muts.contains(lvl - 1 - ix)) {
+      // (the variable keeps the value that this has now)
+      env.push(v_var(lvl))
+      continue
+    }
+    // (an error is not the value of a variable, nor has another name for a
+    // variable a value of its own)
     if !raises(v) &&
       has_call(value) &&
-      !var_exists(value, 0, ix => self.muts.contains(lvl - 1 - ix)) {
+      !named
+      .iter()
+      .any(x => {
+        x.stage == self.stage &&
+        renames &&
+        tm_eq(value, shift_tm(x.value, lvl - x.lvl, 0))
+      }) {
       named.push({ lvl, value, stage: self.stage, })
     }
     env.push(v)
@@ -89,10 +106,16 @@ fn Names::name_calls(
     x.stage == self.stage && tm_eq(t, shift_tm(x.value, lvl - x.lvl, 0))
   })
   match same {
-    [x] if !written.iter().any(w => is_written(t, w, d)) => Var(lvl - 1 - x.lvl)
     [] => tm_map_d(t, d, (x, d) => self.name_calls(x, written, d~))
-    // (which one it was is not known)
-    _ => t
+    // (which one it was is not known: if the call does something, that is an
+    // error)
+    [x, .. others] =>
+      if written.iter().any(w => is_written(t, w, d)) ||
+        (!others.is_empty() && tm_acts(t, self.bind(d).env)) {
+        t
+      } else {
+        Var(lvl - 1 - x.lvl)
+      }
   }
 }
 
@@ -136,7 +159,7 @@ fn name_implicits(t : Tm, names : Names, left : Array[Tm]) -> Tm {
       let under = if is_prop_head(ty) {
         names.bind(1)
       } else {
-        names.with_values([eval(names.env, v)])
+        names.with_values([eval(names.env, v)], renames=v is Var(_))
       }
       Let(x, ty, go(v), name_implicits(b, under, left))
     }

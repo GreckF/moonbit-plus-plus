@@ -199,7 +199,7 @@ fn solve_fo(
   solve(lvl, m, sp, rhs) catch {
     e => {
       let (mk, sp2) : ((Spine) -> Val, Spine) = match rhs {
-        VData(n, sp2) => (s => VData(n, s), sp2)
+        VData(n, sp2) => (s => data_function(n, s, sp2), sp2)
         VCon(n, sp2) => (s => VCon(n, s), sp2)
         VRigid(x, sp2) => (s => VRigid(x, s), sp2)
         VGlobal(n, sp2, ..) => (s => v_global(n, s), sp2)
@@ -210,6 +210,14 @@ fn solve_fo(
         try {
           let n1 = sp.length() - j
           let n2 = sp2.length() - j
+          // (a function raises what its arguments do, a type does not)
+          if rhs is VData(_, _) {
+            for a in sp2[n2:] {
+              if a.1 == Expl {
+                need_value(a.0)
+              }
+            }
+          }
           solve(lvl, m, sp[0:n1].to_owned(), mk(sp2[0:n2].to_owned()))
           for q = 0; q < j; q = q + 1 {
             unify(ts, sp[n1 + q].0, sp2[n2 + q].0)
@@ -224,6 +232,19 @@ fn solve_fo(
         _ => raise e
       }
     }
+  }
+}
+
+///|
+/// The type constructor `n` applied to the first arguments of `sp`, `given`: a
+/// function if some of the others are explicit (see `is_type_con`).
+fn data_function(n : String, given : Spine, sp : Spine) -> Val {
+  let k = given.length()
+  if k < sp.length() && sp.iter().drop(k).any(a => a.1 == Expl) {
+    let i = sp[k].1
+    VLam("x", i, false, native(x => data_function(n, sp_push(given, x, i), sp)))
+  } else {
+    VData(n, given)
   }
 }
 

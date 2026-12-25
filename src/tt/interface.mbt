@@ -715,7 +715,11 @@ fn shown_levels(m : Meaning) -> String {
 fn unknown_global(t : Tm) -> String? {
   let used : Map[String, Bool] = Map([])
   collect_globals(t, used)
-  used.keys().find_first(n => !globals.contains(n) && !is_k_mark(n))
+  used
+  .keys()
+  .find_first(n => {
+    !globals.contains(n) && !is_k_mark(n) && !(n is ("%call" | "%raise"))
+  })
 }
 
 ///|

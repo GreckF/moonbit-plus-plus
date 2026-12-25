@@ -1,0 +1,38 @@
+#extension(safe)
+// A type of the program with the name of one of MoonBit.
+
+enum Option[A] {
+  None
+  Some(A)
+}
+
+enum Result[A] {
+  Good(A)
+}
+
+impl[T : Eq] Eq for Option[T] with op_equal(a, b) {
+  true
+}
+
+impl[T : Show] Show for Option[T] with to_string(self) {
+  match self {
+    None => "nothing"
+    Some(x) => "just \{x}"
+  }
+}
+
+impl[T : Show] Show for Result[T] with to_string(self) {
+  match self {
+    Good(x) => "good \{x}"
+  }
+}
+
+fn[T : Eq] same(a : T, b : T) -> Bool {
+  a == b
+}
+
+fn main {
+  println(same(Option::Some(1), Option::Some(2)))
+  println(Option::Some(3))
+  println(Result::Good(4))
+}

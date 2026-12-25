@@ -557,7 +557,7 @@ fn check_let(
   let c2 = if unknown {
     c.bind_loose(x, a)
   } else {
-    c.define_local(x, a, value)
+    c.define_value(x, a, value)
   }
   let c2 = if holds_closure(a) && acts_silently(c, effects, lambdas) {
     { ..c2, acting: push1(c.acting, c.lvl), }
@@ -565,6 +565,12 @@ fn check_let(
     c2
   }
   let (r, rty) = check_block(c2, rest, goal)
-  let rty = if unknown && goal is None { c.leave(c2, rty) } else { rty }
+  let rty = if goal is Some(_) || !c2.bound[c.lvl] {
+    rty
+  } else if unknown {
+    c.leave(c2, rty)
+  } else {
+    eval(push1(c.env, value), c2.quote(rty))
+  }
   (Let(x, c.quote(a), t, r), rty)
 }

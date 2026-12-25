@@ -332,14 +332,15 @@ let lax_lemmas : Array[String] = [
 ///|
 /// Can the next implicit argument of `head` be an error? A lemma assumes that
 /// its implicit arguments are values, and so does a match on a constructor
-/// that takes one; a datatype, and the parameters of a constructor, do not
-/// (see raise.mbt).
+/// that takes one, and one on its other arguments, whose types mention the
+/// parameters of the datatype. A datatype does not (see `is_type_con`), nor
+/// `Refl`: a call that raises is equal to itself.
 fn takes_errors(head : Tm) -> Bool {
   let (h, args) = flatten_app(head)
   match h {
     Global(n) =>
       match con_info(n) {
-        Some(ci) => args.length() < ci.nparams
+        Some(ci) => args.length() < ci.nparams && is_equation(ci.data)
         None =>
           data_info(n) is Some(_) ||
           (prelude_name(k_base(n)) is Some(m) && lax_lemmas.contains(m))
@@ -815,7 +816,7 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
       let (t, aty) = insert_until(cxt, t, aty, ty)
       match pack_dyn(cxt, t, aty, ty) {
         Some(packed) => packed
-        None => fit(cxt, t, aty, ty)
+        None => fit(cxt, as_function(cxt, t, aty), aty, ty)
       }
     }
     (ERaise(_, x), _) => elab_raise(cxt, x)

@@ -1,0 +1,87 @@
+#extension(safe, cubical)
+// Calls of transported functions whose results are not used raise too.
+
+suberror Ez {
+  Ez(Int)
+}
+
+enum Iv(A : Type) {
+  Z0(a : A)
+  O1(a : A)
+  Sg(a : A) : Path(Iv::Z0(a), Iv::O1(a))
+}
+
+fn iv(l : Iv(Bool)) -> String {
+  match l {
+    Z0(_) => "s"
+    O1(_) => "s"
+    Sg(_, _) => "s"
+  }
+}
+
+fn f(x : Bool) -> Bool raise Ez {
+  if x {
+    raise Ez(8)
+  } else {
+    x
+  }
+}
+
+fn transported(b : Bool) -> Int {
+  let g : (Bool) -> Bool raise Ez = transp(
+    (_) => (Bool) -> Bool raise Ez,
+    i0,
+    f,
+  )
+  try {
+    let _ = g(b)
+    1
+  } catch {
+    _ => 8
+  }
+}
+
+fn composed(b : Bool) -> Int {
+  let g : (Bool) -> Bool raise Ez = hcomp((_) => [], f)
+  try {
+    let _ = g(b)
+    1
+  } catch {
+    _ => 8
+  }
+}
+
+lemma eight() -> transported(true) === 8 {
+  Refl
+}
+
+fn show(b : Bool) -> String {
+  if b {
+    "t"
+  } else {
+    "f"
+  }
+}
+
+fn main {
+  println(transported(true))
+  println(transported(false))
+  println(composed(true))
+  println(composed(false))
+  let h : (Bool) -> Iv(Bool) raise Ez = transp(
+    (_) => (Bool) -> Iv(Bool) raise Ez,
+    i0,
+    (x) => { raise Ez(8) },
+  )
+  println(try iv(h(true)) catch {
+    Ez(_) => "caught"
+  })
+  let k : (Bool) -> Bool raise Ez = transp(
+    (_) => (Bool) -> Bool raise Ez,
+    i0,
+    (x) => { raise Ez(9) },
+  )
+  println(try show(k(true)) catch {
+    Ez(_) => "caught"
+  })
+}

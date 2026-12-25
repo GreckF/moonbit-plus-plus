@@ -321,7 +321,7 @@ fn run_tactics_in(
       TRewrite(_, h, rev) => {
         let (th, hty) = infer_ins(g.cxt, h)
         let (ety, a, b) = match force(hty) {
-          VData("Id", [(t, _), (a, _), (b, _)]) => (t, a, b)
+          VData(d, [(t, _), (a, _), (b, _)]) if is_equation(d) => (t, a, b)
           other =>
             g.cxt.fail("rewrite needs an equation, not " + g.cxt.show(other))
         }
