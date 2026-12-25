@@ -8,21 +8,21 @@
 
 ///|
 /// The mutable fields (`T::x`).
-pub let mut_fields : Map[String, Bool] = @percheck.map()
+pub let mut_fields : Map[String, Bool] = @percheck.names()
 
 ///|
 /// The `mut` fields of imported MoonBit structs: they are not boxes, and
 /// MoonBit++ does not assign them, but the functions of their package may.
-let foreign_muts : Map[String, Bool] = @percheck.map()
+let foreign_muts : Map[String, Bool] = @percheck.names()
 
 ///|
 /// The tuple structs.
-pub let tuple_structs : Map[String, Bool] = @percheck.map()
+pub let tuple_structs : Map[String, Bool] = @percheck.names()
 
 ///|
 /// The default implementations of trait methods (`impl Tr with m(..)`), by
 /// `Tr::m`.
-let trait_defaults : Map[String, @parser.ImplDecl] = @percheck.map()
+let trait_defaults : Map[String, @parser.ImplDecl] = @percheck.names()
 
 ///|
 /// The type of a field, without its `mut` mark, and whether it is mutable.

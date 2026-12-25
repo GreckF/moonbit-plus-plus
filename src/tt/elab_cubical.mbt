@@ -986,7 +986,7 @@ fn path_of(ty : Val, lvl : Int32, nd : Int32, con : Tm) -> Tm {
 ///|
 /// What the Prelude has only without cubical type theory: its proof needs
 /// the K rule or proof irrelevance.
-let not_cubical : Map[String, Bool] = @percheck.map()
+let not_cubical : Map[String, Bool] = @percheck.names()
 
 ///|
 /// Remove the functions of the Prelude whose definitions do not check in

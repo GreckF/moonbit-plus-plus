@@ -269,7 +269,7 @@ fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
     Global("%raise") => (t, any_val())
     Global(n) => {
       let (t, ty) = k_use(c, n, [])
-      k_note_use(n, 0)
+      k_note_use(c, n, [])
       k_partial_use(c, n, [], ty)
       (t, ty)
     }
@@ -499,7 +499,7 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
         c.fail("universe levels are given to what is not a definition")
       }
       let (f, ty) = k_use(c, n, ls)
-      k_note_use(n, args.length() - 2)
+      k_note_use(c, n, rest(2))
       let (t, ty) = k_apply(
         c,
         f,
@@ -535,12 +535,12 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
     (Global(n), _) if is_cubical_prim(n) => k_cubical(c, n, args)
     (Global(n), _) => {
       let (f, ty) = k_use(c, n, [])
-      k_note_use(n, args.length())
+      k_note_use(c, n, args)
       let is_op = is_operation(n)
       if checks.val.purity &&
         calls_open_instance(n, args, t => c.eval(t)) &&
         !is_proof_of(n, args.length()) {
-        k_unknown_call()
+        k_unknown_call(own=instances_state(args, t => c.eval(t)) is Own)
       }
       if is_op {
         krun.val.unknown = true
@@ -645,7 +645,7 @@ fn k_apply(
           !is_type &&
           !is_con &&
           !arms &&
-          (run.captures || run.reads || k_loose(c, x)) &&
+          (run.loose() || k_loose(c, x)) &&
           holds_closure(dom) {
           k_unknown_call()
         }
@@ -691,7 +691,10 @@ fn k_check(c : Cxt, t : Tm, ty0 : Val) -> Tm raise ElabError {
         (k_check(c, b, ty), Expl),
       ])
     }
-    Global("%nil") if ty is VPi(_, _, _, _, _) => t
+    Global("%nil") if ty is VPi(_, _, _, dom, _) => {
+      k_covered(c, dom, i0())
+      t
+    }
     App(App(App(App(Global("%sys"), f, _), u, _), rest, _), o, i) => {
       let o = k_check(c, o, VData("%IsOne", [(c.eval(f), Expl)])) catch {
         _ => o
@@ -709,7 +712,7 @@ fn k_check(c : Cxt, t : Tm, ty0 : Val) -> Tm raise ElabError {
       App(t, o, i)
     }
     App(App(App(Global("%sys"), f, _), u, _), rest, _) if ty
-      is VPi(_, _, _, _, _) => k_system(c, f, u, rest, ty)
+      is VPi(_, _, _, _, _) => k_system(c, f, u, rest, ty, covered=Some(i0()))
     App(Lam(x, _, _, b), a, _) => {
       let ((a, aty), run) = k_running(() => k_infer(c, a))
       let b = k_check(c.define_local(x, aty, k_value(c, a, aty, run)), b, ty)

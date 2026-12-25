@@ -239,6 +239,7 @@ pub fn check_package(
   loading_imports.val = false
   checking_prelude.val = false
   let decls : Array[@parser.Decl] = []
+  let parsed : Array[(String, Array[@parser.Decl])] = []
   for k = 0; k < files.length(); k = k + 1 {
     let (file, src) = files[k]
     source_files.push(file)
@@ -248,10 +249,8 @@ pub fn check_package(
         raise CheckError(package_pos(files, p) + ": parse error: " + msg)
       }
     }
-    record_file(ds, file)
-    for d in ds {
-      decls.push(d)
-    }
+    parsed.push((file, ds))
+    decls.append(ds)
   }
   try {
     if prelude {
@@ -260,6 +259,10 @@ pub fn check_package(
     check_names(decls)
     if prelude {
       keep_prelude_fns(decls)
+    }
+    // (what is recorded from here on is about the package's definitions)
+    for p in parsed {
+      record_file(p.1, p.0)
     }
     check_decls(decls)
     check_uses_of_imports()
@@ -460,7 +463,9 @@ fn undefined_types(decls : Array[@parser.Decl]) -> Array[@parser.Decl] {
       | DStruct({ name, .. })
       | DTrait({ name, .. })
       | DOpaque(_, name, _)
-      | DDef(_, name, _, _, _) => declared.set(name, true)
+      | DDef(_, name, _, _, _)
+      // (a function that gives a type)
+      | DFn({ name, .. }) => declared.set(name, true)
       _ => ()
     }
   }
@@ -503,10 +508,6 @@ fn undefined_types(decls : Array[@parser.Decl]) -> Array[@parser.Decl] {
 
 ///|
 fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
-  unusable.clear()
-  foreign_effects.clear()
-  import_paths.clear()
-  imported_from.clear()
   if imports.length() == 0 {
     return
   }
@@ -519,9 +520,8 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
   for im in imports {
     let r = @parser.parse_mbti(im.mbti, im.pkg_alias, im.path, aliases)
     let item = (n : String) => {
-      if im.meanings is Some(ms) {
+      if im.meanings is Some(ms) && takes_name(n, im.path) {
         items.push((n, ms.get(item_name(n, im.path))))
-        imported_name(n, im.path)
       }
     }
     for d in r.decls {
@@ -551,8 +551,15 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
   reexports(usings, decls)
   let ext_decls = import_impls(impls, decls)
   decls.append(ext_decls)
-  note_foreign_effects(items, ext_decls)
   let stubs = undefined_types(decls)
+  if checks.val.any() {
+    for d in stubs {
+      if decl_global_names(d) is [n, ..] {
+        items.push((n, undefined_meaning(n, imports)))
+      }
+    }
+  }
+  note_foreign(items, ext_decls)
   check_decls(concat(stubs, decls), lenient=true, skipped=import_skipped) catch {
     ElabError(p, msg) =>
       raise CheckError("<import>:" + p.to_string() + ": error: " + msg)
@@ -566,11 +573,6 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
     }
   }
   if checks.val.any() {
-    for d in stubs {
-      if decl_global_names(d) is [n, ..] {
-        items.push((n, undefined_meaning(n, imports)))
-      }
-    }
     compare_items(items, aliases)
     for x, why in unusable {
       import_skipped.push(x + " (" + why + ")")
@@ -593,28 +595,23 @@ fn undefined_meaning(n : String, imports : Array[Import]) -> Meaning? {
 }
 
 ///|
-/// The functions of the interfaces do what their packages say (`items`), also
-/// those that stand for the methods of the impls (`ext_decls`: each comes
-/// before the method, see `external_impls`).
-fn note_foreign_effects(
+/// Record what the packages say of the definitions of their interfaces
+/// (`items`), also for the functions that stand for the methods of the impls
+/// (`ext_decls`: each comes before the method, see `external_impls`).
+fn note_foreign(
   items : Array[(String, Meaning?)],
   ext_decls : Array[@parser.Decl],
 ) -> Unit {
   for item in items {
     if item.1 is Some(m) {
-      foreign_effects.set(item.0, m.effects)
+      foreign.set(item.0, m)
     }
   }
   let mut f = ""
   for d in ext_decls {
     match d {
       DFn(fd) => f = fd.name
-      DImpl(id) => {
-        let key = impl_key(id)
-        if foreign_effects.get(key) is Some(e) {
-          foreign_effects.set(f, e)
-        }
-      }
+      DImpl(id) => if foreign.get(impl_key(id)) is Some(m) { foreign.set(f, m) }
       _ => ()
     }
   }

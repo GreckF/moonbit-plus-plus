@@ -206,7 +206,8 @@ There are three common reasons. The interface is old: generate it again. The ite
 function or `impl` of the package: make it public. Or the item lacks a parameter that is a proof, as proofs are
 erased in the interfaces that the compiler generates: a function with such a parameter cannot be used by other
 safe packages yet. If an item mentions a type of another package, import that package too, unless the type is
-in `Type`: then it is an abstract type.
+in `Type`: then it is an abstract type. A method that two of the imported packages define for the same type of
+the Prelude cannot be used either, as its name does not say which of them it is.
 
 A package with `cubical` and one without it cannot import each other, as univalence contradicts the K rule. All
 the packages that are checked together must use the same version (directory) of a package.
@@ -226,7 +227,7 @@ package that is not safe.
 | [Controlled unfolding](unfolding.md) | Does not affect consistency. The checks see the definitions of opaque functions |
 | [Traits](traits.md) | Allowed; recursion between `impl`s has to end too. Trait objects are in `Type(1)` |
 | `derive` | Allowed; a derived method that is not structurally recursive counts as `#partial` |
-| [Cubical type theory](cubical.md) | Univalence and higher inductive types are available; the types of the indices of a proposition must be in `Type`, `Prop` is in `Type(1)`, and the types in [`PreType`](cubical.md) have no transport, so they are not indices of datatypes |
+| [Cubical type theory](cubical.md) | Univalence and higher inductive types are available; a datatype must be in the universes of the types of its indices, which must be in `Type` for a proposition, `Prop` is in `Type(1)`, and the types in [`PreType`](cubical.md) have no transport, so they are not indices of datatypes |
 | [Set-level](set-level.md) | Allowed; the K rule is consistent with having no `Glue` |
 
 ## What Is Trusted

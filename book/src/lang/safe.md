@@ -190,7 +190,8 @@ error: bad uses @lib.W, which cannot be imported: the interface (.mbti) of its p
 
 常见的原因有三种：接口是旧的，重新生成即可；它提到包的私有类型、函数或 `impl`，把它们改成公开的；它少了一个是证明的
 参数，因为编译器生成的接口里证明已经擦除，带有这种参数的函数目前不能被其他安全的包使用。提到另一个包的类型时，要
-一起导入那个包，除非那个类型在 `Type` 中，这时它是抽象类型。
+一起导入那个包，除非那个类型在 `Type` 中，这时它是抽象类型。两个导入的包给 Prelude 的同一个类型定义了同名的方法时，名字
+不能说明是哪一个，所以也不能使用。
 
 打开了 `cubical` 的包与没有打开的包不能互相导入，因为泛等公理与 K 规则矛盾。一起检查的包，用到同一个包时必须是
 同一个版本（目录）。
@@ -209,7 +210,7 @@ error: bad uses @lib.W, which cannot be imported: the interface (.mbti) of its p
 | [受控展开](unfolding.md) | 不影响可靠性。这些检查会看不透明函数的定义 |
 | [trait](traits.md) | 允许；`impl` 之间的递归也要终止。trait 对象在 `Type(1)` 中 |
 | `derive` | 允许；生成的方法若不是结构递归，就当作 `#partial` |
-| [立方类型论](cubical.md) | 泛等公理、高阶归纳类型都可用；命题的索引类型必须在 `Type` 中，`Prop` 在 `Type(1)` 中，[`PreType`](cubical.md) 中的类型不能传输，也不能作数据类型的索引 |
+| [立方类型论](cubical.md) | 泛等公理、高阶归纳类型都可用；数据类型必须在它的索引类型的宇宙中，命题的索引类型必须在 `Type` 中，`Prop` 在 `Type(1)` 中，[`PreType`](cubical.md) 中的类型不能传输，也不能作数据类型的索引 |
 | [集合层面](set-level.md) | 允许；K 规则与没有 `Glue` 是一致的 |
 
 ## 可信的部分

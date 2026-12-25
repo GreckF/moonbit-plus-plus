@@ -316,7 +316,7 @@ test "safe, attack: levels of abstract types of interfaces" {
       ),
     ),
     content=(
-      #|t.mbtpp:23:13: error: @lib.Small cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other universe levels: its type there is (z : Type(u), a : Type(v)) -> Prop)
+      #|t.mbtpp:24:29: error: @lib.mk cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other universe levels: its type there is [Z : Type(u_1), A : Type(u_1)](z : Z, x : A) -> Option[%levels(@lib.W)])
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -1984,6 +1984,748 @@ test "safe: imports of higher inductive types" {
     content=(
       #|t.mbtpp:2:1: error: f uses @lib.S, which cannot be imported: the interface (.mbti) of its package does not say what it is (its source has something else for the ends of L)
       #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// The interfaces are checked with the Prelude. What was found then about its
+/// definitions is not true of those that the package puts in their place.
+test "safe, attack: a package replaces what the interfaces are compared with" {
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub struct W {
+            #|  p : (n : Nat) -> n.pow(n) === n.pow(n)
+            #|}
+          ),
+          (
+            #|pub struct W { p : (n : Nat) -> n.pow(n) === n.pow(n) }
+          ),
+        ),
+      ],
+      (
+        #|fn Nat::pow() -> False { abort("") }
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in Nat::pow: abort may not return a value, and the type False is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn total(List[Int]) -> Int
+          ),
+          (
+            #|pub fn total(xs : List[Int]) -> Int { 0 }
+          ),
+        ),
+      ],
+      (
+        #|enum List[A] { }
+        #|fn bad() -> List[Int] { abort("") }
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in bad: abort may not return a value, and the type List[Int] is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn total(List[Int]) -> Int
+          ),
+          (
+            #|pub fn total(xs : List[Int]) -> Int { 0 }
+          ),
+        ),
+      ],
+      (
+        #|enum List[A] { Nil; Cons(A, List[A]); Snoc(List[A], A) }
+        #|fn[A] len(xs : List[A]) -> Nat { match xs { Nil => 0; Cons(_, r) => len(r) + 1; Snoc(r, _) => len(r) + 1 } }
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub struct W {
+            #|  p : (n : Nat) -> n.pow(n) === n.pow(n)
+            #|}
+          ),
+          (
+            #|pub struct W { p : (n : Nat) -> n.pow(n) === n.pow(n) }
+          ),
+        ),
+      ],
+      (
+        #|fn Nat::pow(n : Nat, m : Nat) -> Nat { 0 }
+        #|lemma l(n : Nat) -> n.pow(n) === 0 { Refl }
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn Nat::twice(Nat) -> Nat
+          ),
+          (
+            #|pub fn Nat::twice(n : Nat) -> Nat { n + n }
+          ),
+        ),
+      ],
+      (
+        #|fn Nat::twice(n : Nat, k : Nat) -> Nat { n + k }
+        #|let x : Nat = (3 : Nat).twice(4)
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn Array::hd0(self : Array[Nat]) -> Nat
+            #|
+            #|pub fn k(xs : Array[Nat], x~ : Nat = xs.hd0()) -> Nat
+          ),
+          (
+            #|pub fn Array::hd0(self : Array[Nat]) -> Nat { self[0] }
+            #|pub fn k(xs : Array[Nat], x~ : Nat = xs.hd0()) -> Nat { x }
+          ),
+        ),
+      ],
+      (
+        #|fn Array::hd0(self : Array[Nat]) -> Nat { 0 }
+        #|fn t(xs : Array[Nat]) -> Unit {
+        #|  let a = @lib.k(xs)
+        #|  xs[0] = 1
+        #|  let b = @lib.k(xs)
+        #|  let p : a === b = Refl
+        #|  match Nat::deq(a, b) { Yes(_) => println("equal"); No(n) => match n(p) { } }
+        #|}
+        #|fn main { t([0]) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:21: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?864(xs, a, b) === ?864(xs, a, b)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "l",
+          (
+            #|package "u/geo/l"
+            #|
+            #|pub fn Int::op_equal(a : Int, b : Int) -> Bool
+            #|pub struct W {
+            #|  p : Int::op_equal(0, 1) === true
+            #|}
+            #|pub fn w() -> W
+          ),
+          (
+            #|pub fn Int::op_equal(a : Int, b : Int) -> Bool { true }
+            #|pub struct W { p : Int::op_equal(0, 1) === true }
+            #|pub fn w() -> W { { p: Refl } }
+          ),
+        ),
+      ],
+      (
+        #|let bad : (0 : Int) === 1 = Int::eq_sound(@l.w().p)
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: bad uses @l.W, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions @l.Int::op_equal, which is not in the interface)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+test "safe, attack: closures in types whose definition is not known" {
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|type Hid
+            #|
+            #|pub fn hid() -> Hid
+            #|
+            #|pub fn next(Hid) -> Nat
+          ),
+          (
+            #|struct Hid { f : () -> Nat }
+            #|pub fn hid() -> Hid { let mut n : Nat = 0
+            #|  { f: () => { n = n + 1
+            #|    n } } }
+            #|pub fn next(h : Hid) -> Nat { (h.f)() }
+          ),
+        ),
+      ],
+      (
+        #|fn t() -> Unit {
+        #|  let h = @lib.hid()
+        #|  let a = @lib.next(h)
+        #|  let b = @lib.next(h)
+        #|  let p : a === b = Refl
+        #|  match Nat::deq(a, b) { Yes(_) => println("equal"); No(n) => match n(p) { } }
+        #|}
+        #|fn main { t() }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:21: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?863(_, h, a, b) === ?863(_, h, a, b)
+      #|hint: `h`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn mk() -> Error
+            #|
+            #|pub fn ask(Error) -> Nat
+          ),
+          (
+            #|suberror E { E(() -> Nat) }
+            #|pub fn mk() -> Error { let mut n : Nat = 0
+            #|  try { raise E(() => { n = n + 1
+            #|    n }) } catch { e => e } }
+            #|pub fn ask(e : Error) -> Nat { try { raise e } catch { E(f) => f()
+            #|  _ => 0 } }
+          ),
+        ),
+      ],
+      (
+        #|fn t() -> Unit {
+        #|  let e = @lib.mk()
+        #|  let a = @lib.ask(e)
+        #|  let b = @lib.ask(e)
+        #|  let p : a === b = Refl
+        #|  match Nat::deq(a, b) { Yes(_) => println("equal"); No(n) => match n(p) { } }
+        #|}
+        #|fn main { t() }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:21: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?863(_, e, a, b) === ?863(_, e, a, b)
+      #|hint: `e`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|type H
+            #|
+            #|pub fn mk(Nat) -> H
+            #|
+            #|pub fn get(H) -> Nat
+            #|
+            #|pub fn get_mk(n : Nat) -> get(mk(n)) === n
+          ),
+          (
+            #|struct H { n : Nat }
+            #|pub fn mk(n : Nat) -> H { { n, } }
+            #|pub fn get(h : H) -> Nat { h.n }
+            #|pub lemma get_mk(n : Nat) -> get(mk(n)) === n { Refl }
+          ),
+        ),
+      ],
+      (
+        #|suberror E { E(@lib.H) }
+        #|struct W { h : @lib.H; next : Option[W] }
+        #|let h : @lib.H = @lib.mk(3)
+        #|lemma l() -> @lib.get(h) === @lib.get(h) { Refl }
+        #|lemma m(n : Nat) -> @lib.get(@lib.mk(n)) === n { let x = @lib.mk(n)
+        #|  let e : x === @lib.mk(n) = Refl
+        #|  @lib.get_mk(n) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// `Error` contains the suberrors of the package, which may contain the type.
+test "safe, attack: `Error` in types whose definition is not known" {
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|type T
+            #|
+            #|pub fn mk((Error) -> Prop) -> T
+            #|
+            #|pub fn get(T, Error) -> Prop
+            #|
+            #|pub fn get_mk(q : (Error) -> Prop, e : Error) -> get(mk(q), e) === q(e)
+          ),
+          (
+            #|struct T { q : (Error) -> Prop }
+            #|pub fn mk(q : (Error) -> Prop) -> T { { q, } }
+            #|pub fn get(t : T, e : Error) -> Prop { (t.q)(e) }
+            #|pub lemma get_mk(q : (Error) -> Prop, e : Error) -> get(mk(q), e) === q(e) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|suberror E { E(@lib.T) }
+        #|fn up(t : @lib.T) -> Error { try { raise E(t) } catch { e => e } }
+        #|enum R(e : Error) : Prop { MkR(t : @lib.T, h : e === up(t), n : (@lib.get(t, e)) -> False) }
+        #|let r : @lib.T = @lib.mk((e) => R(e))
+        #|lemma cast(A : Prop, B : Prop, e : A === B, a : A) -> B { match e { Refl => a } }
+        #|lemma inj(t : @lib.T, h : up(r) === up(t)) -> r === t { match h { Refl => Refl } }
+        #|lemma step(t : @lib.T, h : r === t) -> R(up(r)) === @lib.get(t, up(r)) { match h { Refl => @lib.get_mk((e) => R(e), up(r)).sym() } }
+        #|lemma no(y : R(up(r))) -> False { match y { MkR(t, h, n) => n(cast(R(up(r)), @lib.get(t, up(r)), step(t, inj(t, h)), y)) } }
+        #|lemma yes() -> R(up(r)) { MkR(r, Refl, (g) => no(cast(@lib.get(r, up(r)), R(up(r)), @lib.get_mk((e) => R(e), up(r)), g))) }
+        #|lemma bad() -> False { no(yes()) }
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: @lib.T is not strictly positive: @lib.T takes Error in a type of another package whose definition is not known, and Error contains @lib.T
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn fam(Nat) -> Type
+            #|
+            #|pub fn mk((Error) -> Prop) -> fam(0)
+            #|
+            #|pub fn get(fam(0), Error) -> Prop
+            #|
+            #|pub fn get_mk(q : (Error) -> Prop, e : Error) -> get(mk(q), e) === q(e)
+          ),
+          (
+            #|struct T0 { q : (Error) -> Prop }
+            #|pub fn fam(n : Nat) -> Type { T0 }
+            #|pub fn mk(q : (Error) -> Prop) -> fam(0) { { q, } }
+            #|pub fn get(t : fam(0), e : Error) -> Prop { (t.q)(e) }
+            #|pub lemma get_mk(q : (Error) -> Prop, e : Error) -> get(mk(q), e) === q(e) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|suberror E { E(@lib.fam(0)) }
+        #|fn up(t : @lib.fam(0)) -> Error { try { raise E(t) } catch { e => e } }
+        #|enum R(e : Error) : Prop { MkR(t : @lib.fam(0), h : e === up(t), n : (@lib.get(t, e)) -> False) }
+        #|let r : @lib.fam(0) = @lib.mk((e) => R(e))
+        #|lemma cast(A : Prop, B : Prop, e : A === B, a : A) -> B { match e { Refl => a } }
+        #|lemma inj(t : @lib.fam(0), h : up(r) === up(t)) -> r === t { match h { Refl => Refl } }
+        #|lemma step(t : @lib.fam(0), h : r === t) -> R(up(r)) === @lib.get(t, up(r)) { match h { Refl => @lib.get_mk((e) => R(e), up(r)).sym() } }
+        #|lemma no(y : R(up(r))) -> False { match y { MkR(t, h, n) => n(cast(R(up(r)), @lib.get(t, up(r)), step(t, inj(t, h)), y)) } }
+        #|lemma yes() -> R(up(r)) { MkR(r, Refl, (g) => no(cast(@lib.get(r, up(r)), R(up(r)), @lib.get_mk((e) => R(e), up(r)), g))) }
+        #|lemma bad() -> False { no(yes()) }
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:129: error: type mismatch
+      #|  expected: R(up(r)) === @lib.get(r, up(r))
+      #|  actual:   R(up(r)) === @lib.get(@lib.mk((x0) => R(x0)), up(r))
+    ),
+  )
+}
+
+///|
+test "safe, attack: methods that two imported packages define" {
+  inspect(
+    imports(
+      [
+        (
+          "l1",
+          (
+            #|package "u/geo/l1"
+            #|
+            #|pub fn Nat::val(n : Nat) -> Nat
+          ),
+          (
+            #|pub fn Nat::val(n : Nat) -> Nat { 0 }
+          ),
+        ),
+        (
+          "l2",
+          (
+            #|package "u/geo/l2"
+            #|
+            #|pub fn Nat::val(n : Nat) -> Nat
+          ),
+          (
+            #|pub fn Nat::val(n : Nat) -> Nat { 1 }
+          ),
+        ),
+        (
+          "b",
+          (
+            #|package "u/geo/b"
+            #|
+            #|pub struct W {
+            #|  p : Nat::val(0) === 0
+            #|}
+            #|
+            #|pub fn w() -> Option[W]
+          ),
+          (
+            #|pub struct W { p : Nat::val(0) === 0 }
+            #|pub fn w() -> Option[W] { match Nat::deq(Nat::val(0), 0) { Yes(p) => Some({ p, }); No(_) => None } }
+          ),
+        ),
+        (
+          "c",
+          (
+            #|package "u/geo/c"
+            #|
+            #|pub struct W {
+            #|  p : Nat::val(0) === 1
+            #|}
+            #|
+            #|pub fn w() -> Option[W]
+          ),
+          (
+            #|pub struct W { p : Nat::val(0) === 1 }
+            #|pub fn w() -> Option[W] { match Nat::deq(Nat::val(0), 1) { Yes(p) => Some({ p, }); No(_) => None } }
+          ),
+        ),
+      ],
+      (
+        #|struct Bad { p : (0 : Nat) === 1 }
+        #|let bad : Option[Bad] = match @b.w() { Some(x) => match @c.w() { Some(y) => Some({ p: x.p.sym().trans(y.p) })
+        #|  None => None }
+        #|  None => None }
+        #|fn main { match bad { Some(b) => match b.p { }
+        #|  None => println("none") } }
+      ),
+    ),
+    content=(
+      #|b.mbtpp:1:20: error: Nat::val cannot be imported: the interface (.mbti) of its package does not say what it is (the packages u/geo/l1 and u/geo/l2 both define it)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "l1",
+          (
+            #|package "u/geo/l1"
+            #|
+            #|pub fn Array::hd0(xs : Array[Nat]) -> Nat
+          ),
+          (
+            #|pub fn Array::hd0(xs : Array[Nat]) -> Nat { xs[0] }
+          ),
+        ),
+        (
+          "l2",
+          (
+            #|package "u/geo/l2"
+            #|
+            #|pub fn Array::hd0(xs : Array[Nat]) -> Nat
+          ),
+          (
+            #|pub fn Array::hd0(xs : Array[Nat]) -> Nat { 0 }
+          ),
+        ),
+      ],
+      (
+        #|fn t(xs : Array[Nat]) -> Unit {
+        #|  let a = xs.hd0()
+        #|  xs[0] = 1
+        #|  let b = xs.hd0()
+        #|  let p : a === b = Refl
+        #|  match Nat::deq(a, b) { Yes(_) => println("equal"); No(n) => match n(p) { } }
+        #|}
+        #|fn main { t([0]) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:14: error: Array::hd0 cannot be imported: the interface (.mbti) of its package does not say what it is (the packages u/geo/l1 and u/geo/l2 both define it)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+test "safe, attack: levels of the defaults in interfaces" {
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn f(x~ : Prop = ((P : Prop, k : (b : Type(0), up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> b, down : (b) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop), inv : (x : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> down(up(x)) === x) -> P) -> P)) -> Prop
+            #|
+            #|pub struct W {
+            #|  p : f()
+            #|  q : (P : Prop, h : f(x=P)) -> P
+            #|}
+            #|
+            #|pub fn w() -> W
+          ),
+          (
+            #|pub fn f(x~ : Prop = ((P : Prop, k : (b : Type(1), up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> b, down : (b) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop), inv : (x : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> down(up(x)) === x) -> P) -> P)) -> Prop { x }
+            #|pub struct W { p : f(); q : (P : Prop, h : f(x=P)) -> P }
+            #|pub fn w() -> W { { p: (P, k) => k(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop), (x) => x, (x) => x, (x) => Refl), q: (P, h) => h } }
+          ),
+        ),
+      ],
+      (
+        #|struct R { c : Type; up : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop) -> c; down : (c) -> (X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop; inv : (x : (X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop) -> down(up(x)) === x }
+        #|fn tau(r : R, t : ((r.c) -> Prop) -> Prop) -> r.c { (r.up)((X) => (f) => (p) => t((x) => p(f((r.down)(x)(X)(f))))) }
+        #|fn sigma(r : R, s : r.c) -> ((r.c) -> Prop) -> Prop { (r.down)(s)(r.c)((t) => tau(r, t)) }
+        #|fn omega(r : R) -> r.c { tau(r, (p) => (x : r.c) -> (sigma(r, x)(p)) -> p(x)) }
+        #|fn delta(r : R, y : r.c) -> Prop { ((p : (r.c) -> Prop) -> (sigma(r, y)(p)) -> p(tau(r, sigma(r, y)))) -> False }
+        #|lemma st(r : R, t : ((r.c) -> Prop) -> Prop, p : (r.c) -> Prop) -> sigma(r, tau(r, t))(p) === t((b) => p(tau(r, sigma(r, b)))) {
+        #|  Id::cong((u : (X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop) => u(r.c)((t) => tau(r, t))(p), (r.inv)((X) => (f) => (p) => t((x) => p(f((r.down)(x)(X)(f))))))
+        #|}
+        #|lemma cast(A : Prop, B : Prop, e : A === B, a : A) -> B { match e { Refl => a } }
+        #|lemma castr(A : Prop, B : Prop, e : A === B, b : B) -> A { match e { Refl => b } }
+        #|lemma lem0(r : R, p : (r.c) -> Prop, h : (x : r.c) -> (sigma(r, x)(p)) -> p(x)) -> p(omega(r)) {
+        #|  h(omega(r))(castr(sigma(r, omega(r))(p), (x : r.c) -> (sigma(r, x)((b) => p(tau(r, sigma(r, b))))) -> p(tau(r, sigma(r, x))), st(r, (p) => (x : r.c) -> (sigma(r, x)(p)) -> p(x), p),
+        #|    (x) => (k) => h(tau(r, sigma(r, x)))(castr(sigma(r, tau(r, sigma(r, x)))(p), sigma(r, x)((b) => p(tau(r, sigma(r, b)))), st(r, sigma(r, x), p), k))))
+        #|}
+        #|lemma lem2(r : R, d : (p : (r.c) -> Prop) -> (sigma(r, omega(r))(p)) -> p(tau(r, sigma(r, omega(r))))) -> False {
+        #|  lem0(r, (y) => delta(r, y), (x) => (h2) => (h3) => h3((y) => delta(r, y))(h2)((p) => (h) => h3((y) => p(tau(r, sigma(r, y))))(cast(sigma(r, tau(r, sigma(r, x)))(p), sigma(r, x)((b) => p(tau(r, sigma(r, b)))), st(r, sigma(r, x), p), h))))(d)
+        #|}
+        #|lemma paradox(r : R) -> False {
+        #|  lem2(r, (p) => (h) => lem0(r, (y) => p(tau(r, sigma(r, y))), cast(sigma(r, omega(r))(p), (x : r.c) -> (sigma(r, x)((b) => p(tau(r, sigma(r, b))))) -> p(tau(r, sigma(r, x))), st(r, (p) => (x : r.c) -> (sigma(r, x)(p)) -> p(x), p), h)))
+        #|}
+        #|lemma small() -> ((P : Prop, k : (b : Type(0), up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> b, down : (b) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop), inv : (x : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> down(up(x)) === x) -> P) -> P) { (@lib.w().q)(((P : Prop, k : (b : Type(0), up : (((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> b, down : (b) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop), inv : (x : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> down(up(x)) === x) -> P) -> P), @lib.w().p) }
+        #|lemma bad() -> False { small()(False, (c, up, down, inv) => paradox({ c, up, down, inv })) }
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:22:1: error: small uses @lib.f, which cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other universe levels: its type there is (x : Prop) -> Prop)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn h(y : Nat) -> Nat
+            #|pub fn k(y : Nat, x~ : Nat = h(y)) -> Nat
+          ),
+          (
+            #|pub fn h(y : Nat) -> Nat { y }
+            #|pub fn k(y : Nat, x~ : Nat = h(y)) -> Nat { x }
+          ),
+        ),
+      ],
+      (
+        #|let a : Nat = @lib.k(1)
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe: levels, names and types of interfaces" {
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(all) enum Has.{u} : Prop {
+            #|  MkHas(b : Type(u))
+            #|}
+            #|
+            #|pub fn f(Nat) -> Nat
+          ),
+          (
+            #|pub(all) enum Has.{u} : Prop { MkHas(b : Type(u)) }
+            #|pub fn f(x : Nat) -> Nat { x }
+          ),
+        ),
+      ],
+      (
+        #|lemma l() -> @lib.Has.{1} { @lib.Has::MkHas(Type(0)) }
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(all) enum Has.{u} : Type(u + 1) {
+            #|  MkHas(b : Type(u))
+            #|}
+            #|
+            #|pub fn f(Nat) -> Nat
+          ),
+          (
+            #|pub(all) enum Has.{u} : Type(u + 1) { MkHas(b : Type(u)) }
+            #|pub fn f(x : Nat) -> Nat { x }
+          ),
+        ),
+      ],
+      (
+        #|fn l() -> @lib.Has.{1} { @lib.Has::MkHas(Type(0)) }
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn Fam(Bool) -> Type
+            #|
+            #|pub fn mk(Nat) -> Fam(true)
+          ),
+          (
+            #|pub fn Fam(b : Bool) -> Type { if b { Nat } else { Bool } }
+            #|pub fn mk(n : Nat) -> Fam(true) { n }
+          ),
+        ),
+      ],
+      (
+        #|let x : @lib.Fam(true) = @lib.mk(3)
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn f_super(x~ : Nat = 0) -> Nat
+            #|
+            #|pub struct W {
+            #|  p : f_super() === 0
+            #|}
+            #|
+            #|pub fn w() -> W
+          ),
+          (
+            #|pub fn f_super(x~ : Nat = 0) -> Nat { x }
+            #|pub struct W { p : f_super() === 0 }
+            #|pub fn w() -> W { { p: Refl } }
+          ),
+        ),
+      ],
+      (
+        #|lemma l() -> @lib.f_super() === 0 { @lib.w().p }
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|ok
     ),
   )
 }

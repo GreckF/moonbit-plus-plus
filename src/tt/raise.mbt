@@ -34,7 +34,7 @@ fn delayed_app(f : Val, a : Val, i : Icit) -> Val {
 }
 
 ///|
-let raises_cache : Map[String, Bool] = @percheck.map()
+let raises_cache : Map[String, Bool] = @percheck.names()
 
 ///|
 /// Does the result type `t` of a function say that a call may not give a

@@ -32,10 +32,10 @@ fn prune_prelude(decls : Array[@parser.Decl]) -> Unit {
 }
 
 ///|
-/// The functions of the Prelude that the package replaces and that the rest
-/// of the Prelude still uses: under another name. (Its proofs are about
-/// its own functions: with a `==` of the package on `Int`, `Int::eq_sound`
-/// would prove `0 === 1`.)
+/// The functions of the Prelude (and of the imported packages) that the package
+/// replaces and that the rest of them still uses: under another name. (The
+/// proofs of the Prelude are about its own functions: with a `==` of the
+/// package on `Int`, `Int::eq_sound` would prove `0 === 1`.)
 let kept_fns : Map[String, String] = @percheck.map()
 
 ///|
@@ -63,15 +63,7 @@ pub fn nat_native(n : String) -> (String, Int32)? {
 let kept_suffix : String = "$prelude"
 
 ///|
-fn[V] move_key(from : String, to : String, m : Map[String, V]) -> Unit {
-  if m.get(from) is Some(v) {
-    m.set(to, v)
-    m.remove(from)
-  }
-}
-
-///|
-/// Keep the Prelude's functions that the package replaces (`kept_fns`).
+/// Keep the functions that the package replaces (`kept_fns`).
 fn keep_prelude_fns(decls : Array[@parser.Decl]) -> Unit {
   let names : Map[String, Bool] = Map([])
   for d in decls {
@@ -121,22 +113,21 @@ fn keep_prelude_fns(decls : Array[@parser.Decl]) -> Unit {
   }
   for g, k in kept_fns {
     let e = globals[g]
-    globals.remove(g)
+    @percheck.rename(g, k)
     entry(k, e)
-    global_files.set(k, "<prelude>")
-    move_key(g, k, raw_bodies)
-    move_key(g, k, marked_bodies)
-    move_key(g, k, unfold_modes)
-    move_key(g, k, unfold_deps)
-    move_key(g, k, call_sites)
-    move_key(g, k, not_structural)
-    move_key(g, k, total_fns)
-    move_key(g, k, partial_fns)
-    move_key(g, k, level_params)
-    move_key(g, k, level_params_written)
-    move_key(g, k, effect_globals)
-    move_key(g, k, raises_cache)
-    st.labels.remove(g)
+  }
+  let kept = (n : String) => kept_fns.get(n).unwrap_or(n)
+  for g, ns in unfold_deps {
+    unfold_deps.set(g, ns.map(kept))
+  }
+  for g, ls in st.labels {
+    st.labels.set(
+      g,
+      ls.map(l => if l is LDefault(x, f) { LDefault(x, kept(f)) } else { l }),
+    )
+  }
+  for c, pc in path_cons {
+    path_cons.set(c, { ..pc, faces: pc.faces.map(f => (go(f.0), go(f.1))), })
   }
   for g in raw_bodies.keys().collect() {
     raw_bodies.set(g, go(raw_bodies[g]))
@@ -144,7 +135,9 @@ fn keep_prelude_fns(decls : Array[@parser.Decl]) -> Unit {
   for g in marked_bodies.keys().collect() {
     marked_bodies.set(g, go(marked_bodies[g]))
   }
+  // (made from the types)
   constants.clear()
+  tele_cache.clear()
 }
 
 ///|
@@ -302,12 +295,7 @@ fn remove_globals(removed : Map[String, Bool]) -> Unit {
     }
   }
   for g in removed.keys() {
-    globals.remove(g)
-    mbt_types.remove(g)
-    st.traits.remove(g)
-    st.instances.remove(g)
-    st.instance_heads.remove(g)
-    st.labels.remove(g)
+    @percheck.forget(g)
   }
   let keep = (xs : Array[String]) => xs.filter(x => !removed.contains(x))
   for k, v in st.cons_by_short {
@@ -321,6 +309,9 @@ fn remove_globals(removed : Map[String, Bool]) -> Unit {
   }
   for k, v in st.instance_heads {
     st.instance_heads.set(k, keep(v))
+  }
+  for k, v in st.impl_sigs {
+    st.impl_sigs.set(k, keep(v))
   }
 }
 

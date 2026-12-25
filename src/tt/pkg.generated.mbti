@@ -295,6 +295,7 @@ pub fn CPat::to_repr(Self) -> @debug.Repr
 pub(all) struct CallEffects {
   acts : Bool
   reads : Bool
+  open : Bool
 }
 
 pub(all) struct Clause {
@@ -339,6 +340,11 @@ pub(all) struct ConInfo {
   nparams : Int32
   nargs : Int32
   nimpl : Int32
+}
+
+pub(all) struct Contents {
+  closures : Bool
+  errors : Bool
 }
 
 pub(all) struct Cxt {
@@ -479,6 +485,7 @@ pub(all) struct Meaning {
   levels : Array[String]
   abstract_arity : Int32?
   effects : CallEffects
+  contents : Contents
   problem : String?
 }
 

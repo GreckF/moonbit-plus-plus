@@ -30,6 +30,7 @@ pub(all) struct Meaning {
   /// may take it for an abstract type (`is_plain_type`).
   abstract_arity : Int32?
   effects : CallEffects
+  contents : Contents
   /// Why no other package can use it.
   problem : String?
 }
@@ -41,22 +42,35 @@ pub(all) struct CallEffects {
   acts : Bool
   /// It may give another value each time, or a closure that does.
   reads : Bool
+  /// It does so if the methods of the instances it is given do (`Purity`).
+  open : Bool
+}
+
+///|
+/// What the values of a type of another package contain, or of the types that
+/// a function of another package gives: what one who does not see its
+/// definition must know of it.
+pub(all) struct Contents {
+  /// Closures whose calls may give different values, apart from those in the
+  /// values of its type parameters.
+  closures : Bool
+  /// `Error`, which may contain any type.
+  errors : Bool
 }
 
 ///|
 /// The items of the imported interfaces that safe packages cannot use, and
-/// why. Cleared by `load_imports`.
-let unusable : Map[String, String] = Map([])
+/// why.
+let unusable : Map[String, String] = @percheck.names()
 
 ///|
-/// What the functions of the imported packages do when they are called, as
-/// their packages say; anything for the others. Cleared by `load_imports`.
-let foreign_effects : Map[String, CallEffects] = Map([])
+/// What the items of the interfaces mean, as their packages say.
+let foreign : Map[String, Meaning] = @percheck.names()
 
 ///|
 /// The functions whose type got an effect variable from `auto_effects`, and
 /// its place among the parameters. Interfaces do not say it.
-let auto_effect_vars : Map[String, Int32] = @percheck.map()
+let auto_effect_vars : Map[String, Int32] = @percheck.names()
 
 ///|
 /// What the definitions of the package just checked, which is at `path`, mean,
@@ -97,6 +111,7 @@ pub fn package_meanings(path : String) -> Map[String, Meaning] {
     out.set(name(n), {
       ..m,
       effects: call_effects(n),
+      contents: contents(n),
       parts: rename(m.parts),
       leveled: rename(m.leveled),
     })
@@ -126,10 +141,9 @@ fn meaning(n : String) -> Meaning {
   if !(g.kind is GData(_)) {
     shape.push(("labelled parameters", show_labels(labels)))
   }
-  for l in labels {
-    if l is LDefault(x, helper) &&
-      globals.get(helper) is Some({ kind: GFunc(Some(b), _, _), .. }) {
-      parts.set("the default of " + x, b)
+  for x in default_helpers(n) {
+    if globals.get(x.1) is Some({ kind: GFunc(Some(b), _, _), .. }) {
+      parts.set("the default of " + x.0, b)
     }
   }
   let leveled = leveled_parts(n, g.kind)
@@ -161,7 +175,8 @@ fn meaning(n : String) -> Meaning {
     } else {
       None
     },
-    effects: { acts: true, reads: true, },
+    effects: { acts: true, reads: true, open: true, },
+    contents: { closures: true, errors: true, },
     problem,
   }
 }
@@ -208,12 +223,8 @@ fn data_meaning(
     di.cons.map(c => {
       match con_info(c) {
         Some(ci) =>
-          short_name(c) +
-          "/" +
-          ci.nargs.to_string() +
-          "/" +
-          ci.nimpl.to_string()
-        None => short_name(c)
+          own_name(c) + "/" + ci.nargs.to_string() + "/" + ci.nimpl.to_string()
+        None => own_name(c)
       }
     }),
   )
@@ -225,12 +236,12 @@ fn data_meaning(
   for c in di.cons {
     guard globals.get(c) is Some(g) else { continue }
     match unboxed(g.ty, di.nparams, boxes) {
-      Some(t) => parts.set(short_name(c), t)
+      Some(t) => parts.set(own_name(c), t)
       None =>
         problem = Some("the type of one of its fields mentions a `mut` field")
     }
     if globals.get(path_wrapper(c)) is Some(g) {
-      parts.set("the ends of " + short_name(c), g.ty)
+      parts.set("the ends of " + own_name(c), g.ty)
     }
   }
   problem
@@ -243,10 +254,26 @@ fn leveled_parts(n : String, kind : GKind) -> Map[String, Tm] {
   let out : Map[String, Tm] = Map([])
   guard kentries.get(n) is Some(e) else { return out }
   out.set("type", explicit_levels(e.ty))
+  for x in default_helpers(n) {
+    if kentries.get(x.1) is Some({ body: Some(b), levels, .. }) {
+      // (its own levels, by their places)
+      let own = levels.mapi((k, _) => {
+        level_var(LParam(x.0 + "$" + k.to_string()))
+      })
+      out.set(
+        "the default of " + x.0,
+        subst_levels(explicit_levels(b), levels, own),
+      )
+    }
+  }
   match kind {
     GFunc(_, _, k) =>
-      if ends_in_type(e.ty, k) && e.body is Some(b) {
-        out.set("definition", explicit_levels(b))
+      if e.body is Some(b) {
+        if n.has_prefix("impl$") {
+          supertrait_instances(explicit_levels(b), out)
+        } else if ends_in_type(e.ty, k) {
+          out.set("definition", explicit_levels(b))
+        }
       }
     GData(di) => {
       let boxes = di.fields
@@ -255,16 +282,26 @@ fn leveled_parts(n : String, kind : GKind) -> Map[String, Tm] {
       for c in di.cons {
         if kentries.get(c) is Some(e) &&
           unboxed(explicit_levels(e.ty), di.nparams, boxes) is Some(t) {
-          out.set(short_name(c), t)
+          out.set(own_name(c), t)
         }
         if kentries.get(path_wrapper(c)) is Some(e) {
-          out.set("the ends of " + short_name(c), explicit_levels(e.ty))
+          out.set("the ends of " + own_name(c), explicit_levels(e.ty))
         }
       }
     }
     _ => ()
   }
   out
+}
+
+///|
+/// The labelled parameters of `n` that have a default, with the functions
+/// that compute it.
+fn default_helpers(n : String) -> Array[(String, String)] {
+  st.labels
+  .get(n)
+  .unwrap_or([])
+  .filter_map(l => if l is LDefault(x, f) { Some((x, f)) } else { None })
 }
 
 ///|
@@ -351,19 +388,90 @@ fn drop_pure_rows(t : Tm) -> Tm {
 ///|
 /// What calling `n` may do, for the packages that do not see its body.
 fn call_effects(n : String) -> CallEffects {
-  if foreign_effects.get(n) is Some(e) {
-    return e
+  if foreign.get(n) is Some(m) {
+    return m.effects
   }
+  let p = purity_of(n)
   {
     acts: reaches_prim(n, acting_globals, acts),
+    open: p.open,
     reads: reads_state(n) ||
-    purity_of(n) != pure ||
+    p.captures ||
+    p.reads ||
+    p.unknown ||
     (
       globals[n].kind is GFunc(_, _, _) &&
       !n.has_prefix("impl$") &&
       gives_closure(n)
     ),
   }
+}
+
+///|
+/// What is in the values of the type `n` (or that `n` gives).
+fn contents(n : String) -> Contents {
+  if foreign.get(n) is Some(m) {
+    return m.contents
+  }
+  { closures: type_holds_closure(n), errors: mentions_error(n), }
+}
+
+///|
+/// Does the type `n` hold closures, whatever its parameters are?
+fn type_holds_closure(n : String) -> Bool {
+  let mut ty = force(globals[n].vty)
+  let sp : Spine = []
+  while ty is VPi(_, i, _, a, cl) {
+    // (for the parameters, a type that holds none)
+    guard force(a) is VU(_) else { return true }
+    let unit = VData("Unit", [])
+    sp.push((unit, i))
+    ty = force(inst(cl, unit))
+  }
+  !(data_info(n) is Some(_)) || holds_closure(VData(n, sp))
+}
+
+///|
+/// Do the definition of `n` and what it uses mention `Error`?
+fn mentions_error(n : String) -> Bool {
+  let seen : Map[String, Bool] = Map([(n, true)])
+  let todo = [n]
+  while todo.pop() is Some(m) {
+    if m == "Error" {
+      return true
+    }
+    if foreign.get(m) is Some(f) {
+      if f.contents.errors {
+        return true
+      }
+      continue
+    }
+    for k in global_uses(m) {
+      if !seen.contains(k) {
+        seen.set(k, true)
+        todo.push(k)
+      }
+    }
+  }
+  false
+}
+
+///|
+/// The globals that the definition `n` mentions.
+fn global_uses(n : String) -> Array[String] {
+  guard globals.get(n) is Some(g) else { return [] }
+  let used : Map[String, Bool] = Map([])
+  collect_globals(g.ty, used)
+  match g.kind {
+    GFunc(Some(b), _, _) => collect_globals(b, used)
+    GData(di) =>
+      for c in di.cons {
+        used.set(c, true)
+      }
+    GCon(ci) => used.set(ci.data, true)
+    _ => ()
+  }
+  used.keys().to_array()
 }
 
 ///|
@@ -412,25 +520,37 @@ fn implicit_levels(t : Tm) -> Tm {
 
 ///|
 /// The path of the package that an import alias means (also for the packages
-/// that the interfaces mention). Cleared by `load_imports`.
-let import_paths : Map[String, String] = Map([])
+/// that the interfaces mention).
+let import_paths : Map[String, String] = @percheck.map()
 
 ///|
 /// Which package the imported globals come from whose names do not say it:
-/// the instances, and the methods of the types of other packages. Cleared by
-/// `load_imports`.
-let imported_from : Map[String, String] = Map([])
+/// the instances, and the methods of the types of other packages.
+let imported_from : Map[String, String] = @percheck.names()
 
 ///|
-/// `n` is imported from the package `path`. (`""`: it is not known which one
-/// a use of `n` means.)
-fn imported_name(n : String, path : String) -> Unit {
-  if !n.has_prefix("@") {
-    let twice = imported_from.contains(n) ||
-      globals.contains(n) ||
-      st.thunks.contains(n)
-    imported_from.set(n, if twice { "" } else { path })
+/// Does `n`, here, mean the item `n` of the interface of the package `path`?
+/// The names that do not say their package, those of the methods of the types
+/// of other packages, may be taken: by the Prelude, or by a package imported
+/// before (then nobody knows which of the two is used).
+fn takes_name(n : String, path : String) -> Bool {
+  if n.has_prefix("@") {
+    return true
   }
+  let other = imported_from.get(n)
+  if other == Some(path) {
+    return true
+  }
+  if other is None && !globals.contains(n) && !st.thunks.contains(n) {
+    imported_from.set(n, path)
+    return true
+  }
+  // (no `full_name` means it)
+  imported_from.set(n, "")
+  if other is Some(p) && p != "" {
+    unusable.set(n, "the packages " + p + " and " + path + " both define it")
+  }
+  false
 }
 
 ///|
@@ -613,6 +733,8 @@ fn compare_levels(
         }
       }
   }
+  // (the package may replace what was checked)
+  @percheck.kernel.reset()
 }
 
 ///|
@@ -623,7 +745,7 @@ fn same_levels(
   m : Meaning,
   aliases : Map[String, String],
 ) -> Bool raise ElabError {
-  k_definitions([x])
+  k_definitions([x, ..default_helpers(x).map(d => d.1)])
   let is_data = elab_globals[x].kind is GData(_)
   let e = kentries[x]
   guard !m.leveled.is_empty() &&
@@ -666,19 +788,7 @@ fn check_uses_of_imports() -> Unit raise ElabError {
           show_def(n) + " uses " + show_def(m) + ", which" + cannot_import(why),
         )
       }
-      guard globals.get(m) is Some(g) else { continue }
-      let used : Map[String, Bool] = Map([])
-      collect_globals(g.ty, used)
-      match g.kind {
-        GFunc(Some(b), _, _) => collect_globals(b, used)
-        GData(di) =>
-          for c in di.cons {
-            used.set(c, true)
-          }
-        GCon(ci) => used.set(ci.data, true)
-        _ => ()
-      }
-      for u in used.keys() {
+      for u in global_uses(m) {
         if !seen.contains(u) {
           seen.set(u, true)
           todo.push(u)

@@ -12,12 +12,12 @@
 
 ///|
 /// The definitions in the order in which they got their bodies.
-let def_order : Array[String] = @percheck.array()
+let def_order : Array[String] = @percheck.name_list()
 
 ///|
 /// The definitions whose types are being checked together (they mention each
 /// other).
-let kgroup : Array[String] = @percheck.array()
+let kgroup : Array[String] = @percheck.kernel.array()
 
 ///|
 /// The type of the global `n` as elaborated.
@@ -266,7 +266,7 @@ fn k_group_types(
       }
     }
     if elab_globals[n].kind is GData(di) && cubical() {
-      in_def(n, () => small_indices(c, di, t))
+      in_def(n, () => small_indices(c, n, di, t))
     }
     types.set(n, t)
     set_global(n, { ..elab_globals[n], ty: t, vty: eval([], t), })
@@ -513,21 +513,43 @@ fn builtin_level(c : Cxt, ty : Tm) -> Unit raise ElabError {
 }
 
 ///|
-/// With univalence, a proposition is not less than its proofs: the equations
-/// in a universe are the equivalences of its types. So the types of the
-/// indices of a proposition have to be in `Type` (Coq's `-indices-matter`),
-/// or it would have copies of larger types. No index is in `PreType`: matches
-/// and transport move the elements of a datatype along its indices.
-fn small_indices(c : Cxt, di : DataInfo, ty : Tm) -> Unit raise ElabError {
+/// With univalence, a datatype is not less than its indices: the equations in a
+/// universe are the equivalences of its types, and an element of `D(x)` can be
+/// moved to `D(y)` along any of them, which it remembers. So a datatype has to be
+/// in the universes of the types of its indices (Coq's `-indices-matter`), or it
+/// would have copies of larger types; a proposition, which would be in any,
+/// has to have indices in `Type`. No index is in `PreType`: matches and
+/// transport move the elements of a datatype along its indices.
+fn small_indices(
+  c : Cxt,
+  d : String,
+  di : DataInfo,
+  ty : Tm,
+) -> Unit raise ElabError {
   let mut c = c
   let mut t = ty
+  let res = pi_result(ty)
   for k = 0; k < di.nparams + di.nindices; k = k + 1 {
     guard t is Pi(x, _, _, a, b) else { return }
     if k >= di.nparams {
       let (_, s) = k_sort(c, a)
+      let names = c.names
       k_no_pre(c, s, "an index of a datatype")
-      if s is KType(l) && di.is_prop && cubical_level.val == 1 {
-        k_unify(c, VU(level_zero), VU(l))
+      match (s, res) {
+        _ if cubical_level.val != 1 => ()
+        (KType(l), U(l2)) =>
+          require_below(l, l2, () => {
+            k_base(d) +
+            " has an index of type " +
+            show_tm(names, map_levels(a, l => l.known())) +
+            ", which is in " +
+            show_universe(l.known()) +
+            ", so it cannot be in " +
+            show_universe(l2.known()) +
+            " (with cubical, it has copies of the equations between the indices)"
+          })
+        (KType(l), _) => k_unify(c, VU(level_zero), VU(l))
+        _ => ()
       }
     }
     c = c.bind(x, c.eval(a))
@@ -569,6 +591,7 @@ fn k_constructor(
   let res = pi_result(d2)
   while t is Pi(x, i, g, a, b) {
     let (a, s) = k_sort(c, a)
+    let names = c.names
     match (s, res) {
       // the dimensions of a path constructor
       _ if a is Global("%I") && is_path_con(con) && only_dimensions(b) => ()
@@ -580,7 +603,7 @@ fn k_constructor(
           short_name(con) +
           " takes " +
           (if x == "_" { "" } else { x + " : " }) +
-          show_tm(c.names, map_levels(a, l => l.known())) +
+          show_tm(names, map_levels(a, l => l.known())) +
           ", which is in " +
           show_universe(l.known()) +
           ", so " +
@@ -664,7 +687,7 @@ fn k_cxt(n : String) -> Cxt {
 
 ///|
 /// The definition being checked.
-let kcurrent : Ref[String] = @percheck.cell("")
+let kcurrent : Ref[String] = @percheck.kernel.cell("")
 
 ///|
 /// Errors of the kernel are at the definition `n`.
@@ -853,7 +876,7 @@ fn reachable(names : Array[String]) -> Map[String, Bool] {
 
 ///|
 /// The globals of the kernel, when it does not run.
-let kernel_globals : Map[String, GEntry] = @percheck.map()
+let kernel_globals : Map[String, GEntry] = @percheck.kernel.map()
 
 ///|
 /// Check the definitions of the package.

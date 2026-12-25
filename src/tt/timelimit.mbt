@@ -13,7 +13,7 @@ pub let default_time_limit : Ref[Int32] = Ref(30)
 
 ///|
 /// `#timelimit` of declarations, by global name (`None`: no limit).
-let time_limits : Map[String, Int32?] = @percheck.map()
+let time_limits : Map[String, Int32?] = @percheck.names()
 
 ///|
 priv struct TimeFrame {

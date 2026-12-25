@@ -110,7 +110,7 @@ pub fn force(v : Val) -> Val {
 
 ///|
 /// The values of the global constants, with the time when they were computed.
-let constants : Map[String, (Val, Int32)] = @percheck.map()
+let constants : Map[String, (Val, Int32)] = @percheck.names()
 
 ///|
 /// The value of the global constant `n`, whose definition is `body`. It is

@@ -11,7 +11,7 @@
 ///|
 /// The functions of the Prelude that may not return a value, found by the
 /// kernel.
-let kpartial : Map[String, Bool] = @percheck.map()
+let kpartial : Map[String, Bool] = @percheck.kernel.map()
 
 ///|
 /// The primitives that always return a value of their result type, whatever
@@ -30,7 +30,7 @@ fn may_not_return(n : String) -> Bool {
   match elab_globals.get(n) {
     // (the package of a function checks that its type is inhabited)
     Some({ kind: GPrim(p, _), .. }) =>
-      p != "%axiom" && !is_total_prim(n) && !foreign_effects.contains(n)
+      p != "%axiom" && !is_total_prim(n) && !foreign.contains(n)
     // a function of an imported package
     Some({ kind: GFunc(None, _, _), .. }) => !raw_bodies.contains(n)
     _ => false
@@ -91,7 +91,7 @@ fn show_partial(n : String) -> String {
 ///|
 /// The variables (a function, and a level in its body) that show that some
 /// type is inhabited. The term does not mention them, but it needs them.
-let hypotheses : Map[(String, Int32), Bool] = @percheck.map()
+let hypotheses : Map[(String, Int32), Bool] = @percheck.kernel.map()
 
 ///|
 /// `n$m` is `n`, translated (ctl.mbt).

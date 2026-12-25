@@ -61,18 +61,35 @@ fn k_partial(
 }
 
 ///|
+/// Where the face `dom` (`IsOne(phi)`) is true, one of the clauses of a system
+/// is: `covered` is.
+fn k_covered(c : Cxt, dom : Val, covered : Val) -> Unit raise ElabError {
+  guard force(dom) is VData("%IsOne", [(phi, _)]) else {
+    c.fail("a system against a function of " + c.show(dom))
+  }
+  for f in faces_of(phi) {
+    if restrict(c, f) is Some(c2) && !is_i1(c2.subst(covered)) {
+      c.fail("the system has no case for " + c.show(dom))
+    }
+  }
+}
+
+///|
 /// The system `[face => u, ..rest]` against `(IsOne(phi)) -> A`: `u` is
-/// checked where its face is true.
+/// checked where its face is true. The clauses before it are for the face
+/// `covered` (`None`: a proof of `phi` is given, which says which clause it
+/// is).
 fn k_system(
   c : Cxt,
   face : Tm,
   u : Tm,
   rest : Tm,
   ty : Val,
+  covered~ : Val? = None,
 ) -> Tm raise ElabError {
   let face = k_check(c, face, interval())
   let phi = c.eval(face)
-  guard force(ty) is VPi(x, i, g, _, cl) else {
+  guard force(ty) is VPi(x, i, g, whole, cl) else {
     c.fail("a system against " + c.show(ty))
   }
   let mut out = u
@@ -82,7 +99,18 @@ fn k_system(
       out = k_check(c2, u, c2.subst(VPi(x, i, g, dom, cl)))
     }
   }
-  let rest = k_check(c, rest, ty)
+  let covered = covered.map(psi => imax(psi, phi))
+  let rest = match rest {
+    Global("%nil") => {
+      if covered is Some(psi) {
+        k_covered(c, whole, psi)
+      }
+      rest
+    }
+    App(App(App(Global("%sys"), f, _), u, _), rest, _) =>
+      k_system(c, f, u, rest, ty, covered~)
+    _ => k_check(c, rest, ty)
+  }
   // the clauses agree where their faces meet
   let u = c.eval(out)
   let mut r = rest

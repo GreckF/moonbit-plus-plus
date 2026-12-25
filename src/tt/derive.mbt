@@ -25,7 +25,7 @@ let mbt_derivable : Array[String] = ["ToJson", "FromJson", "Debug"]
 
 ///|
 /// The MoonBit `derive`s of the `#mbt` types (by MoonBit++ name).
-pub let mbt_derives : Map[String, Array[String]] = @percheck.map()
+pub let mbt_derives : Map[String, Array[String]] = @percheck.names()
 
 ///|
 /// The impls that `derive` makes.

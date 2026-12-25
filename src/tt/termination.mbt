@@ -60,16 +60,16 @@ fn slot_info(part : Part?, ty~ : Val? = None) -> SlotInfo {
 
 ///|
 /// The calls in the body of each function.
-let call_sites : Map[String, Array[CallSite]] = @percheck.map()
+let call_sites : Map[String, Array[CallSite]] = @percheck.names()
 
 ///|
 /// The functions (of the Prelude) whose termination is not checked by the
 /// structural order.
-let not_structural : Map[String, Bool] = @percheck.map()
+let not_structural : Map[String, Bool] = @percheck.names()
 
 ///|
 /// The functions already checked.
-let total_fns : Map[String, Bool] = @percheck.map()
+let total_fns : Map[String, Bool] = @percheck.names()
 
 ///|
 priv struct CallWalk {
@@ -126,7 +126,8 @@ fn may_hold_prop(v : Val, lvl : Int32, seen : Array[String]) -> Bool {
 /// of the value, `(x : A) -> T` where `T` is a datatype or a parameter? Not
 /// when `T` depends on `x` other than in its indices: with an impredicative
 /// `Prop`, `(A : Prop) -> (A) -> A` in a proposition gives back the
-/// proposition itself. Nor, in a proposition, when `A` depends on a
+/// proposition itself. (A field of the datatype itself, `(y : A) -> D[y]`, is
+/// always a part; and numbers, say, do not give a proposition back.) Nor, in a proposition, when `A` depends on a
 /// proposition that the constructor takes: in `Mk(A : Prop, f : (A) -> Q)`,
 /// `A` may be `Q`, and `f` the identity.
 fn fun_field(c : String, k : Int32) -> Bool {
@@ -147,9 +148,14 @@ fn fun_field(c : String, k : Int32) -> Bool {
   let base = ci.nparams + k
   let mut lvl = base
   let mut t = force(a)
+  // the arguments that are plain data: of a closed type without propositions
+  let plain : Array[Int32] = []
   while t is VPi(_, _, _, a, cl) {
     if large.iter().any(l => occurs(lvl, l, a)) {
       return false
+    }
+    if !may_hold_prop(a, lvl, []) && !var_exists(quote(lvl, a), 0, _ => true) {
+      plain.push(lvl)
     }
     t = force(inst(cl, v_var(lvl)))
     lvl = lvl + 1
@@ -161,7 +167,7 @@ fn fun_field(c : String, k : Int32) -> Bool {
     let q = quote(lvl, v)
     let mut ok = true
     for l = base; l < lvl; l = l + 1 {
-      if tm_occurs(q, lvl - 1 - l) {
+      if !plain.contains(l) && tm_occurs(q, lvl - 1 - l) {
         ok = false
       }
     }
@@ -173,7 +179,8 @@ fn fun_field(c : String, k : Int32) -> Bool {
         Some(di) => di.nparams
         None => sp.length()
       }
-      lvl > base && sp.iter().take(np).all(x => local_free(x.0))
+      lvl > base &&
+      (d == ci.data || sp.iter().take(np).all(x => local_free(x.0)))
     }
     VRigid(l, sp) =>
       lvl > base && l < base && sp.iter().all(x => local_free(x.0))

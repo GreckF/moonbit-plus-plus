@@ -4,12 +4,12 @@
 
 ///|
 /// The kernel is running: levels are compared.
-let kernel_on : Ref[Bool] = @percheck.cell(false)
+let kernel_on : Ref[Bool] = @percheck.kernel.cell(false)
 
 ///|
 /// The globals of the elaborator while the kernel is running (it has its
 /// own, whose types and bodies have all their levels).
-let elab_globals : Map[String, GEntry] = @percheck.map()
+let elab_globals : Map[String, GEntry] = @percheck.kernel.map()
 
 ///|
 /// A definition whose type was checked by the kernel.
@@ -26,11 +26,11 @@ priv struct KEntry {
 }
 
 ///|
-let kentries : Map[String, KEntry] = @percheck.map()
+let kentries : Map[String, KEntry] = @percheck.kernel.map()
 
 ///|
 /// The instances: `f.{0, u}` -> (`f`, its levels).
-let kinstances : Map[String, (String, Array[Level])] = @percheck.map()
+let kinstances : Map[String, (String, Array[Level])] = @percheck.kernel.map()
 
 ///|
 /// The definition that `n` is an instance of (or `n` itself).
@@ -279,7 +279,7 @@ priv struct LevelGoal {
 }
 
 ///|
-let level_goals : Array[LevelGoal] = @percheck.array()
+let level_goals : Array[LevelGoal] = @percheck.kernel.array()
 
 ///|
 fn add_level_goal(

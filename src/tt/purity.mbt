@@ -8,8 +8,6 @@
 ///|
 /// May a value of the type `ty` contain a function, of a type that `fun` says
 /// yes to, or something else that `data` says yes to (the name of its type)?
-/// (What has an abstract type is only used by the functions that come with
-/// it.)
 fn type_holds(ty : Val, fun : (Val) -> Bool, data : (String) -> Bool) -> Bool {
   let seen : Map[String, Bool] = Map([])
   // (no variable is at these levels)
@@ -22,7 +20,7 @@ fn type_holds(ty : Val, fun : (Val) -> Bool, data : (String) -> Bool) -> Bool {
         if data_info(d) is Some({ is_prop: true, .. }) {
           return false
         }
-        if data(d) {
+        if data(d) || hides_closure(d) {
           return true
         }
         let key = show_tm([], quote(lvl, t))
@@ -37,7 +35,7 @@ fn type_holds(ty : Val, fun : (Val) -> Bool, data : (String) -> Bool) -> Bool {
         if sp.iter().any(a => go(a.0)) {
           return true
         }
-        guard data_info(d) is Some(di) else { return false }
+        guard data_info(d) is Some(di) else { return true }
         for c in di.cons {
           guard globals.get(c) is Some(g) else { continue }
           let mut cty = force(g.vty)
@@ -57,16 +55,28 @@ fn type_holds(ty : Val, fun : (Val) -> Bool, data : (String) -> Bool) -> Bool {
         }
         false
       }
-      // (an equation may say that a type variable is a type of functions)
-      VRigid(_, _)
-      | VFlex(_, _)
-      | VPrim(_, _, ..)
-      | VGlobal(_, _, ..)
-      | VStuck(_, _, _) => true
-      _ => false
+      // (a value that is a parameter or an index of a type is not in it)
+      VU(_) | VProp | VLit(_) | VCon(_, _) => false
+      // not computed: a type variable (an equation may say that it is a type of
+      // functions), a `match`, a function that gives a type, ..
+      _ => true
     }
   }
   go(ty)
+}
+
+///|
+/// Is `d` a type whose definition is not seen, and which may have closures in
+/// it (apart from those in the values of its parameters)? `Error` contains any
+/// type.
+fn hides_closure(d : String) -> Bool {
+  let d = k_base(d)
+  d == "Error" ||
+  (
+    data_info(d) is Some({ builtin: true, .. }) &&
+    is_foreign(d) &&
+    !(foreign.get(d) is Some({ contents: { closures: false, .. }, .. }))
+  )
 }
 
 ///|
@@ -85,7 +95,12 @@ fn says_something(ty : Val, lvl : Int32) -> Bool {
     VPi(_, _, _, a, cl) =>
       type_holds(a, _ => true, d => {
         match data_info(d) {
-          Some(di) => d == "Array" || (di.cons.is_empty() && !di.builtin)
+          Some(di) =>
+            d == "Array" ||
+            (if di.builtin { is_foreign(d) } else { di.cons.is_empty() }) ||
+            di.fields
+            .unwrap_or([])
+            .any(f => foreign_muts.contains(d + "::" + f))
           None => true
         }
       }) ||
@@ -148,7 +163,7 @@ fn performs(ty : Val) -> Bool {
 ///|
 /// The functions known to use mutable data that they did not make, or not
 /// to.
-let kstate : Map[String, Bool] = @percheck.map()
+let kstate : Map[String, Bool] = @percheck.names()
 
 ///|
 /// May a call of `n` give different values? It is so if it uses arrays,
@@ -181,7 +196,7 @@ fn reads_state(n : String) -> Bool {
           (
             p.has_prefix("@mbt:") &&
             !(global_files.get(m) is Some("<prelude>")) &&
-            !(foreign_effects.get(m) is Some({ reads: false, .. }))
+            !(foreign.get(m) is Some({ effects: { reads: false, .. }, .. }))
           )
       // a constant that has a closure with its own `let mut` variable
       Some({ kind: GFunc(_, _, 0), .. }) if (
@@ -238,23 +253,77 @@ fn runs_unknown_code(c : Cxt, t : Tm) -> Bool {
 }
 
 ///|
-/// Is the instance `v` not known: a trait bound of the function being
-/// checked, or that of a trait object? Its methods may read arrays, or share
-/// variables. (In the elaborator, an instance still to be found is taken to
-/// be known: the kernel looks again.)
-fn open_instance(v : Val) -> Bool {
+/// What is known of an instance.
+priv enum InstState {
+  Known
+  /// It depends on those that the definition being checked is given (its trait
+  /// bounds): who uses the definition knows them.
+  Own
+  Unknown
+}
+
+///|
+fn InstState::worse(self : InstState, other : InstState) -> InstState {
+  match (self, other) {
+    (Unknown, _) | (_, Unknown) => Unknown
+    (Own, _) | (_, Own) => Own
+    _ => Known
+  }
+}
+
+///|
+/// Is the instance `v` known, or a trait bound of the function being checked,
+/// or that of a trait object? Its methods may read arrays, or share variables.
+/// (In the elaborator, an instance still to be found is taken to be known: the
+/// kernel looks again.)
+fn instance_state(v : Val) -> InstState {
   // (the instances of a trait object use the one inside)
   if force_meta(v) is VGlobal(n, _, ..) && n.contains("$&") {
-    return true
+    return Unknown
+  }
+  let given = (sp : Array[(Val, Icit)]) => {
+    sp
+    .iter()
+    .filter(a => a.1 == Inst)
+    .fold(init=InstState::Known, (s, a) => s.worse(instance_state(a.0)))
   }
   match force(v) {
-    VRigid(_, _) | VMatch(_, _, _, _, ..) | VStuck(_, _, _) => true
+    // (its parameters are the first variables)
+    VRigid(l, _) =>
+      if kernel_on.val && is_given_instance(kcurrent.val, l) {
+        Own
+      } else {
+        Unknown
+      }
+    VMatch(_, _, _, _, ..) | VStuck(_, _, _) => Unknown
     VGlobal(n, sp, ..) =>
-      n.has_suffix("::%inst") ||
-      sp.iter().any(a => a.1 == Inst && open_instance(a.0))
-    VCon(_, sp) => sp.iter().any(a => a.1 == Inst && open_instance(a.0))
-    _ => false
+      if n.has_suffix("::%inst") {
+        Unknown
+      } else {
+        given(sp)
+      }
+    VCon(_, sp) => given(sp)
+    _ => Known
   }
+}
+
+///|
+/// Is the parameter `k` of the definition `n` an instance, which who uses `n`
+/// gives?
+fn is_given_instance(n : String, k : Int32) -> Bool {
+  guard k < k_arity(n) && elab_globals.get(k_base(n)) is Some(g) else {
+    return false
+  }
+  tm_result(g.ty, k) is Some(Pi(_, Inst, _, _, _))
+}
+
+///|
+/// What is known of the instances among `args`? `value` gives their values.
+fn instances_state(args : Array[(Tm, Icit)], value : (Tm) -> Val) -> InstState {
+  args
+  .iter()
+  .filter(a => a.1 == Inst)
+  .fold(init=InstState::Known, (s, a) => s.worse(instance_state(value(a.0))))
 }
 
 ///|
@@ -269,7 +338,7 @@ fn calls_open_instance(
   let mut call = false
   for a in args {
     match a.1 {
-      Inst => open = open || open_instance(value(a.0))
+      Inst => open = open || !(instance_state(value(a.0)) is Known)
       Expl => call = call || open
       Impl => ()
     }
@@ -391,7 +460,7 @@ fn loose_term(cxt : Cxt, t : Tm, d : Int32) -> Bool {
 ///|
 /// The functions known to make closures that share a `let mut` variable, or
 /// not to.
-let ksharing : Map[String, Bool] = @percheck.map()
+let ksharing : Map[String, Bool] = @percheck.names()
 
 ///|
 /// Does the function `n` make closures that share a `let mut` variable, or
@@ -440,7 +509,7 @@ fn shares_variable(n : String) -> Bool {
 
 ///|
 /// The constants whose values are known only when the program runs, or not.
-let krun_constants : Map[String, Bool] = @percheck.map()
+let krun_constants : Map[String, Bool] = @percheck.names()
 
 ///|
 /// Is `n` a constant whose value is only known when the program runs? (For the

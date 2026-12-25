@@ -49,7 +49,7 @@ priv struct CaseInfo {
 }
 
 ///|
-let case_infos : Map[String, CaseInfo] = @percheck.map()
+let case_infos : Map[String, CaseInfo] = @percheck.names()
 
 ///|
 /// `f(args)` where `f` was made by the elaborator: a substitution, not a

@@ -247,12 +247,12 @@ pub(all) struct GEntry {
 // its doc comment says.
 
 ///|
-pub let globals : Map[String, GEntry] = @percheck.map()
+pub let globals : Map[String, GEntry] = @percheck.names()
 
 ///|
 /// The source file of each global defined by a program (`"<prelude>"` for
 /// the prelude; imported items are not recorded).
-pub let global_files : Map[String, String] = @percheck.map()
+pub let global_files : Map[String, String] = @percheck.names()
 
 ///|
 /// The source files of the last checked package, in order.

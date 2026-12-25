@@ -169,6 +169,16 @@ fn show_prec(names : Array[String], t : Tm, prec : Int32) -> String {
     U(l) => show_universe(l)
     PropU => "Prop"
     Lit(l) => show_lit(l)
+    // (levels that are written, or that a package says: `with_levels`)
+    App(App(Global("%levels"), U(l), _), f, _) => {
+      let mut ls = l.show()
+      let mut f = f
+      while f is App(App(Global("%levels"), U(l), _), g, _) {
+        ls = ls + ", " + l.show()
+        f = g
+      }
+      show_prec(names, f, 2) + ".{" + ls + "}"
+    }
     App(_, _, _) => {
       match nat_lit(t) {
         Some(n) => return n.to_string()

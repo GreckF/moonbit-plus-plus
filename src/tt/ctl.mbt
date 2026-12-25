@@ -509,7 +509,7 @@ fn global_row_param(name : String) -> Int32? {
 
 ///|
 /// Marked bodies of functions, for their translated versions.
-let marked_bodies : Map[String, Tm] = @percheck.map()
+let marked_bodies : Map[String, Tm] = @percheck.names()
 
 ///|
 /// Translated versions waiting for the body of their function.

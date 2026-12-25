@@ -38,13 +38,13 @@ pub let proof_infos : Array[ProofInfo] = @percheck.array()
 
 ///|
 /// Where the globals of the package are declared.
-pub let decl_pos : Map[String, Pos] = @percheck.map()
+pub let decl_pos : Map[String, Pos] = @percheck.names()
 
 ///|
 /// What the globals of `decl_pos` are: "fn", "lemma", "let", "enum",
 /// "struct", "trait", "type", "constructor", "field" or "method" (of a
 /// trait).
-pub let decl_kinds : Map[String, String] = @percheck.map()
+pub let decl_kinds : Map[String, String] = @percheck.names()
 
 ///|
 /// Only the files of the checked package are recorded.

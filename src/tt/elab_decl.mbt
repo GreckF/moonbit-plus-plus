@@ -276,6 +276,7 @@ fn elab_tagged_params(
         ])
         register(helper, res[0], GFunc(None, false, hbs.length()))
         set_body(helper, res[1], hbs.length())
+        made_for(helper, fname)
         LDefault(p.name, helper)
       }
     }

@@ -12,7 +12,17 @@ pub fn[T] cell(T) -> @ref.Ref[T]
 
 pub fn count() -> Int32
 
+pub fn forget(String) -> Unit
+
+pub let kernel : Group
+
 pub fn[K : Hash + Eq, V] map() -> Map[K, V]
+
+pub fn name_list() -> Array[String]
+
+pub fn[V] names() -> Map[String, V]
+
+pub fn rename(String, String) -> Unit
 
 pub fn reset_all() -> Unit
 
@@ -21,6 +31,12 @@ pub fn[T] state(T, (T) -> Unit) -> T
 // Errors
 
 // Types and methods
+type Group
+pub fn[T] Group::array(Self) -> Array[T]
+pub fn[T] Group::cell(Self, T) -> @ref.Ref[T]
+pub fn[K : Hash + Eq, V] Group::map(Self) -> Map[K, V]
+pub fn Group::reset(Self) -> Unit
+pub fn[T] Group::state(Self, T, (T) -> Unit) -> T
 
 // Type aliases
 

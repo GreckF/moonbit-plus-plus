@@ -53,7 +53,7 @@ let ffi_callbacks : Array[(Val, Val)] = @percheck.array()
 
 ///|
 /// The imported functions that the host can call.
-let ffi_ready : Map[String, Bool] = @percheck.map()
+let ffi_ready : Map[String, Bool] = @percheck.names()
 
 ///|
 /// Why the last call of an imported function failed (for the error of a

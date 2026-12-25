@@ -14,7 +14,7 @@ let lifted : Array[(String, String, Tm, Tm, Int32)] = @percheck.array()
 
 ///|
 /// The lifted functions, with the size of their contexts.
-let lifted_fns : Map[String, Int32] = @percheck.map()
+let lifted_fns : Map[String, Int32] = @percheck.names()
 
 ///|
 let lifted_count : Ref[Int32] = @percheck.cell(0)
@@ -280,10 +280,7 @@ fn register_lifted(cxt : Cxt, owner : String) -> Unit raise ElabError {
     register(g, ty, GFunc(None, false, n))
     set_body(g, body, n)
     check_own_termination(g)
-    match global_files.get(owner) {
-      Some(f) => global_files.set(g, f)
-      None => ()
-    }
+    made_for(g, owner)
   }
 }
 

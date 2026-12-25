@@ -57,3 +57,114 @@ pub fn reset_all() -> Unit {
 pub fn count() -> Int32 {
   resets.length()
 }
+
+// ---------------------------------------------------------------------------
+// Tables of facts about names
+
+///|
+/// How to forget what a table says of a name, and how to give it to another
+/// name.
+priv struct Table {
+  forget : (String) -> Unit
+  rename : (String, String) -> Unit
+}
+
+///|
+/// The tables declared with `names`, in order of declaration.
+let tables : Array[Table] = []
+
+///|
+/// A registered map whose keys are the names of definitions. A definition can
+/// be replaced by another of the same name (a package may define what the
+/// Prelude defines): what was found about the first is not true of the second.
+/// `forget` and `rename` take it out of all these maps, so that no table can
+/// be left behind.
+pub fn[V] names() -> Map[String, V] {
+  let m : Map[String, V] = map()
+  tables.push({
+    forget: n => m.remove(n),
+    rename: (n, to) => {
+      if m.get(n) is Some(v) {
+        m.remove(n)
+        m.set(to, v)
+      }
+    },
+  })
+  m
+}
+
+///|
+/// A registered array of names of definitions, in some order.
+pub fn name_list() -> Array[String] {
+  let a : Array[String] = array()
+  tables.push({
+    forget: n => a.retain(x => x != n),
+    rename: (n, to) => {
+      for k, x in a {
+        if x == n {
+          a[k] = to
+        }
+      }
+    },
+  })
+  a
+}
+
+///|
+/// Nothing is known any more of the definition `n`.
+pub fn forget(n : String) -> Unit {
+  for t in tables {
+    (t.forget)(n)
+  }
+}
+
+///|
+/// The definition `n` is now called `to`; nothing is known of `n`.
+pub fn rename(n : String, to : String) -> Unit {
+  for t in tables {
+    (t.rename)(n, to)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// State that is also reset at other moments
+
+///|
+/// A part of the state, which can be reset alone. It is declared with the
+/// methods of the group.
+struct Group {
+  resets : Array[() -> Unit]
+}
+
+///|
+/// The state of the kernel, which may start again (`tt`, `compare_levels`).
+pub let kernel : Group = { resets: [], }
+
+///|
+pub fn[T] Group::state(self : Group, value : T, reset : (T) -> Unit) -> T {
+  self.resets.push(() => reset(value))
+  state(value, reset)
+}
+
+///|
+pub fn[K : Hash + Eq, V] Group::map(self : Group) -> Map[K, V] {
+  self.state(Map([]), m => m.clear())
+}
+
+///|
+pub fn[T] Group::array(self : Group) -> Array[T] {
+  self.state([], a => a.clear())
+}
+
+///|
+/// (`init` must be an immutable value.)
+pub fn[T] Group::cell(self : Group, init : T) -> Ref[T] {
+  self.state(Ref(init), r => r.val = init)
+}
+
+///|
+pub fn Group::reset(self : Group) -> Unit {
+  for reset in self.resets {
+    reset()
+  }
+}

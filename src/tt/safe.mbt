@@ -162,24 +162,24 @@ fn Checks::any(self : Checks) -> Bool {
 /// universe levels, and before they are lowered (`lower_body`,
 /// `hoist_splices`). Kept for the checks of safe mode. (The types are those
 /// of `globals`.)
-let raw_bodies : Map[String, Tm] = @percheck.map()
+let raw_bodies : Map[String, Tm] = @percheck.names()
 
 ///|
 /// The universe levels of the declarations: written (`f.{u, v}`), or those
 /// that the type mentions.
-let level_params : Map[String, Array[String]] = @percheck.map()
+let level_params : Map[String, Array[String]] = @percheck.names()
 
 ///|
 /// The declarations whose universe levels are written.
-let level_params_written : Map[String, Bool] = @percheck.map()
+let level_params_written : Map[String, Bool] = @percheck.names()
 
 ///|
 /// The `#partial` functions.
-let partial_fns : Map[String, Bool] = @percheck.map()
+let partial_fns : Map[String, Bool] = @percheck.names()
 
 ///|
 /// Where the impls are.
-let impl_pos : Map[String, Pos] = @percheck.map()
+let impl_pos : Map[String, Pos] = @percheck.names()
 
 ///|
 /// Where a definition is, for the errors of the checks.
@@ -204,11 +204,19 @@ fn def_pos(name : String) -> Pos {
 }
 
 ///|
+/// `name` was made for the definition `owner`: it is in the same file.
+fn made_for(name : String, owner : String) -> Unit {
+  if global_files.get(owner) is Some(f) {
+    global_files.set(name, f)
+  }
+}
+
+///|
 /// Is `name` defined by the package (not by the Prelude nor an import)?
 fn is_user_def(name : String) -> Bool {
   match global_files.get(name) {
     Some(f) => f != "<prelude>"
-    // (lifted functions have the file of their owner)
+    // (for what the elaborator makes, see `made_for`)
     None => decl_pos.contains(name) || impl_pos.contains(name)
   }
 }

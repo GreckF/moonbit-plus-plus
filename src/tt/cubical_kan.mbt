@@ -32,7 +32,7 @@ priv struct Tele {
 }
 
 ///|
-let tele_cache : Map[String, Tele] = @percheck.map()
+let tele_cache : Map[String, Tele] = @percheck.names()
 
 ///|
 /// The telescope of the global `n` (a constructor or a datatype) after its

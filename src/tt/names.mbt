@@ -31,17 +31,28 @@ fn map_name(n : String, f : (String) -> String) -> String {
     "impl$" + rest(5).split("$").map(p => map_name(p.to_owned(), f)).join("$")
   } else if n.has_prefix("&") {
     "&" + map_name(rest(1), f)
-  } else if n.find("super$") is Some(k) {
-    let field = match first(k + 6).strip_suffix("::super$") {
-      Some(tr) => map_name(tr.to_owned(), f) + "::super$"
-      None => first(k + 6)
-    }
-    field + map_name(rest(k + 6), f)
+  } else if n.find("::super$") is Some(k) {
+    map_name(first(k), f) + "::super$" + map_name(rest(k + 8), f)
   } else if n.find("$") is Some(k) && k > 0 {
     map_name(first(k), f) + rest(k)
   } else {
     f(n)
   }
+}
+
+///|
+/// `m` for `T::m` (whether or not it is defined here).
+fn own_name(n : String) -> String {
+  match n.rev_find("::") {
+    Some(k) => n.unsafe_substring(start=k + 2, end=n.length())
+    None => n
+  }
+}
+
+///|
+/// Is `n` imported from another package?
+fn is_foreign(n : String) -> Bool {
+  n.has_prefix("@") || imported_from.contains(n) || foreign.contains(n)
 }
 
 ///|
@@ -134,6 +145,7 @@ fn show_def(n : String) -> String {
   match parts {
     // (the path of its package may follow)
     ["impl", tr, t, ..] => "impl " + tr + " for " + t
+    [f, "default", x] => "the default of " + x + " in " + f
     [f, g, k] if !g.is_empty() && k.iter().all(c => c >= '0' && c <= '9') =>
       "the local function " + g + " of " + f
     _ => n

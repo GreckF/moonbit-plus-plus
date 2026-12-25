@@ -8,17 +8,17 @@
 ///|
 /// The opaque functions (`true`: sealed, never unfolded outside its own
 /// definition).
-let unfold_modes : Map[String, Bool] = @percheck.map()
+let unfold_modes : Map[String, Bool] = @percheck.names()
 
 ///|
 /// The functions each function unfolds (`#unfold`, `unfold` blocks and
 /// tactics in its definition, or those of the declaration that made it).
-let unfold_deps : Map[String, Array[String]] = @percheck.map()
+let unfold_deps : Map[String, Array[String]] = @percheck.names()
 
 ///|
 /// The names of the `#unfold` attributes, with their positions (checked
 /// when the definition is).
-let unfold_attr_names : Map[String, Array[(Pos, String)]] = @percheck.map()
+let unfold_attr_names : Map[String, Array[(Pos, String)]] = @percheck.names()
 
 ///|
 /// Where functions may be unfolded: the definition of `owner` (`""` for a

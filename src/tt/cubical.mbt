@@ -114,11 +114,11 @@ priv struct PathCon {
 }
 
 ///|
-let path_cons : Map[String, PathCon] = @percheck.map()
+let path_cons : Map[String, PathCon] = @percheck.names()
 
 ///|
 /// The datatypes with path constructors.
-let hits : Map[String, Bool] = @percheck.map()
+let hits : Map[String, Bool] = @percheck.names()
 
 ///|
 /// Values of `d` can be compositions or `transpX`: a match on them has to
@@ -140,7 +140,7 @@ fn is_path_con(n : String) -> Bool {
 ///|
 /// The path constructors in the kernel: their boundaries come from the types
 /// that it has checked (`k_path_con`), which have all their levels.
-let kpaths : Map[String, PathCon] = @percheck.map()
+let kpaths : Map[String, PathCon] = @percheck.kernel.map()
 
 ///|
 /// The path constructor `n`.

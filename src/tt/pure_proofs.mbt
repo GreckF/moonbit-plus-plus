@@ -36,7 +36,7 @@ let lambda_effects : Array[RunEffect] = @percheck.array()
 ///|
 /// Do the functions asked about write arrays or `mut` fields, print, or call
 /// foreign functions?
-let acting_globals : Map[String, Bool] = @percheck.map()
+let acting_globals : Map[String, Bool] = @percheck.names()
 
 ///|
 /// Does the primitive `p`, under the name `n`, do something that can be seen
@@ -44,7 +44,7 @@ let acting_globals : Map[String, Bool] = @percheck.map()
 fn acts(n : String, p : String) -> Bool {
   (
     p.has_prefix("@mbt:") &&
-    !(foreign_effects.get(n) is Some({ acts: false, .. }))
+    !(foreign.get(n) is Some({ effects: { acts: false, .. }, .. }))
   ) ||
   p == "%print" ||
   (

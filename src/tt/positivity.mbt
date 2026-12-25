@@ -21,7 +21,7 @@ priv struct Occurrence {
 
 ///|
 /// Which parameters each datatype uses strictly positively.
-let positive_params : Map[String, Array[Bool]] = @percheck.map()
+let positive_params : Map[String, Array[Bool]] = @percheck.names()
 
 ///|
 priv struct OccWalk {
@@ -146,8 +146,29 @@ fn OccWalk::function(self : OccWalk, f : String) -> Unit {
   self.seen.set(f, true)
   match globals.get(f) {
     Some({ kind: GFunc(Some(b), _, _), .. }) => self.term(b)
+    Some({ kind: GFunc(None, _, _) | GPrim(_, _), .. }) if is_foreign(f) =>
+      if hides_error(f) {
+        self.occs.push(hidden_error(self.con))
+      }
     Some({ kind: GFunc(None, _, _), .. }) => self.unknown = true
     _ => ()
+  }
+}
+
+///|
+/// Does the definition `n` of another package, which is not seen, mention
+/// `Error`? (It cannot mention the types of this package in another way.)
+fn hides_error(n : String) -> Bool {
+  !(foreign.get(n) is Some({ contents: { errors: false, .. }, .. }))
+}
+
+///|
+fn hidden_error(con : String) -> Occurrence {
+  {
+    data: "Error",
+    con,
+    strict: false,
+    why: "in a type of another package whose definition is not known",
   }
 }
 
@@ -163,7 +184,7 @@ fn OccWalk::term(self : OccWalk, t : Tm) -> Unit {
             strict: false,
             why: "in a function that is not computed",
           })
-        Some({ kind: GFunc(_, _, _), .. }) => self.function(n)
+        Some({ kind: GFunc(_, _, _) | GPrim(_, _), .. }) => self.function(n)
         _ => ()
       }
     _ =>
@@ -217,6 +238,9 @@ fn occurrences(d : String, later : Ref[Bool]) -> Array[Occurrence] {
   }
   let bad = Array::make(di.nparams, false)
   let out : Array[Occurrence] = []
+  if di.builtin && is_foreign(d) && hides_error(d) {
+    out.push(hidden_error(d))
+  }
   for c in di.cons {
     guard (globals.get(c), con_info(c)) is (Some(g), Some(ci)) else { continue }
     let w : OccWalk = {
@@ -348,7 +372,13 @@ fn check_positivity(names : Array[String], last : Bool) -> Unit raise ElabError 
         " contains " +
         d
       }
-      raise ElabError(def_pos(o.con), msg + safe_hint("positivity"))
+      // (it may be in a type of another package)
+      let at = if is_foreign(o.con) {
+        names.iter().find_first(n => reaches(n, d)).unwrap_or(o.con)
+      } else {
+        o.con
+      }
+      raise ElabError(def_pos(at), msg + safe_hint("positivity"))
     }
   }
 }
@@ -359,6 +389,7 @@ fn show_con(c : String) -> String {
   match con_info(c) {
     Some(ci) if is_effect(ci.data) => "an operation"
     Some(ci) if data_info(ci.data) is Some({ fields: Some(_), .. }) => "a field"
+    None if data_info(c) is Some(_) => c
     _ => "the constructor " + short_name(c)
   }
 }

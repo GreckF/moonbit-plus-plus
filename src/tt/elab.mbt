@@ -60,13 +60,13 @@ let st : ElabState = @percheck.state(
   {
     cons_by_short: {},
     trait_methods: {},
-    instances: {},
-    instance_heads: {},
-    traits: {},
+    instances: @percheck.names(),
+    instance_heads: @percheck.names(),
+    traits: @percheck.names(),
     opaque_traits: [],
-    thunks: {},
-    impl_sigs: {},
-    labels: {},
+    thunks: @percheck.names(),
+    impl_sigs: @percheck.names(),
+    labels: @percheck.names(),
     running: [],
     pending: [],
     type_defaults: [],
@@ -75,13 +75,7 @@ let st : ElabState = @percheck.state(
   st => {
     st.cons_by_short.clear()
     st.trait_methods.clear()
-    st.instances.clear()
-    st.instance_heads.clear()
-    st.traits.clear()
     st.opaque_traits.clear()
-    st.thunks.clear()
-    st.impl_sigs.clear()
-    st.labels.clear()
     st.running.clear()
     st.pending.clear()
     st.type_defaults.clear()

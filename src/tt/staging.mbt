@@ -26,7 +26,7 @@ let staging_used : Ref[Bool] = @percheck.cell(false)
 ///|
 /// The stage at which a lifted local function (localfn.mbt) was defined,
 /// when it is not 0.
-let lifted_stages : Map[String, Int32] = @percheck.map()
+let lifted_stages : Map[String, Int32] = @percheck.names()
 
 ///|
 /// During the expansion of splices every function is unfolded: `#opaque` is
@@ -1216,10 +1216,7 @@ fn specialize(
     def = Lam(sc.names[l], Expl, i == m - 1, def)
   }
   register(name, ty, GFunc(Some(def), contains_imperative(def), m))
-  match global_files.get(g) {
-    Some(f) => global_files.set(name, f)
-    None => ()
-  }
+  made_for(name, g)
   specialized.push((g, vals, name, levels))
   Some(call(name, levels))
 }

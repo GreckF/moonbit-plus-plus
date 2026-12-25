@@ -4499,7 +4499,7 @@ test "safe, attack: interfaces with other universe levels" {
     content=(
       #|t.mbtpp:3:1: error: in small: type mismatch
       #|  expected: Has2.{0}
-      #|  actual:   Has2.{?0}
+      #|  actual:   Has2.{?4}
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -6731,6 +6731,481 @@ test "the time to check a chain of `+`" {
     ),
     content=(
       #|ok
+    ),
+  )
+}
+
+///|
+/// The new functions are not known to terminate because the old ones do.
+test "safe, attack: a package replaces a type of the Prelude and its functions" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum List[A] { Nil2; Cons2(A, List[A]) }
+        #|fn List::rev_append(n : Nat) -> False { List::map(n) }
+        #|fn List::map(n : Nat) -> False { List::rev_append(n) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: cannot show that List::rev_append, List::map terminate: when they call each other, it must be on parts of their arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum List[A] { Fn((A) -> False) }
+        #|enum Bad { MkBad(List[Bad]) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:12: error: Bad is not strictly positive: the constructor MkBad takes Bad as an argument of List, which does not use it strictly positively
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn Nat::pow(n : Nat, m : Nat) -> Nat { match m { Z => 0
+        #|  S(k) => Nat::pow(n, k) } }
+        #|lemma l() -> Nat::pow(3, 1) === 0 { Refl }
+        #|fn[A : Eq] same(x : A, y : A) -> Bool { let f = () => x == y
+        #|  f() }
+        #|let k : Bool = same(1, 1)
+        #|lemma kk() -> k === true { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe, attack: types that may contain closures" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror E { E(() -> Nat) }
+        #|fn mk() -> Error { let mut n : Nat = 0
+        #|  try { raise E(() => { n = n + 1
+        #|    n }) } catch { e => e } }
+        #|fn ask(e : Error) -> Nat { try { raise e } catch { E(f) => f()
+        #|  _ => 0 } }
+        #|fn t() -> Unit {
+        #|  let e = mk()
+        #|  let a = ask(e)
+        #|  let b = ask(e)
+        #|  let p : a === b = Refl
+        #|  match Nat::deq(a, b) { Yes(_) => println("equal"); No(n) => match n(p) { } }
+        #|}
+        #|fn main { t() }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:21: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?862(_, e, a, b) === ?862(_, e, a, b)
+      #|hint: `e`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct D { b : Bool; v : match b { true => () -> Nat; false => Nat } }
+        #|fn get(b : Bool, v : match b { true => () -> Nat; false => Nat }) -> Nat { match b { true => v(); false => v } }
+        #|fn ask(d : D) -> Nat { get(d.b, d.v) }
+        #|fn mk() -> D { let mut n : Nat = 0
+        #|  { b: true, v: () => { n = n + 1
+        #|    n } } }
+        #|fn t() -> Unit {
+        #|  let e = mk()
+        #|  let a = ask(e)
+        #|  let b = ask(e)
+        #|  let p : a === b = Refl
+        #|  match Nat::deq(a, b) { Yes(_) => println("equal"); No(n) => match n(p) { } }
+        #|}
+        #|fn main { t() }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:21: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?864(_, e, a, b) === ?864(_, e, a, b)
+      #|hint: `e`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+}
+
+///|
+test "safe, attack: defaults that are never used" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|pub fn f(n : Nat, x~ : False = abort("")) -> False { x }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:5: error: in the default of x in f: abort may not return a value, and the type False is not known to be inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// Whether `Option`'s `==` gives the same value each time depends on that of its
+/// elements.
+test "safe: known instances of known functions" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|let z : Bool = Some(3) == Some(4)
+        #|lemma l() -> z === false { Refl }
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|trait R { rd(Self) -> Nat }
+        #|struct Box { xs : Array[Nat] }
+        #|impl R for Box with rd(b) { b.xs[0] }
+        #|fn[A : R] both(x : A) -> Unit {
+        #|  let f = () => R::rd(x)
+        #|  let a = f()
+        #|  let c = f()
+        #|  let p : a === c = Refl
+        #|  match Nat::deq(a, c) { Yes(_) => println("equal"); No(n) => match n(p) { } }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:1: error: in both: type mismatch
+      #|  expected: a === c
+      #|  actual:   R::rd(x) === R::rd(x)
+      #|hint: `a`, `c` are only known when the program runs, so types have no equation about them
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|trait R { rd(Self) -> Nat }
+        #|struct Box { xs : Array[Nat] }
+        #|impl R for Box with rd(b) { b.xs[0] }
+        #|fn[A : R] mk(x : A) -> () -> Nat { () => R::rd(x) }
+        #|fn t(b : Box) -> Unit {
+        #|  let f = mk(b)
+        #|  let a = f()
+        #|  b.xs[0] = 1
+        #|  let c = f()
+        #|  let p : a === c = Refl
+        #|  match Nat::deq(a, c) { Yes(_) => println("equal"); No(n) => match n(p) { } }
+        #|}
+        #|fn main { t({ xs: [0] }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: in t: type mismatch
+      #|  expected: a === c
+      #|  actual:   mk(b, ()) === mk(b, ())
+      #|hint: `a`, `c` are only known when the program runs, so types have no equation about them
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// An element of `D(x)` can be moved to `D(y)` along any equivalence of `x` and `y`,
+/// and remembers it.
+test "safe, attack: datatypes smaller than their indices, with univalence" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|
+        #|// a "small" equality: its index is in Type(2), it is in Type
+        #|enum Small[A : Type(2), x : A] : A -> Type(0) {
+        #|  R : Small[A, x](x)
+        #|}
+        #|fn[X : Type(1), Y : Type(1)] conv(s : Small[Type(1), X](Y), x : X) -> Y {
+        #|  match s { R => x }
+        #|}
+        #|fn[X : Type(1), Y : Type(1)] small(p : Path(X, Y)) -> Small[Type(1), X](Y) {
+        #|  transp((i) => Small[Type(1), X](p(i)), i0, R)
+        #|}
+        #|fn[X : Type(1), Y : Type(1)] conv_small(p : Path(X, Y), x : X) -> Path(conv(small(p), x), transport(p, x)) {
+        #|  Path::j(p, (Z, q) => Path(conv(small(q), x), transport(q, x)), Path::trans(Path::cong(transport_refl(R), (s : Small[Type(1), X](X)) => conv(s, x)), Path::sym(transport_refl(x))))
+        #|}
+        #|
+        #|// ---- stable propositions, up to equality ----
+        #|enum Box[P : Prop] : Type { In(P) }
+        #|struct Om {
+        #|  X : Type
+        #|  pr : IsProp(X)
+        #|  st : (((X) -> False) -> False) -> X
+        #|}
+        #|fn[X : Type] set_of(h : IsProp(X), a : X, b : X, p : Path(a, b), q : Path(a, b)) -> Path(p, q) {
+        #|  (j) => (i) => hcomp((k) => [i = i0 => h(a, a)(k), i = i1 => h(a, b)(k), j = i0 => h(a, p(i))(k), j = i1 => h(a, q(i))(k)], a)
+        #|}
+        #|fn[X : Type] prop_prop(f : IsProp(X), g : IsProp(X)) -> Path(f, g) {
+        #|  (i) => (a, b) => set_of(f, a, b, f(a, b), g(a, b))(i)
+        #|}
+        #|fn om_eq(A : Om, B : Om, f : (A.X) -> B.X, g : (B.X) -> A.X) -> Path(A, B) {
+        #|  let l : Path(A.X, B.X) = Equiv::ua(Equiv::from_iso({ f: f, g: g, right: (y) => B.pr(f(g(y)), y), left: (x) => A.pr(g(f(x)), x) }))
+        #|  let pr : PathP((i) => IsProp(l(i)), A.pr, B.pr) = IsProp::path[(i) => IsProp(l(i))]((i) => (p, q) => prop_prop(p, q), A.pr, B.pr)
+        #|  let st : PathP((i) => (((l(i)) -> False) -> False) -> l(i), A.st, B.st) =
+        #|    IsProp::path[(i) => (((l(i)) -> False) -> False) -> l(i)]((i) => (p, q) => (j) => (n) => pr(i)(p(n), q(n))(j), A.st, B.st)
+        #|  (i) => { X: l(i), pr: pr(i), st: st(i) }
+        #|}
+        #|fn no_eq(a : False, b : False) -> Path(a, b) { match a { } }
+        #|// the negation of P
+        #|fn neg(P : Prop) -> Om {
+        #|  {
+        #|    X: Box[(P) -> False],
+        #|    pr: (a, b) => match a { In(p) => match b { In(q) => (i) => In((x : P) => no_eq(p(x), q(x))(i)) } },
+        #|    st: (n) => In((x : P) => n((b) => match b { In(p) => p(x) })),
+        #|  }
+        #|}
+        #|
+        #|// exclusive or
+        #|fn xor(A : Om, B : Om) -> Om { neg((((A.X) -> B.X) -> ((B.X) -> A.X) -> False) -> False) }
+        #|fn x_in(A : Om, B : Om, h : ((A.X) -> B.X) -> ((B.X) -> A.X) -> False) -> xor(A, B).X { In((k) => k(h)) }
+        #|lemma x_out(A : Om, B : Om, x : xor(A, B).X, u : (A.X) -> B.X, v : (B.X) -> A.X) -> False {
+        #|  match x { In(n) => n((h) => h(u)(v)) }
+        #|}
+        #|fn[A : Type] no(f : False) -> A { match f { } }
+        #|fn xor_xor(A : Om, F : Om) -> Path(xor(xor(A, F), F), A) {
+        #|  om_eq(xor(xor(A, F), F), A,
+        #|    (n) => A.st((na) => x_out(xor(A, F), F, n,
+        #|      (m) => F.st((nf) => x_out(A, F, m, (a) => no(na(a)), (f) => no(nf(f)))),
+        #|      (f) => x_in(A, F, (u) => (v) => na(v(f))))),
+        #|    (a) => x_in(xor(A, F), F, (u) => (v) => {
+        #|      let nf : (F.X) -> False = (f) => x_out(A, F, v(f), (_) => f, (_) => a)
+        #|      nf(u(x_in(A, F, (u2) => (_) => nf(u2(a)))))
+        #|    }))
+        #|}
+        #|
+        #|// ---- Hurkens' universe ----
+        #|fn P(X : Type) -> Type(1) { (X) -> Prop }
+        #|fn PP(X : Type) -> Type(1) { (P(X)) -> Prop }
+        #|fn T() -> Type(1) { (X : Type) -> ((PP(X)) -> X) -> (P(X)) -> Om }
+        #|fn U() -> Type(1) { (X : Type) -> ((PP(X)) -> X) -> PP(X) }
+        #|
+        #|fn flip(F : T(), t : T()) -> T() { (X) => (f) => (p) => xor(t(X)(f)(p), F(X)(f)(p)) }
+        #|fn flip_flip(F : T(), t : T()) -> Path(flip(F, flip(F, t)), t) {
+        #|  (i) => (X) => (f) => (p) => xor_xor(t(X)(f)(p), F(X)(f)(p))(i)
+        #|}
+        #|fn flips(F : T()) -> Iso(T(), T()) {
+        #|  { f: (t) => flip(F, t), g: (t) => flip(F, t), right: (t) => flip_flip(F, t), left: (t) => flip_flip(F, t) }
+        #|}
+        #|
+        #|// the small type
+        #|let S0 : Type = Small[Type(1), T()](T())
+        #|let bot : T() = (_) => (_) => (_) => neg((False) -> False)
+        #|fn into(u : U()) -> S0 {
+        #|  small(Equiv::ua(Equiv::from_iso(flips((X) => (f) => (p) => neg((u(X)(f)(p)) -> False)))))
+        #|}
+        #|fn[X : Type(1), x : X, y : X] psubst(p : Path(x, y), m : (X) -> Prop, h : m(x)) -> m(y) { transp((i) => m(p(i)), i0, h) }
+        #|fn pos(A : Om) -> Prop { ((A.X) -> False) -> False }
+        #|fn out(s : S0) -> U() { (X) => (f) => (p) => pos(conv(s, bot)(X)(f)(p)) }
+        #|fn F_of(u : U()) -> T() { (X) => (f) => (p) => neg((u(X)(f)(p)) -> False) }
+        #|fn val(u : U()) -> Path(conv(into(u), bot), flip(F_of(u), bot)) {
+        #|  Path::trans(conv_small(Equiv::ua(Equiv::from_iso(flips(F_of(u)))), bot), Equiv::ua_beta(Equiv::from_iso(flips(F_of(u))), bot))
+        #|}
+        #|fn b_of(X : Type, f : (PP(X)) -> X, p : P(X)) -> Om { bot(X)(f)(p) }
+        #|lemma pos_of(u : U(), X : Type, f : (PP(X)) -> X, p : P(X), h : u(X)(f)(p)) -> out(into(u))(X)(f)(p) {
+        #|  psubst(Path::sym(val(u)), (t : T()) => pos(t(X)(f)(p)),
+        #|    (n) => n(x_in(b_of(X, f, p), F_of(u)(X)(f)(p), (_) => (v) => match v(In((k) => k(h))) { In(z) => z((q) => q) })))
+        #|}
+        #|lemma of_pos(u : U(), X : Type, f : (PP(X)) -> X, p : P(X), h : out(into(u))(X)(f)(p)) -> ((u(X)(f)(p)) -> False) -> False {
+        #|  (nu) => psubst(val(u), (t : T()) => pos(t(X)(f)(p)), h)((x) =>
+        #|    x_out(b_of(X, f, p), F_of(u)(X)(f)(p), x, (b) => no(match b { In(k) => k((q) => q) }), (y) => no(match y { In(k) => k(nu) })))
+        #|}
+        #|
+        #|// Hurkens, A simplification of Girard's paradox, for the small type S0
+        #|fn u_of(t : PP(S0)) -> U() { (X) => (f) => (p) => t((x) => p(f(out(x)(X)(f)))) }
+        #|fn tau(t : PP(S0)) -> S0 { into(u_of(t)) }
+        #|fn sigma(s : S0) -> PP(S0) { out(s)(S0)((t : PP(S0)) => tau(t)) }
+        #|fn ts(p : P(S0)) -> P(S0) { (x) => p(tau(sigma(x))) }
+        #|lemma e_in(t : PP(S0), p : P(S0), h : t(ts(p))) -> sigma(tau(t))(p) {
+        #|  pos_of(u_of(t), S0, (t : PP(S0)) => tau(t), p, h)
+        #|}
+        #|lemma e_out(t : PP(S0), p : P(S0), h : sigma(tau(t))(p)) -> ((t(ts(p))) -> False) -> False {
+        #|  of_pos(u_of(t), S0, (t : PP(S0)) => tau(t), p, h)
+        #|}
+        #|fn om(p : P(S0)) -> Prop { (x : S0) -> (sigma(x)(p)) -> p(x) }
+        #|let omega : S0 = tau(om)
+        #|fn delta(y : S0) -> Prop { ((p : P(S0)) -> (sigma(y)(p)) -> ((p(tau(sigma(y)))) -> False) -> False) -> False }
+        #|lemma lem0(p : P(S0), h : (x : S0) -> (sigma(x)(p)) -> p(x)) -> p(omega) {
+        #|  h(omega)(e_in(om, p, (x) => (k) => h(tau(sigma(x)))(e_in(sigma(x), p, k))))
+        #|}
+        #|lemma lem2(d : (p : P(S0)) -> (sigma(omega)(p)) -> ((p(tau(sigma(omega)))) -> False) -> False) -> False {
+        #|  lem0(delta, (x) => (h2) => (h3) => h3(delta)(h2)((dl) => dl((p) => (h) => (n) =>
+        #|    e_out(sigma(x), p, h)((k) => h3(ts(p))(k)(n)))))(d)
+        #|}
+        #|lemma bad() -> False {
+        #|  lem2((p) => (h) => (n) => e_out(om, p, h)((k) => n(lem0(ts(p), k))))
+        #|}
+        #|fn main { println("ok") }
+        #|lemma worse() -> 0 === 1 { match bad() { } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in Small: the universe level 2 is not below 0: Small has an index of type A, which is in Type(2), so it cannot be in Type (with cubical, it has copies of the equations between the indices)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|// should be rejected: the index is in Type(1), the datatype in Type
+        #|enum Small[A : Type(1), x : A] : A -> Type(0) {
+        #|  R : Small[A, x](x)
+        #|}
+        #|let copy_of_the_equivalences_of_a_large_type : Type = Small[Type, Nat](Bool)
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in Small: the universe level 1 is not below 0: Small has an index of type A, which is in Type(1), so it cannot be in Type (with cubical, it has copies of the equations between the indices)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum D : Prop -> Type { K : D(False) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in D: the universe level 1 is not below 0: D has an index of type Prop, which is in Type(1), so it cannot be in Type (with cubical, it has copies of the equations between the indices)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum D : Prop -> Type(1) { K : D(False) }
+        #|enum V[A] : A -> Type { W(x : A) : V[A](x) }
+        #|enum Fib[A, B, f : (A) -> B] : B -> Type { F(n : A) : Fib[A, B, f](f(n)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Id2[A : Type(1)] : (A, A) -> Type(1) { Rf[x : A] : Id2[A](x, x) }
+        #|lemma s[A : Type(1)](x : A, y : A, p : Id2[A](x, y)) -> Id2[A](y, x) { match p { Rf => Rf } }
+        #|struct W2 { a : Type; b : Type; e : Id2[Type](a, b) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The accessibility predicate can be defined with a parameter. With an
+/// impredicative `Prop`, `(A : Prop) -> (A) -> A` may give back what it is in.
+test "safe: recursion through functions that change the parameters" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum N[x : Nat] { Mk(h : (y : Nat) -> N[y]); Le }
+        #|fn f(x : Nat, a : N[x]) -> Nat { match a { Mk(h) => f(0, h(0)); Le => 0 } }
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Lt : (Nat, Nat) -> Prop { L(n : Nat) : Lt(n, S(n)) }
+        #|enum Acc[A : Type, R : (A, A) -> Prop, x : A] : Prop { Mk(h : (y : A) -> (R(y, x)) -> Acc[A, R, y]) }
+        #|fn[A : Type, R : (A, A) -> Prop, P : (A) -> Type] wf(step : (x : A) -> ((y : A) -> (R(y, x)) -> P(y)) -> P(x), x : A, a : Acc[A, R, x]) -> P(x) { match a { Mk(h) => step(x)((y) => (r) => wf[A, R, P](step, y, h(y)(r))) } }
+        #|lemma acc(n : Nat) -> Acc[Nat, (a, b) => Lt(a, b), n] { match n {
+        #|  Z => Mk((y) => (r) => match r { })
+        #|  S(m) => Mk((y) => (r) => match r { L(_) => acc(m) }) } }
+        #|fn down(n : Nat) -> Nat { wf[Nat, (a, b) => Lt(a, b), (_) => Nat]((x) => (rec) => match x { Z => 0
+        #|  S(m) => rec(m)(L(m)) + 2 }, n, acc(n)) }
+        #|lemma four() -> down(2) === 4 { Refl }
+        #|fn main { println(down(3).to_string()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Q : Prop { Mk(f : (A : Prop) -> (A) -> A) }
+        #|fn g(q : Q) -> False { match q { Mk(f) => g(f(Q)(q)) } }
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: cannot show that g terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Box[A : Prop] : Prop { B(A) }
+        #|enum Q[X : Type(1), F : (X) -> Prop] : Prop { Mk(f : (x : X) -> (F(x)) -> Box[F(x)]) }
+        #|fn g(q : Q[Prop, (x) => x]) -> False { match q { Mk(f) => match f(Q[Prop, (x) => x])(q) { B(r) => g(r) } } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: cannot show that g terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Box[A : Prop] : Prop { B(A) }
+        #|enum Q : Prop { Mk(f : (x : Prop) -> (x) -> Box[x]) }
+        #|fn g(q : Q) -> False { match q { Mk(f) => match f(Q)(q) { B(r) => g(r) } } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: cannot show that g terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
     ),
   )
 }

@@ -59,7 +59,7 @@ fn effectful_prim(p : String) -> Bool {
 ///|
 /// Does running the global `n` use an effectful primitive? (Known for the
 /// globals asked about.)
-let effect_globals : Map[String, Bool] = @percheck.map()
+let effect_globals : Map[String, Bool] = @percheck.names()
 
 ///|
 fn reaches_effect(n : String) -> Bool {
