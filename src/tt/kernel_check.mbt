@@ -668,6 +668,32 @@ fn is_code_head(t : Tm) -> Bool {
 }
 
 ///|
+/// The argument `x` number `k` of `f`, if `f` is a type constructor, may be an
+/// error, like any index of a type. But the types of the indices after it were
+/// checked for its values: `P(n, a) === P(n, true)` says nothing about `a` for
+/// an error `n`. So it has to be a value where they mention it.
+fn k_index_value(c : Cxt, f : Tm, k : Int32, x : Tm) -> Unit raise ElabError {
+  guard f is Global(n) && data_info(n) is Some(_) else { return }
+  let v = c.eval(x)
+  guard may_raise(v) || c.maybe_error(v) else { return }
+  let mut t = globals[n].ty
+  let mut lvl = 0
+  while t is Pi(_, _, _, a, b) {
+    if lvl > k && tm_uses(a, lvl, l => l == k) {
+      c.fail(
+        "the types of the indices of " +
+        short_name(n) +
+        " depend on this one, so it has to be a value, but " +
+        show_tm(c.names, x) +
+        " may raise an error\nhint: give the value a name with `let` before",
+      )
+    }
+    t = b
+    lvl = lvl + 1
+  }
+}
+
+///|
 /// Apply `f`, of type `fty`. `arms`: the arguments that are functions are the
 /// arms of a handler, which only the operations of the effect call.
 /// `proof`: the result is a proof, which says something about what its
@@ -683,17 +709,18 @@ fn k_apply(
   let mut t = f
   let mut ty = strip_raises(fty)
   let is_con = f is Global(n) && con_info(n) is Some(_)
-  let head_loose = !args.is_empty() &&
-    checks.val.purity &&
-    !(f is Global(_)) &&
+  let head = if args.is_empty() || f is Global(_) {
+    InstState::Known
+  } else {
     k_loose(c, f)
-  for a in args {
+  }
+  for k, a in args {
     match ty {
       VPi(_, _, _, dom, cl) => {
         // (types do not run)
         let is_type = force(dom) is (VU(_) | VProp)
-        if head_loose && !proof {
-          k_unknown_call()
+        if !(head is Known) && !proof {
+          k_unknown_call(own=head is Own)
         }
         let (x, run) = k_running(
           () => {
@@ -710,6 +737,7 @@ fn k_apply(
         if a.1 == Impl {
           check_implicit_value(c, t, x)
         }
+        k_index_value(c, f, k, x)
         t = App(t, x, a.1)
         let r = inst(
           cl,
@@ -723,13 +751,15 @@ fn k_apply(
           krun.val.unknown = true
         }
         // (constructors do not call the closures that they are given)
-        if !proof &&
-          !is_type &&
-          !is_con &&
-          !arms &&
-          (run.loose() || k_loose(c, x)) &&
-          holds_closure(dom) {
-          k_unknown_call()
+        if !proof && !is_type && !is_con && !arms && holds_closure(dom) {
+          let state = if run.captures || run.reads {
+            InstState::Unknown
+          } else {
+            k_loose(c, x).worse(if run.open { Own } else { Known })
+          }
+          if !(state is Known) {
+            k_unknown_call(own=state is Own)
+          }
         }
         if force(r) is VRaises(_, _) {
           t = mark_unknown(v => c.quote(v), t, codomain_row(r))
@@ -1043,7 +1073,7 @@ fn k_match(
   // as `elab_match` does
   let mut cc = c
   let problem : Array[Val] = []
-  let scrs : Array[Tm] = []
+  let scrs : Array[(Tm, Icit)] = []
   for i = 0; i < ss.length(); i = i + 1 {
     match force(c.subst(svals[i])) {
       VRigid(x, []) if c.bound[x] => problem.push(svals[i])
@@ -1051,7 +1081,7 @@ fn k_match(
       _ => {
         problem.push(v_var(cc.lvl))
         cc = cc.bind("_", sts[i].1)
-        scrs.push(sts[i].0)
+        scrs.push((sts[i].0, Expl))
       }
     }
   }
@@ -1154,7 +1184,7 @@ fn k_motive(c : Cxt, m : Tm, t : Tm) -> (Tm, Val) raise ElabError {
       cc,
       c.lvl,
       [v_var(cc.lvl - 1)],
-      [..idx.map(v => c.quote(v)), s],
+      [..idx.map(v => (c.quote(v), Impl)), (s, Expl)],
       out,
       eval(cc.env, r),
       Match([s], out),

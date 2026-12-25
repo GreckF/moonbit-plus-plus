@@ -1,0 +1,7 @@
+#extension(safe, cubical)
+suberror Ez { Ez(Int) }
+fn h(b : Bool) -> Nat raise Ez { println("h is called"); if b { raise Ez(1) } else { 2 } }
+// The indices are not computed: `h` is never called.
+enum V : (Nat) -> Type { R(b : Bool) : V(h(b)) }
+fn cv(b : Bool, s : V(h(b))) -> Nat { match s as s in V(n) return Nat { R(_) => 5 } }
+fn main { println(cv(false, R(false))); println(cv(true, R(true))) }

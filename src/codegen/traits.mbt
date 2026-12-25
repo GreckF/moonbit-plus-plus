@@ -222,6 +222,11 @@ fn Gen::need_trait(self : Gen, tr : String) -> Unit {
     return
   }
   self.traits_done.push(tr)
+  self.apart(() => self.write_trait(tr))
+}
+
+///|
+fn Gen::write_trait(self : Gen, tr : String) -> Unit {
   let supers = @tt.trait_supers(tr).map(s => self.trait_name(s))
   let buf = StringBuilder()
   buf.write_string(
@@ -544,9 +549,6 @@ fn Gen::impl_code(self : Gen, i : String) -> String? {
     args.length() != fields.length() + 1 {
     return None
   }
-  let saved_bounds = self.cur_bounds
-  let saved_result = self.cur_result
-  let saved_fn = self.cur_fn
   self.cur_bounds = bounds
   self.cur_fn = i
   let out = StringBuilder()
@@ -625,9 +627,6 @@ fn Gen::impl_code(self : Gen, i : String) -> String? {
   } catch {
     err => Err(err)
   }
-  self.cur_bounds = saved_bounds
-  self.cur_result = saved_result
-  self.cur_fn = saved_fn
   match ok {
     Ok(_) => Some(out.to_string())
     Err(_) => None

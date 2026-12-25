@@ -296,7 +296,7 @@ fn Gen::kan_match(
   )
   let common : Array[Local] = []
   for j = 0; j < ci.nvars; j = j + 1 {
-    common.push(LVar("\{ys}[\{j}]"))
+    common.push(LVar("\{ys}()[\{j}]"))
   }
   common.push(LVar(x))
   for j = 0; j < ci.ndeps; j = j + 1 {
@@ -359,7 +359,7 @@ fn Gen::kan_match(
   Array::makei(ci.ndeps, k => ty(1 + k, k)).join(", ") +
   "], branch: (\{ys}, \{x}, \{c}, \{zs}) => " +
   branches.to_string() +
-  " }, " +
+  " }, () => " +
   list(vars, ci.nvars) +
   ", " +
   code(vars + ci.nvars) +

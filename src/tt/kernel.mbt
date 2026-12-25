@@ -100,8 +100,12 @@ fn level_free(n : String, visiting : Map[String, Bool]) -> Bool {
     Some({ kind: GFunc(_, _, _) | GPrim(_, _), .. } as g) =>
       match raw_body(n) {
         Some(b) => scan(b)
-        // (of another package: the types that it gives may be universes)
-        None => if has_universe(pi_result(g.ty)) { ok = false }
+        // (of another package, which knows it: `K.{u}(n : Nat) -> Prop`)
+        None =>
+          ok = match foreign.get(n) {
+            Some(m) => m.plain
+            None => !has_universe(pi_result(g.ty))
+          }
       }
     // a datatype whose uses do not say their levels
     Some({ kind: GData(_), .. }) =>

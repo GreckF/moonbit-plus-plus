@@ -385,7 +385,9 @@ fn Machine::prim(
     ("%plam", [_, _, _, f]) => f
     ("%papp", [_, _, _, f, r]) => self.apply(f, r, Expl)
     (p, _) if @tt.eliminator_layout(p) is Some((first, cons, nvars)) => {
-      let x = args[first + cons.length() + nvars]
+      // (the indices are implicit, and no branch uses them)
+      let xpos = first + cons.length()
+      let x = args[xpos]
       let (k, own) = match x {
         RCon(c, own) => (cons.search(c), own)
         // a proof that is not computed (an axiom)
@@ -400,7 +402,10 @@ fn Machine::prim(
       }
       guard k is Some(k) else { raise CAbort("no branch for " + show_rval(x)) }
       let mut r = args[first + k]
-      for a in args[first + cons.length():] {
+      for _ in 0..<nvars {
+        r = self.apply(r, RType, Expl)
+      }
+      for a in args[xpos:] {
         r = self.apply(r, a, Expl)
       }
       for a in own {

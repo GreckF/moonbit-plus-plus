@@ -11789,3 +11789,602 @@ test "safe: a row and a type that is no row" {
     ),
   )
 }
+
+///|
+/// With cubical, a match on a type with indices is an eliminator, which gets
+/// the indices: `R : V(raise err)` is a value.
+test "safe, attack: the indices of a match are not computed" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|// also with `safe, set-level-cubical`
+        #|suberror Ez { Ez(Int) }
+        #|enum V : (Nat) -> Type { R : V(2) }
+        #|// checked to be `raise Ez(1)`, though its type has no error
+        #|fn cv(s : V(2)) -> Bool { match s as s in V(n) return Bool { R => true } }
+        #|enum O(b : Bool) : Prop { T(b === true); F(b === false) }
+        #|lemma dis(b : Bool) -> O(b) { match b { true => T(Refl); false => F(Refl) } }
+        #|lemma n1(h : (raise Ez(1) : Bool) === true) -> False { match h { } }
+        #|lemma n2(h : (raise Ez(1) : Bool) === false) -> False { match h { } }
+        #|lemma bad() -> False { match dis(cv(R)) { T(h) => n1(h); F(h) => n2(h) } }
+        #|lemma worse() -> 0 === 1 { match bad() { } }
+        #|fn main { println(cv(R)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:11:54: error: type mismatch
+      #|  expected: (raise Ez(1)) === true
+      #|  actual:   cv(R) === true
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|// also with `safe, set-level-cubical`
+        #|suberror Ez { Ez(Int) }
+        #|enum V : (Nat) -> Type { R : V(raise Ez(1)) }
+        #|// checked to be `raise Ez(1)`, though its type has no error
+        #|fn cv(s : V(raise Ez(1))) -> Bool { match s as s in V(n) return Bool { R => true } }
+        #|enum O(b : Bool) : Prop { T(b === true); F(b === false) }
+        #|lemma dis(b : Bool) -> O(b) { match b { true => T(Refl); false => F(Refl) } }
+        #|lemma n1(h : (raise Ez(1) : Bool) === true) -> False { match h { } }
+        #|lemma n2(h : (raise Ez(1) : Bool) === false) -> False { match h { } }
+        #|lemma bad() -> False { match dis(cv(R)) { T(h) => n1(h); F(h) => n2(h) } }
+        #|lemma worse() -> 0 === 1 { match bad() { } }
+        #|fn main { println(cv(R)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:11:54: error: type mismatch
+      #|  expected: (raise Ez(1)) === true
+      #|  actual:   cv(R) === true
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|// also with `safe, set-level-cubical`
+        #|suberror Ez { Ez(Int) }
+        #|enum V : (Nat) -> Type { R : V(raise Ez(1)) }
+        #|// checked to be `raise Ez(1)`, though its type has no error
+        #|fn cv(s : V(raise Ez(1))) -> Bool { match s as s in V(n) return Bool { R => true } }
+        #|enum O(b : Bool) : Prop { T(b === true); F(b === false) }
+        #|lemma dis(b : Bool) -> O(b) { match b { true => T(Refl); false => F(Refl) } }
+        #|lemma n1(h : (raise Ez(1) : Bool) === true) -> False { match h { } }
+        #|lemma n2(h : (raise Ez(1) : Bool) === false) -> False { match h { } }
+        #|lemma bad() -> False { match dis(cv(R)) { T(h) => n1(h); F(h) => n2(h) } }
+        #|lemma worse() -> 0 === 1 { match bad() { } }
+        #|fn main { println(cv(R)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:11:54: error: type mismatch
+      #|  expected: (raise Ez(1)) === true
+      #|  actual:   cv(R) === true
+    ),
+  )
+}
+
+///|
+/// The types of the indices were checked for the values of those before.
+test "safe, attack: an index that others depend on is a value" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|// should be rejected: an index of type `Type`, for a datatype in `Type`
+        #|enum P { P(Nat, Bool) }
+        #|suberror Ez { Ez(Int) }
+        #|enum V : (n : Nat, a : Bool, h : P(n,a) === P(n,true), z : Id::subst(h, (p : P) => (match p { P(_, true) => (Type(1)) -> Type; P(_, false) => (Type(1)) -> Type(1) } : Type(2)), (match a { true => (_ : Type(1)) => Nat; false => (_ : Type(1)) => Type }))(Type)) -> Type {
+        #|  MkV : V(raise Ez(1), false, Refl, Bool)
+        #|}
+        #|fn main {}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:3: error: in V::MkV: the types of the indices of V depend on this one, so it has to be a value, but raise Ez(1) may raise an error
+      #|hint: give the value a name with `let` before
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum V : (z : Type) -> Type { MkV : V(Bool) }
+        #|fn main {}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in V: the universe level 1 is not below 0: V has an index of type Type, which is in Type(1), so it cannot be in Type (with cubical, it has copies of the equations between the indices)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|// should be rejected: an index of type `Type`, for a datatype in `Type`
+        #|enum P { P(Nat, Bool) }
+        #|suberror Ez { Ez(Int) }
+        #|enum V : (n : Nat, a : Bool, h : P(n,a) === P(n,true), z : Id::subst(h, (p : P) => (match p { P(_, true) => (Type(1)) -> Type; P(_, false) => (Type(1)) -> Type(1) } : Type(2)), (match a { true => (_ : Type(1)) => Nat; false => (_ : Type(1)) => Type }))(Type)) -> Type {
+        #|  MkV : V(1, false, Refl, Bool)
+        #|}
+        #|fn main {}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:21: error: type mismatch
+      #|  expected: P(1, false) === P(1, true)
+      #|  actual:   ?1129 === ?1129
+    ),
+  )
+}
+
+///|
+test "safe, attack: a function in a type raises what its type says" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|enum E { }
+        #|lemma[s : Option[(Int) -> E]] get(p : s === s) -> s === None { match s { Some(f) => match f(1) { }; None => Refl } }
+        #|lemma bad() -> Some((x : Int) => (raise Ez(x) : E)) === None { get((Refl : Some((x : Int) => (raise Ez(x) : E)) === Some((x : Int) => (raise Ez(x) : E)))) }
+        #|lemma worse() -> False { match bad() { } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:35: error: `raise` outside of a function declared with `raise`
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|enum E { }
+        #|lemma[s : Option[Code[E]]] get(p : s === s) -> s === None { match s { Some(c) => match c.run() { }; None => Refl } }
+        #|lemma bad() -> Some((code { raise Ez(1) } : Code[E])) === None { get((Refl : Some((code { raise Ez(1) } : Code[E])) === Some((code { raise Ez(1) } : Code[E])))) }
+        #|lemma worse() -> False { match bad() { } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:29: error: `raise` outside of a function declared with `raise`
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|enum E { }
+        #|lemma[s : Option[(Int) -> E]] get(p : s === s) -> s === None { match s { Some(f) => match f(1) { }; None => Refl } }
+        #|lemma bad() -> False { match get((Refl : ({ fn lc(x : Int) -> E { raise Ez(x) }; Some(lc) }) === { fn lc(x : Int) -> E { raise Ez(x) }; Some(lc) })) { } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:67: error: `raise` outside of a function declared with `raise`
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|// also with `safe, cubical` and `safe, set-level-cubical`
+        #|suberror Ez { Ez(Int) }
+        #|fn hc(b : Bool, c : Bool) -> Bool raise Ez { if b { raise Ez(1) } else { true } }
+        #|struct S { f : (Bool) -> Bool }
+        #|enum O(b : Bool) : Prop { T(b === true); F(b === false) }
+        #|lemma dis(b : Bool) -> O(b) { match b { true => T(Refl); false => F(Refl) } }
+        #|lemma[s : S] d(p : s === s) -> O((s.f)(true)) { dis((s.f)(true)) }
+        #|lemma n1(h : (raise Ez(1) : Bool) === true) -> False { match h { } }
+        #|lemma n2(h : (raise Ez(1) : Bool) === false) -> False { match h { } }
+        #|// in a type, a lambda whose body raises has the type `(Bool) -> Bool`
+        #|lemma bad() -> False { match d((Refl : ({ f: (x : Bool) => hc(x, x) } : S) === { f: (x : Bool) => hc(x, x) })) { T(h) => n1(h); F(h) => n2(h) } }
+        #|lemma worse() -> 0 === 1 { match bad() { } }
+        #|fn main { println("ok") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:62: error: this call may raise an error; use it inside `try` or in a function declared with `raise`
+    ),
+  )
+}
+
+///|
+/// The kernel checks the eliminators in the types that the elaborator found.
+test "safe: matches on types with indices in types" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|fn l(a : Bool, b : Bool, h : a === b) -> Nat { let z : (match h { Refl => 1 }) === 1 = match h { Refl => Refl }; 1 }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Vec[A] : (Nat) -> Type { Nil : Vec[A](0); Cons[n : Nat](A, Vec[A](n)) : Vec[A](S(n)) }
+        #|fn l(v : Vec[Nat](1)) -> Nat { let z : (match v { Cons(a, _) => 1 }) === 1 = match v { Cons(_, _) => Refl }; 1 }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum V : (a : Bool, b : Bool, h : a === b, z : (match h { Refl => 1 }) === 1) -> Type { MkV(n : Bool) : V(n, n, Refl, Refl) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Vec[A] : (Nat) -> Type { Nil : Vec[A](0); Cons[n : Nat](A, Vec[A](n)) : Vec[A](S(n)) }
+        #|enum Fin : (Nat) -> Type { FZ[n : Nat] : Fin(S(n)); FS[n : Nat](Fin(n)) : Fin(S(n)) }
+        #|
+        #|fn[A, n : Nat] hd(v : Vec[A](S(n))) -> A { match v { Cons(a, _) => a } }
+        #|lemma l(n : Nat, v : Vec[Nat](S(S(n)))) -> (match v { Cons(a, Cons(b, r)) => b }) === hd(match v { Cons(a, r) => r }) { match v { Cons(_, Cons(_, _)) => Refl } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Vec[A] : (Nat) -> Type { Nil : Vec[A](0); Cons[n : Nat](A, Vec[A](n)) : Vec[A](S(n)) }
+        #|enum Circle { Base; Loop : Path(Circle::Base, Circle::Base) }
+        #|enum D : (Nat, Nat) -> Type { MkD(n : Nat) : D(n, n) }
+        #|fn[A, n : Nat] hd(v : Vec[A](S(n))) -> A { match v { Cons(a, _) => a } }
+        #|lemma l(c : Circle) -> (match c { Base => 3; Loop(i) => 3 }) === 3 { match c { Base => Refl; Loop(i) => Refl } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|enum Vec[A] : (Nat) -> Type { Nil : Vec[A](0); Cons[n : Nat](A, Vec[A](n)) : Vec[A](S(n)) }
+        #|enum Circle { Base; Loop : Path(Circle::Base, Circle::Base) }
+        #|enum D : (Nat, Nat) -> Type { MkD(n : Nat) : D(n, n) }
+        #|fn[A, n : Nat] hd(v : Vec[A](S(n))) -> A { match v { Cons(a, _) => a } }
+        #|fn l(n : Nat, d : D(n, n)) -> Nat { let z : (match d { MkD(k) => k }) === (match d { MkD(k) => k }) = Refl; 1 }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Vec[A] : (Nat) -> Type { Nil : Vec[A](0); Cons[n : Nat](A, Vec[A](n)) : Vec[A](S(n)) }
+        #|enum Circle { Base; Loop : Path(Circle::Base, Circle::Base) }
+        #|enum D : (Nat, Nat) -> Type { MkD(n : Nat) : D(n, n) }
+        #|fn[A, n : Nat] hd(v : Vec[A](S(n))) -> A { match v { Cons(a, _) => a } }
+        #|fn l(c : Circle) -> Nat { let z : (match c { Base => Base; Loop(i) => Loop(i) } : Circle) === (match c { Base => Base; Loop(i) => Loop(i) } : Circle) = Refl; 1 }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Vec[A] : (Nat) -> Type { Nil : Vec[A](0); Cons[n : Nat](A, Vec[A](n)) : Vec[A](S(n)) }
+        #|enum Circle { Base; Loop : Path(Circle::Base, Circle::Base) }
+        #|enum D : (Nat, Nat) -> Type { MkD(n : Nat) : D(n, n) }
+        #|fn[A, n : Nat] hd(v : Vec[A](S(n))) -> A { match v { Cons(a, _) => a } }
+        #|fn l(n : Nat, v : Vec[Nat](n)) -> Nat { let z : (match v as x in Vec(m) return Vec[Nat](m) { Nil => Nil; Cons(a, r) => Cons(a, r) }) === (match v as x in Vec(m) return Vec[Nat](m) { Nil => Nil; Cons(a, r) => Cons(a, r) }) = Refl; 1 }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum Vec[A] : (Nat) -> Type { Nil : Vec[A](0); Cons[n : Nat](A, Vec[A](n)) : Vec[A](S(n)) }
+        #|enum Fin : (Nat) -> Type { FZ[n : Nat] : Fin(S(n)); FS[n : Nat](Fin(n)) : Fin(S(n)) }
+        #|
+        #|fn[A, n : Nat] hd(v : Vec[A](S(n))) -> A { match v { Cons(a, _) => a } }
+        #|lemma l(n : Nat, v : Vec[Nat](S(n))) -> (match v { Cons(a, r) => 5 }) === 6 { match v { Cons(_, _) => Refl } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:103: error: type mismatch
+      #|  expected: 5 === 6
+      #|  actual:   ?1129(n, _, _) === ?1129(n, _, _)
+    ),
+  )
+}
+
+///|
+test "safe: a call in a constructor has a name" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum W(n : Nat) { W }
+        #|fn mk(n : Nat) -> W(n) { W }
+        #|fn[n : Nat] ix(w : W(S(n))) -> Nat { 1 }
+        #|fn go(f : (Nat) -> Nat!pure) -> Nat { let k = S(f(1)); ix(mk(k)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// These were not translated, so the value of the operation was used as its result.
+test "safe, attack: `ctl` operations in the arms of a `match` in a `try`" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum Void { }
+        #|effect St { ctl Stop() -> Void }
+        #|fn some(o : Option[Void]) -> Bool { match o { Some(_) => true; None => false } }
+        #|lemma never(o : Option[Void]) -> some(o) === false { match o { None => Refl; Some(v) => match v { } } }
+        #|// `try` around a `match` whose arm performs a `ctl` operation: it is not translated
+        #|fn t() -> Option[Void] {
+        #|  try { (try { match 0 { _ => Some(perform Stop()) } } catch { _ => None }) } catch { Stop() => None }
+        #|}
+        #|lemma l() -> some(t()) === true { Refl }
+        #|lemma bad() -> False { match Id::trans(Id::sym(l()), never(t())) { } }
+        #|fn main { println("proved False") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:1: error: `try` and `defer` around code that performs `ctl` operations are not supported yet
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|effect Ch { ctl Ch() -> Bool }
+        #|fn r(b : Bool) -> Int raise Ez { if b { raise Ez(1) } else { 2 } }
+        #|fn i(b : Bool) -> Int { if b { 1 } else { 0 } }
+        #|fn t(b : Bool) -> Int!Ch { try { if b { i(perform Ch()) } else { r(false) } } catch { _ => 5 } }
+        #|// must be i(true) + i(false) = 1
+        #|fn main { println(try t(true) catch { Ch() => resume(true) + resume(false) }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: `try` and `defer` around code that performs `ctl` operations are not supported yet
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Int) }
+        #|effect Ch { ctl Ch() -> Bool }
+        #|fn r(b : Bool) -> Int raise Ez { if b { raise Ez(1) } else { 2 } }
+        #|fn i(b : Bool) -> Int { if b { 1 } else { 0 } }
+        #|fn t(b : Bool) -> Int!Ch { try { guard b else { return i(perform Ch()) }; r(false) } catch { _ => 5 } }
+        #|fn main { println(try t(false) catch { Ch() => resume(true) + resume(false) }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: `try` and `defer` around code that performs `ctl` operations are not supported yet
+    ),
+  )
+}
+
+///|
+test "safe: instances with bounds whose methods call each other" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|trait Sh { area(Self) -> Int; name(Self) -> Int = _ }
+        #|impl Sh with name(self) { self.area() }
+        #|impl Sh for Int with area(x) { x }
+        #|impl[T : Sh] Sh for Option[T] with area(o) { 0 }
+        #|fn main { println(match Some(Some(0).area()) { Some(x) => x; None => 7 }) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|let cell : Array[Int] = [0]
+        #|trait Sh { area(Self) -> Int; nm(Self) -> Int = _ }
+        #|impl Sh with nm(self) { self.area() }
+        #|struct X { x : Int }
+        #|impl Sh for X with area(x) { cell[0] = cell[0] + 1; cell[0] }
+        #|impl[T : Sh] Sh for Option[T] with area(o) { match o { Some(v) => v.area(); None => 0 } }
+        #|fn main { let a : Option[X] = Some({ x: 1 }); let y = a.nm(); let z = a.nm(); let p : y === z = Refl; println(y); println(z) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:1: error: in main: type mismatch
+      #|  expected: y === z
+      #|  actual:   Sh::area(mk(1)) === Sh::area(mk(1))
+      #|hint: `y`, `z` are only known when the program runs, so types have no equation about them
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|let cell : Array[Int] = [0]
+        #|trait Sh { area(Self) -> Int; nm(Self) -> Int = _ }
+        #|impl Sh with nm(self) { self.area() }
+        #|struct X { x : Int }
+        #|impl Sh for X with area(x) { cell[0] = cell[0] + 1; cell[0] }
+        #|impl[T : Sh] Sh for Option[T] with area(o) { match o { Some(v) => v.area(); None => 0 } }
+        #|impl Sh for Int with area(x) { x }
+        #|fn main { let a = Some(3); let y = a.nm(); let p : y === 3 = Refl; println(match Some(a.nm()) { Some(3) => 1; _ => 0 }) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe: a local `let mut` in an arm that is not reached" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn t() -> Int {
+        #|  match (if true { Some(5) } else { let mut m = 3; Some(m) }) {
+        #|    None => 1
+        #|    Some(v) => v
+        #|  }
+        #|}
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn t() -> Int {
+        #|  try 5 catch { _ => { for i in 0..<3 { }; 1 } } noraise { v => v }
+        #|}
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe: a type with an index does not hold closures" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum W(n : Nat) { Mw(Int) }
+        #|fn[n : Nat] ws(w : W(n)) -> Int { match w { Mw(x) => x } }
+        #|struct A1 { len : Nat; v : W(len) }
+        #|let xs : Array[A1] = [{ len: 1, v: W::Mw(4) }]
+        #|fn main { for a in xs { println(ws(a.v)) } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum W(n : Nat) { Mw(Int) }
+        #|fn[n : Nat] ws(w : W(n)) -> Int { match w { Mw(x) => x } }
+        #|fn t(n : Nat, vs : Array[W(n)]) -> Int {
+        #|  let v = vs[0]
+        #|  let x = ws(v)
+        #|  let p : ws(v) === x = Refl
+        #|  x
+        #|}
+        #|fn main { println(t(1, [W::Mw(4)])) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct P { t : Type }
+        #|struct H(p : P) { f : p.t }
+        #|let cell : Array[Int] = [0]
+        #|fn tick() -> H({ t: (Unit) -> Int }) { { f: (u) => { cell[0] = cell[0] + 1; cell[0] } } }
+        #|fn main { let h = tick(); let y = (h.f)(()); let z = (h.f)(()); let p : y === z = Refl; println(y); println(z) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:83: error: type mismatch
+      #|  expected: y === z
+      #|  actual:   ?868(h, y, z) === ?868(h, y, z)
+      #|hint: `h`, `y`, `z` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct P { t : Type }
+        #|struct H(p : P) { f : p.t }
+        #|let cell : Array[Int] = [0]
+        #|fn tick() -> H({ t: (Unit) -> Int }) { { f: (u) => { cell[0] = cell[0] + 1; cell[0] } } }
+        #|fn[p : P] use(h : H(p), g : (p.t) -> Int) -> Bool { let y = g(h.f); let z = g(h.f); let q : y === z = Refl; y == z }
+        #|fn main { println(use(tick(), (f) => f(()))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:103: error: type mismatch
+      #|  expected: y === z
+      #|  actual:   ?869(p, e, h, g, y, z) === ?869(p, e, h, g, y, z)
+      #|hint: `y`, `z` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum K : (Bool) -> Type { A((Unit) -> Int) : K(true); B : K(false) }
+        #|let cell : Array[Int] = [0]
+        #|fn tick(b : Bool) -> K(b) { match b { true => A((u) => { cell[0] = cell[0] + 1; cell[0] }); false => B } }
+        #|fn go(k : K(true)) -> Int { match k { A(f) => f(()) } }
+        #|fn main { let k = tick(true); let y = go(k); let z = go(k); let p : y === z = Refl; println(y); println(z) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:79: error: type mismatch
+      #|  expected: y === z
+      #|  actual:   ?865(k, y, z) === ?865(k, y, z)
+      #|hint: `k`, `y`, `z` are only known when the program runs, so types have no equation about them
+    ),
+  )
+}

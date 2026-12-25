@@ -140,10 +140,7 @@ fn k_cubical(
   n : String,
   args : Array[(Tm, Icit)],
 ) -> (Tm, Val) raise ElabError {
-  let arity = match cub_arity.get(n) {
-    Some(k) => k
-    None => c.fail("internal error: a match of the kernel in a term")
-  }
+  guard cub_arity.get(n) is Some(arity) else { return k_case(c, n, args) }
   // the constants and the operations of the interval have ordinary types
   if n is ("%i0" | "%i1" | "%imin" | "%imax" | "%ineg" | "%one") {
     let (f, ty) = k_use(c, n, [])

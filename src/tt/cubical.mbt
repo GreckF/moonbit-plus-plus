@@ -215,7 +215,15 @@ pub fn runs_cubical_arg(p : String, k : Int32) -> Bool {
     "%glue" => k == 1 || k >= 4
     "%unglue" => k == 1 || k >= 3
     "%inS" | "%conarg" => k >= 2
-    _ => true
+    _ =>
+      match case_infos.get(p) {
+        // (the indices of what an eliminator looks at)
+        Some(ci) => {
+          let first = 1 + ci.ndeps + ci.cons.length()
+          k < first || k >= first + ci.nvars
+        }
+        None => true
+      }
   }
 }
 

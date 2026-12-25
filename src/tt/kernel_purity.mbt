@@ -164,33 +164,43 @@ fn is_unknown_value(v : Val) -> Bool {
 
 ///|
 /// Does the value of `t` mention a closure whose calls may give different
-/// values?
-fn k_loose(c : Cxt, t : Tm) -> Bool {
+/// values? `Own`: not where the instances that the definition being checked is
+/// given are known.
+fn k_loose(c : Cxt, t : Tm) -> InstState {
   if !checks.val.purity {
-    return false
+    return Known
   }
+  let mut state = InstState::Known
   letrec go = (t : Tm, d : Int32) => {
     let (h, args) = flatten_app(t)
     guard h is Global(n) else { return tm_any(t, d, types=true, go) }
     let p = purity_of(n)
-    kloose.contains(n) ||
-    (
-      (
-        p.captures ||
-        p.reads ||
-        (p.open && !(args.length() >= k_arity(n) && closed_instances(args)))
-      ) &&
-      gives_closure(n)
-    ) ||
-    args.iter().any(a => go(a.0, d))
+    if kloose.contains(n) || ((p.captures || p.reads) && gives_closure(n)) {
+      state = Unknown
+    } else if p.open && gives_closure(n) {
+      state = state.worse(open_state(c, d, n, args))
+    }
+    args.iter().each(a => ignore(go(a.0, d)))
+    // (nothing worse can be found)
+    state is Unknown
   }
-  go(c.quote(c.eval(t)), 0)
+  ignore(go(c.quote(c.eval(t)), 0))
+  state
 }
 
 ///|
-/// Are the instances among `args` closed terms (then they are known)?
-fn closed_instances(args : Array[(Tm, Icit)]) -> Bool {
-  !args.iter().any(a => a.1 == Inst && var_exists(a.0, 0, _ => true))
+/// What is known of the instances that `n`, whose closures use their methods,
+/// is given among `args`, under `d` binders in `c`?
+fn open_state(
+  c : Cxt,
+  d : Int32,
+  n : String,
+  args : Array[(Tm, Icit)],
+) -> InstState {
+  if args.length() < k_arity(n) {
+    return Unknown
+  }
+  instances_state(args, values_under(c, d))
 }
 
 ///|
@@ -212,7 +222,7 @@ fn k_unknown_call(own~ : Bool = false) -> Unit {
 /// The variables of a pattern, from level `from` on, whose scrutinee is
 /// `scrut`: the closures in it are as unknown as it is.
 fn k_loose_vars(c : Cxt, from : Int32, scrut : Val) -> Cxt {
-  if k_loose(c, c.quote(scrut)) {
+  if !(k_loose(c, c.quote(scrut)) is Known) {
     k_unknown_vars(c, from)
   } else {
     c
@@ -362,8 +372,7 @@ fn k_note_use(c : Cxt, n : String, args : Array[(Tm, Icit)]) -> Unit {
   }
   if p.open {
     // (where the instances are known, they are used too)
-    match instances_state(args, t => c.eval(t)) {
-      _ if nargs < k_arity(n) => krun.val.reads = true
+    match open_state(c, 0, n, args) {
       Unknown => krun.val.reads = true
       Own => krun.val.open = true
       Known => ()

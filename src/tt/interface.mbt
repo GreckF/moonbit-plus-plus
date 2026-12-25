@@ -26,6 +26,8 @@ pub(all) struct Meaning {
   /// levels of the definition.
   leveled : Map[String, Tm]
   levels : Array[String]
+  /// Is it the same at all levels, and do its uses not say them (`KEntry`)?
+  plain : Bool
   /// How many type parameters it has, if one who does not know its definition
   /// may take it for an abstract type (`is_plain_type`).
   abstract_arity : Int32?
@@ -173,6 +175,7 @@ fn meaning(n : String) -> Meaning {
       Some(e) => e.levels
       None => []
     },
+    plain: kentries.get(n) is Some({ plain: true, .. }),
     abstract_arity: if is_plain_type(g, arity) {
       Some(arity)
     } else {
@@ -435,7 +438,8 @@ fn call_effects(n : String) -> CallEffects {
     (
       globals[n].kind is GFunc(_, _, _) &&
       !n.has_prefix("impl$") &&
-      gives_closure(n)
+      // (closures of the types that it is given are given to it)
+      gives_closure(n, apart=true)
     ),
   }
 }
@@ -450,16 +454,15 @@ fn contents(n : String) -> Contents {
 }
 
 ///|
-/// Does the type `n` hold closures, whatever its parameters are?
+/// Does the type `n` hold closures, apart from those in the values of its
+/// parameters?
 fn type_holds_closure(n : String) -> Bool {
   let mut ty = force(globals[n].vty)
   let sp : Spine = []
   while ty is VPi(_, i, _, a, cl) {
-    // (for the parameters, a type that holds none)
-    guard force(a) is VU(_) else { return true }
-    let unit = VData("Unit", [])
-    sp.push((unit, i))
-    ty = force(inst(cl, unit))
+    guard type_param(a, sp.length()) is Some(p) else { return true }
+    sp.push((p, i))
+    ty = force(inst(cl, p))
   }
   !(data_info(n) is Some(_)) || holds_closure(VData(n, sp))
 }
@@ -520,32 +523,41 @@ fn explicit_levels(t : Tm) -> Tm {
 
 ///|
 /// The converse, with the definitions of the kernel here. (The primitives of
-/// cubical type theory have no levels in its terms.)
-fn implicit_levels(t : Tm) -> Tm {
-  let ls : Array[Level] = []
-  let mut f = t
-  while f is App(App(Global("%levels"), U(l), _), g, _) {
-    ls.push(l)
-    f = g
+/// cubical type theory have no levels in its terms.) `None` if a definition
+/// has other levels here.
+fn implicit_levels(t : Tm) -> Tm? {
+  let mut other = false
+  letrec go = (t : Tm) => {
+    let ls : Array[Level] = []
+    let mut f = t
+    while f is App(App(Global("%levels"), U(l), _), g, _) {
+      ls.push(l)
+      f = g
+    }
+    match f {
+      Global(n) =>
+        match kentries.get(n) {
+          Some(e) if !is_cubical_prim(n) => {
+            // (where its package does not say its levels, any will do)
+            if ls.is_empty() {
+              return Global(k_instance(n, e.levels.map(_ => fresh_level())))
+            }
+            if e.plain || ls.length() != e.levels.length() {
+              other = true
+              return f
+            }
+            Global(k_instance(n, ls))
+          }
+          _ => f
+        }
+      _ => tm_map(f, go)
+    }
   }
-  match f {
-    Global(n) =>
-      match kentries.get(n) {
-        Some(e) if !e.plain && !is_cubical_prim(n) =>
-          // (where its package does not say its levels, any will do)
-          Global(
-            k_instance(
-              n,
-              if ls.length() == e.levels.length() {
-                ls
-              } else {
-                e.levels.map(_ => fresh_level())
-              },
-            ),
-          )
-        _ => f
-      }
-    _ => tm_map(f, implicit_levels)
+  let t = go(t)
+  if other {
+    None
+  } else {
+    Some(t)
   }
 }
 
@@ -796,8 +808,11 @@ fn same_levels(
   for what, t in leveled_parts(x, elab_globals[x].kind) {
     guard m.leveled.get(what) is Some(t2) else { return false }
     let t2 = rename_globals(t2, n => name_here(n, aliases))
-    let t2 = implicit_levels(subst_levels(t2, m.levels, ls))
-    k_cxt(x).unify(eval([], implicit_levels(t)), eval([], t2))
+    guard implicit_levels(t) is Some(t) &&
+      implicit_levels(subst_levels(t2, m.levels, ls)) is Some(t2) else {
+      return false
+    }
+    k_cxt(x).unify(eval([], t), eval([], t2))
   }
   solve_level_goals(from, first, [], None)
   // (in the same order)

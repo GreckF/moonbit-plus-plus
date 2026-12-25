@@ -347,6 +347,7 @@ fn check_partial(
   phi : Val,
   a : (Val) -> Val,
 ) -> Tm raise ElabError {
+  let cxt = { ..cxt, in_fun: true, }
   match (system_of(e), e) {
     (Some(cls), _) => {
       let ty = a(v_prim("%one", []))
@@ -444,6 +445,7 @@ fn check_path_lam(
   }
   let c = {
     ..cxt.bind(p.name, interval()),
+    in_fun: true,
     can_raise: false,
     can_async: false,
     ret_ty: None,

@@ -1016,6 +1016,7 @@ fn check_lam(
   } else {
     {
       ..cxt,
+      in_fun: true,
       can_raise,
       err_ty,
       raised: None,
@@ -1306,14 +1307,14 @@ fn elab_raise(cxt : Cxt, x : @parser.Expr) -> Tm raise ElabError {
   // a lambda whose type is inferred gets the errors in its row
   note_run_effect(cxt, Performs("%Exn"))
   if cxt.can_raise {
-    if !cxt.in_type {
+    if !cxt.errors_are_values() {
       note_error(cxt, ty)
     }
   } else {
     let (_, tail) = row_flat(cxt.eff_row)
     if tail is VFlex(_, _) {
       require_effect(cxt, exn_item(ty))
-    } else if !cxt.in_type {
+    } else if !cxt.errors_are_values() {
       cxt.fail("`raise` outside of a function declared with `raise`")
     }
   }

@@ -1,0 +1,6 @@
+effect Ch { ctl Ch(Int) -> Int }
+fn sum(l : List[Int]) -> Int { match l { Nil => 0; Cons(x, r) => x + sum(r) } }
+// `sum(..)` cannot raise, and the list in the `try` is the first use of `List`: the
+// definitions that it needs, which may raise, are made there.
+fn t() -> Int { try sum(Cons(1, Nil)) catch { _ => (try perform Ch(1) catch { Ch(k) => k }) } }
+fn main { println(t()) }

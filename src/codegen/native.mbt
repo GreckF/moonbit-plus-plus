@@ -752,6 +752,11 @@ fn Gen::need_enum(self : Gen, d : String) -> Unit {
     return
   }
   self.enums_done.push(d)
+  self.apart(() => self.write_enum(d))
+}
+
+///|
+fn Gen::write_enum(self : Gen, d : String) -> Unit {
   let di = @tt.data_info(d).unwrap()
   let n = data_type_params(d).unwrap().filter(b => b).length()
   let tvs : Array[String] = []

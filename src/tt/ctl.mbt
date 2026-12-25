@@ -680,7 +680,7 @@ fn is_direct(t : Tm, vars : Bool, loops : Int32) -> Bool {
     Lam(_, _, _, _) => true
     App(f, a, _) => go(f) && go(a)
     Let(_, _, v, b) | LetMut(_, _, v, b) => go(v) && go(b)
-    Match(ss, cls) | Try(Match(ss, _), cls) =>
+    Match(ss, cls) =>
       ss.iter().all(go) &&
       cls.iter().all(c => go(c.body) && c.cond.map(go).unwrap_or(true))
     Try(b, cls) =>

@@ -107,7 +107,7 @@ let aborted : Ref[String?] = @percheck.cell(None)
 ///|
 /// How the arguments of the eliminator `n` are laid out: the number of the
 /// arguments before the branches, the constructors of the branches and the
-/// number of the arguments between those and the scrutinee.
+/// number of the indices between those and the scrutinee, which are implicit.
 pub fn eliminator_layout(n : String) -> (Int32, Array[String], Int32)? {
   match case_infos.get(n) {
     Some(ci) => Some((1 + ci.ndeps, ci.cons, ci.nvars))

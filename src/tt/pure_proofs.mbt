@@ -171,11 +171,17 @@ fn[T] proof_has_effects(cxt : Cxt) -> T raise ElabError {
 }
 
 ///|
+/// Do the errors of this code stand for themselves, as in a type?
+fn Cxt::errors_are_values(self : Cxt) -> Bool {
+  self.in_type && !self.in_fun
+}
+
+///|
 /// The context of a type in the code of `self`. A type does not run, so the
 /// `try`s around it do not handle what it performs.
 fn Cxt::type_scope(self : Cxt) -> Cxt {
   if self.in_type {
-    self
+    { ..self, in_fun: false, }
   } else {
     {
       ..self,

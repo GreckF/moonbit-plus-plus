@@ -210,9 +210,11 @@ fn check_block(
     SFor(p, inits, cond, updates, body) => {
       let mut c = cxt.at(p)
       let lets : Array[(String, Tm, Tm)] = []
-      for init in inits {
-        let (t, a) = infer_ins(c, init.1)
-        lets.push((init.0, c.quote(a), t))
+      // (as in MoonBit, an initial value does not see the loop variables, and
+      // the updates see their old values)
+      for k, init in inits {
+        let (t, a) = infer_ins(cxt.at(p), init.1)
+        lets.push((init.0, shift_tm(cxt.quote(a), k, 0), shift_tm(t, k, 0)))
         c = c.bind_mut(init.0, a)
       }
       let tc = match cond {
@@ -231,15 +233,7 @@ fn check_block(
         let (x, a, _) = lets[k]
         tb = Let(x, tm_shift(a, lets.length(), 0), Var(lets.length() - 1), tb)
       }
-      let mut step = Lit(LUnit)
-      for k = updates.length() - 1; k >= 0; k = k - 1 {
-        let (x, e) = updates[k]
-        match c.lookup(x) {
-          Some(l) =>
-            step = Seq(Assign(c.lvl - 1 - l, check(c, e, c.types[l])), step)
-          None => c.fail("unknown loop variable " + x)
-        }
-      }
+      let step = loop_step(c, updates)
       let mut loop_tm = While(tc, tb, step)
       for k = lets.length() - 1; k >= 0; k = k - 1 {
         let (x, a, t) = lets[k]
@@ -555,13 +549,13 @@ fn check_let(
     None => infer_ins(c, e)
   }
   check_pure_proof(c, a, effects)
+  let c0 = c
+  let parts : Array[(Tm, Tm, Val)] = []
+  let (c, t) = if checks.val.purity { name_parts(c, t, parts) } else { (c, t) }
   let value = c.eval(t)
-  let unknown = runs_unknown(c, t) || only_runs(value) || raises(value)
-  let c2 = if unknown {
-    c.bind_loose(x, a)
-  } else {
-    c.define_value(x, a, value)
-  }
+  let unknown = c0.lvl.until(c.lvl).any(l => c.loose.contains(l)) ||
+    only_known_running(c, t, value)
+  let c2 = c.define_term(x, a, t, value)
   let c2 = if holds_closure(a) && acts_silently(c, effects, lambdas) {
     { ..c2, acting: push1(c.acting, c.lvl), }
   } else {
@@ -571,9 +565,121 @@ fn check_let(
   let rty = if goal is Some(_) || !c2.bound[c.lvl] {
     rty
   } else if unknown {
-    c.leave(c2, rty)
+    c0.leave(c2, rty)
   } else {
-    eval(push1(c.env, value), c2.quote(rty))
+    eval([..c0.env, ..parts.map(p => p.2), value], c2.quote(rty))
   }
-  (Let(x, c.quote(a), t, r), rty)
+  let mut out = Let(x, c.quote(a), t, r)
+  for k = parts.length() - 1; k >= 0; k = k - 1 {
+    out = Let("%part" + k.to_string(), parts[k].0, parts[k].1, out)
+  }
+  (out, rty)
+}
+
+///|
+/// Is the value `v` of `t` only known when the program runs?
+fn only_known_running(c : Cxt, t : Tm, v : Val) -> Bool {
+  runs_unknown(c, t) || only_runs(v) || raises(v)
+}
+
+///|
+/// `let x : ty = t`, where `t` has the value `v`.
+fn Cxt::define_term(self : Cxt, x : String, ty : Val, t : Tm, v : Val) -> Cxt {
+  if only_known_running(self, t, v) {
+    self.bind_loose(x, ty)
+  } else {
+    self.define_value(x, ty, v)
+  }
+}
+
+///|
+/// The value `t` of a variable, where the calls of functions that are not known
+/// in the arguments of constructors have names: `let k = S(f(1))` is
+/// `let j = f(1); let k = S(j)`. An implicit argument may be a part of `k`, and
+/// is then `j`: `f(1)` would call `f` again (implicit_effects.mbt). The `let`s,
+/// with their types and values, go to `parts`.
+fn name_parts(c : Cxt, t : Tm, parts : Array[(Tm, Tm, Val)]) -> (Cxt, Tm) {
+  let con = (t : Tm) => {
+    match flatten_app(t).0 {
+      Global(n) if con_info(n) is Some(_) => Some(n)
+      _ => None
+    }
+  }
+  guard con(t) is Some(n) && repeats(t, [t]) else { return (c, t) }
+  let mut inner = c
+  letrec go = (t : Tm, n : String) => {
+    let (h, args) = flatten_app(t)
+    let mut ty = globals[n].vty
+    let mut out = h
+    for a in args {
+      let at = inner.lvl
+      let dom = match force(ty) {
+        VPi(_, _, _, dom, _) => Some(dom)
+        // (a point of a path)
+        _ => None
+      }
+      let x = match (con(a.0), dom) {
+        _ if a.1 != Expl || is_value_tm(c, a.0) =>
+          shift_tm(a.0, inner.lvl - c.lvl, 0)
+        (Some(m), _) => go(a.0, m)
+        // (every one, so that they run in this order)
+        (None, Some(dom)) => {
+          let x = shift_tm(a.0, inner.lvl - c.lvl, 0)
+          let v = inner.eval(x)
+          let name = "%part" + parts.length().to_string()
+          parts.push((inner.quote(dom), x, v))
+          inner = inner.define_term(name, dom, x, v)
+          Var(0)
+        }
+        (None, None) => shift_tm(a.0, inner.lvl - c.lvl, 0)
+      }
+      // (the arguments before are under the variables of this one)
+      out = App(shift_tm(out, inner.lvl - at, 0), x, a.1)
+      if force(ty) is VPi(_, _, _, _, cl) {
+        ty = inst(cl, inner.eval(x))
+      }
+    }
+    out
+  }
+  let t = go(t, n)
+  (inner, t)
+}
+
+///|
+/// The updates of a `for` loop, whose variables are in `c`. They see the old
+/// values of the variables.
+fn loop_step(
+  c : Cxt,
+  updates : Array[(String, @parser.Expr)],
+) -> Tm raise ElabError {
+  let news = updates.map(u => {
+    match c.lookup(u.0) {
+      Some(l) => (l, check(c, u.1, c.types[l]))
+      None => c.fail("unknown loop variable " + u.0)
+    }
+  })
+  // does an update use a variable that one before it assigns? Then the new
+  // values have names first
+  let named = updates
+    .mapi((k, u) => updates[:k].iter().any(v => mentions(u.1, v.0)))
+    .contains(true)
+  let n = if named { news.length() } else { 0 }
+  let mut step = Lit(LUnit)
+  for k = news.length() - 1; k >= 0; k = k - 1 {
+    let (l, t) = news[k]
+    step = Seq(
+      Assign(c.lvl - 1 - l + n, if named { Var(n - 1 - k) } else { t }),
+      step,
+    )
+  }
+  for k = n - 1; k >= 0; k = k - 1 {
+    let (l, t) = news[k]
+    step = Let(
+      updates[k].0,
+      shift_tm(c.quote(c.types[l]), k, 0),
+      shift_tm(t, k, 0),
+      step,
+    )
+  }
+  step
 }

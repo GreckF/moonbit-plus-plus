@@ -1,0 +1,5 @@
+// As in try_first_ctl.mbtpp, with an error.
+suberror Ez { Ez(Int) }
+fn sum(l : List[Int]) -> Int { match l { Nil => 0; Cons(x, r) => x + sum(r) } }
+fn t() -> Int { try sum(Cons(1, Nil)) catch { Ez(k) => k; _ => 2 } }
+fn main { println(t()) }

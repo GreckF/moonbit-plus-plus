@@ -145,6 +145,31 @@ fn Gen::gid(self : Gen, name : String) -> String {
 }
 
 ///|
+/// `f` translates another definition, which the one being translated turned out
+/// to need: what is known of this one is kept.
+fn[T] Gen::apart(self : Gen, f : () -> T) -> T {
+  let result = self.cur_result
+  let cur_fn = self.cur_fn
+  let step = self.cur_step
+  let bounds = self.cur_bounds
+  let may_raise = self.may_raise
+  let async_vars = self.async_vars
+  self.cur_result = None
+  self.cur_step = None
+  self.cur_bounds = []
+  self.may_raise = false
+  self.async_vars = false
+  let r = f()
+  self.cur_result = result
+  self.cur_fn = cur_fn
+  self.cur_step = step
+  self.cur_bounds = bounds
+  self.may_raise = may_raise
+  self.async_vars = async_vars
+  r
+}
+
+///|
 fn Gen::schedule(self : Gen, name : String) -> Unit {
   if !self.dry && !self.scheduled.contains(name) {
     self.scheduled.set(name, true)

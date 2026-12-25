@@ -648,10 +648,10 @@ fn elab_match(
         }
       }
       coverage(cc, problem, clauses)
-      let scr_tms : Array[Tm] = []
+      let scr_tms : Array[(Tm, Icit)] = []
       for i = 0; i < scrs.length(); i = i + 1 {
         if problem[i] is VRigid(l, []) && l >= cxt.lvl {
-          scr_tms.push(sts[i].0)
+          scr_tms.push((sts[i].0, Expl))
         }
       }
       let plain = Match(sts.map(x => x.0), clauses)
@@ -806,7 +806,7 @@ fn elab_match_ret(
     cc,
     cxt.lvl,
     [x],
-    concat(idx_scrut.map(v => cxt.quote(v)), [ts]),
+    [..idx_scrut.map(v => (cxt.quote(v), Impl)), (ts, Expl)],
     clauses,
     eval(cc.env, r),
     plain,

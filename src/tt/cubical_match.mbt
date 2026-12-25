@@ -52,6 +52,46 @@ priv struct CaseInfo {
 let case_infos : Map[String, CaseInfo] = @percheck.names()
 
 ///|
+fn is_case(n : String) -> Bool {
+  case_infos.contains(n)
+}
+
+///|
+/// The eliminator for `info`; it is made a global.
+fn case_prim(info : CaseInfo) -> String {
+  let key = "%case:" +
+    [
+      info.data,
+      info.idx.map(IdxPat::key).join(","),
+      info.ndeps.to_string(),
+      info.cons.join(","),
+      if info.const_motive {
+        "const"
+      } else {
+        "dep"
+      },
+    ].join(";")
+  case_infos.set(key, info)
+  set_global(key, {
+    name: key,
+    ty: U(LAny),
+    vty: VU(LAny),
+    kind: GPrim(key, info.arity),
+  })
+  key
+}
+
+///|
+/// The arguments `args` of the eliminator for `info`, of which the indices are
+/// implicit: they are not computed.
+fn case_args(info : CaseInfo, args : Array[Tm]) -> Array[(Tm, Icit)] {
+  let first = 1 + info.ndeps + info.cons.length()
+  args.mapi((k, a) => {
+    (a, if k >= first && k < first + info.nvars { Impl } else { Expl })
+  })
+}
+
+///|
 /// `f(args)` where `f` was made by the elaborator: a substitution, not a
 /// call.
 fn subst_all(f : Val, args : Array[Val]) -> Val {
@@ -121,7 +161,10 @@ fn case_rule(n : String, ci : CaseInfo, sp : Spine) -> Val? {
   // the same match, elsewhere
   let again = (ys : Array[Val], x : Val, zs : Array[Val]) => {
     let sp2 : Spine = sp[0:1 + nd + nb].to_owned()
-    for v in concat(concat(ys, [x]), zs) {
+    for y in ys {
+      sp2.push((y, Impl))
+    }
+    for v in [x, ..zs] {
       sp2.push((v, Expl))
     }
     cub_step(n, sp2, true).unwrap_or(v_prim(n, sp2))

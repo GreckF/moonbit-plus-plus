@@ -184,7 +184,12 @@ fn show_prec(names : Array[String], t : Tm, prec : Int32) -> String {
         Some(n) => return n.to_string()
         None => ()
       }
-      let (h, args) = flatten_app(t)
+      let (h, args) = match flatten_app(t) {
+        // `f.{u}(a)`
+        (Global("%levels"), [l, f, a, .. rest]) =>
+          (apps(Global("%levels"), [l, f]), [a, ..rest])
+        r => r
+      }
       match (h, args) {
         (Global("%raise"), [(e, _)]) =>
           return paren(prec > 1, "raise " + show_prec(names, e, 2))

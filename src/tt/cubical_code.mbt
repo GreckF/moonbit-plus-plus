@@ -222,13 +222,21 @@ fn plain_tm(t : Tm) -> Tm {
         // under the constructor and its arguments
         let up = (a : Tm) => shift_tm(a, own + 1, 0)
         let bs : Array[Tm] = []
-        for j = first + nb; j < ci.arity; j = j + 1 {
+        for j = xpos; j < ci.arity; j = j + 1 {
           bs.push(if j == xpos { Var(own) } else { up(xs[j]) })
         }
         for j = 0; j < own; j = j + 1 {
           bs.push(Var(own - 1 - j))
         }
-        let mut b = xs[first + k]
+        // (the indices are not computed)
+        let mut branch = up(xs[first + k])
+        for j = first + nb; j < xpos; j = j + 1 {
+          branch = match branch {
+            Lam(_, _, _, b) => tm_subst0(b, up(xs[j]))
+            _ => App(branch, up(xs[j]), Expl)
+          }
+        }
+        let mut b = branch
         let names : Array[String] = []
         for j = 0; j < bs.length(); j = j + 1 {
           match b {
@@ -240,11 +248,7 @@ fn plain_tm(t : Tm) -> Tm {
           }
         }
         let pats = Array::makei(own, j => CPVar(names[names.length() - own + j]))
-        {
-          pats: [CPCon(c, pats)],
-          cond: None,
-          body: beta(up(xs[first + k]), bs),
-        }
+        { pats: [CPCon(c, pats)], cond: None, body: beta(branch, bs), }
       })
       beta(Match([xs[xpos]], clauses), xs[ci.arity:])
     }

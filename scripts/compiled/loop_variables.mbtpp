@@ -1,0 +1,18 @@
+#extension(safe)
+// The initial values and the updates of a `for` loop are computed together, and
+// `nobreak` sees the loop variables.
+fn[A] size(xs : List[A]) -> Int { match xs { Nil => 0; Cons(_, t) => 1 + size(t) } }
+fn swap() -> Int { for i = 100, k = 101; i < 103; i = k, k = i + 2 { } nobreak { i * 1000 + k } }
+fn outer(i : Int) -> Int { for i = 1, j = i; i < 3; i = i + 1 { } nobreak { i * 10 + j } }
+fn last(n : Int) -> Int {
+  for i = 0, acc = Nil, o = None; i < n; i = i + 1, acc = Cons(i, acc), o = Some(acc) { } nobreak {
+    size(acc) * 10 + (match o { Some(l) => size(l); None => 9 })
+  }
+}
+fn stop(n : Int) -> Int {
+  for i = 0, acc = 1; i < n; i = i + 1, acc = acc * 2 { if acc > 50 { break 0 - acc } } nobreak { acc + i }
+}
+fn main {
+  println(swap()); println(outer(7)); println(last(0)); println(last(4)); println(stop(3)); println(stop(10))
+  for i = 0, k = 5; i < 4; i = i + 1, k = i { if i == 2 { continue }; println("\{i} \{k}") }
+}

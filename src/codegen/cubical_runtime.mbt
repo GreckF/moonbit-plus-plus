@@ -1209,7 +1209,7 @@ let kan_src : String =
   #|  /// The types of the variables `zs`.
   #|  deps : Array[KanMotive]
   #|  /// `branch(ys, x, c, zs)` matches the constructor `c` of `x`.
-  #|  branch : (Array[Value], Value, Value, Array[Value]) -> Value raise
+  #|  branch : (() -> Array[Value] raise, Value, Value, Array[Value]) -> Value raise
   #|}
   #|
   #|///|
@@ -1238,9 +1238,10 @@ let kan_src : String =
   #|}
   #|
   #|///|
+  #|/// (A program does not compute the indices `ys`, only types may need them.)
   #|fn kan_case(
   #|  m : KanCase,
-  #|  ys : Array[Value],
+  #|  ys : () -> Array[Value] raise,
   #|  x : Value,
   #|  zs : Array[Value],
   #|) -> Value raise {
@@ -1269,7 +1270,7 @@ let kan_src : String =
   #|      for k = 0; k < zs.length(); k = k + 1 {
   #|        zs0.push(z_at(kan_i0, k))
   #|      }
-  #|      let start = kan_case(m, ys_of(kan_i0), y, zs0)
+  #|      let start = kan_case(m, () => ys_of(kan_i0), y, zs0)
   #|      if m.fixed {
   #|        start
   #|      } else {
@@ -1297,7 +1298,7 @@ let kan_src : String =
   #|        )
   #|      }
   #|      let z_at = (r : Value, k : Int) => {
-  #|        kan_dep(m, _ => ys, x_at, kan_i0, zs, r, k)
+  #|        kan_dep(m, _ => ys(), x_at, kan_i0, zs, r, k)
   #|      }
   #|      let zs_at = (r : Value) => {
   #|        let out : Array[Value] = []
@@ -1312,7 +1313,7 @@ let kan_src : String =
   #|        (s.0, (i : Value) => kan_case(m, ys, u(i), zs_at(i)))
   #|      })
   #|      let ty_at = (i : Value) => {
-  #|        (m.motive)(n => ys[n], () => x_at(i), n => z_at(i, n))
+  #|        (m.motive)(n => ys()[n], () => x_at(i), n => z_at(i, n))
   #|      }
   #|      if m.fixed {
   #|        kan_hcomp(ty_at(kan_i1), tube, start)

@@ -110,6 +110,12 @@ fn app_core(
   expected~ : Val? = None,
   order~ : Array[Int32] = [],
 ) -> (Tm, Val) raise ElabError {
+  // (the arguments of a type are not computed, where the type is not)
+  let cxt = if cxt.in_fun && head is Global(n) && is_type_con(n) {
+    { ..cxt, in_fun: false, }
+  } else {
+    cxt
+  }
   let mut t = head
   let mut ty = head_ty
   let impls = impl_args.unwrap_or([])
@@ -314,7 +320,7 @@ fn app_core(
         VRaises(r, _) => {
           // errors and async are effects of the row (effects.mbt); in a type
           // a call is not run
-          if cxt.in_type {
+          if cxt.errors_are_values() {
             // only to find the effects of lambdas (anything may be called)
             require_row_lenient(cxt, codomain_row(ty))
           } else {

@@ -316,7 +316,7 @@ test "safe, attack: levels of abstract types of interfaces" {
       ),
     ),
     content=(
-      #|t.mbtpp:24:29: error: @lib.mk cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other universe levels: its type there is [Z : Type(u_1), A : Type(u_1)](z : Z, x : A) -> Option[%levels(@lib.W)])
+      #|t.mbtpp:24:29: error: @lib.mk cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other universe levels: its type there is [Z : Type(u_1), A : Type(u_1)](z : Z, x : A) -> Option[@lib.W.{u_1}[Z, A]])
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -4568,6 +4568,430 @@ test "safe, attack: functions of other packages are functions" {
       (
         #|fn[A] id(x : A) -> A { x }
         #|fn g(x : @geo.F({ v: 0 })) -> @geo.F({ v: 0 }) { id(x) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe, attack: the levels of an imported function" {
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/m"
+            #|
+            #|pub fn K(n : Nat) -> Prop
+            #|
+            #|pub fn yes() -> K(0)
+            #|
+            #|pub fn no(k : K(0)) -> False
+          ),
+          (
+            #|fn P(X : Type) -> Type { (X) -> Prop }
+            #|fn F(X : Type) -> Type { ((P(P(X))) -> X) -> P(P(X)) }
+            #|fn U(A : Type, g : (A) -> Type) -> Type { (a : A) -> F(g(a)) }
+            #|fn cast(X : Type, Y : Type, e : Y === X, v : F(Y)) -> F(X) { match e { Refl => v } }
+            #|lemma cst(p : Prop, q : Prop, e : p === q, x : p) -> q { match e { Refl => x } }
+            #|fn tau(A : Type, g : (A) -> Type, t : P(P(U(A, g)))) -> U(A, g) { (a) => (k) => (p) => t((x) => p(k(x(a)(k)))) }
+            #|fn sg(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), s : U(A, g)) -> P(P(U(A, g))) { cast(U(A, g), g(u), e, s(u))((t) => tau(A, g, t)) }
+            #|lemma eq(S : Type, X : Type, Y : Type, e : Y === X, t : P(P(S)), xa : (S) -> F(Y), k : (P(P(X))) -> X, p : P(X)) -> cast(X, Y, e, (k) => (p) => t((x) => p(k(xa(x)(k)))))(k)(p) === t((x) => p(k(cast(X, Y, e, xa(x))(k)))) { match e { Refl => Refl } }
+            #|lemma E(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), t : P(P(U(A, g))), p : P(U(A, g))) -> sg(A, g, u, e, tau(A, g, t))(p) === t((x) => p(tau(A, g, sg(A, g, u, e, x)))) { eq(U(A, g), U(A, g), g(u), e, t, (x) => x(u), (t) => tau(A, g, t), p) }
+            #|fn delta(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), y : U(A, g)) -> Prop { ((p : P(U(A, g))) -> (sg(A, g, u, e, y)(p)) -> p(tau(A, g, sg(A, g, u, e, y)))) -> False }
+            #|fn T(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), p : P(U(A, g))) -> Prop { (x : U(A, g)) -> (sg(A, g, u, e, x)(p)) -> p(x) }
+            #|fn om(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g)) -> U(A, g) { tau(A, g, (p) => T(A, g, u, e, p)) }
+            #|lemma lem0(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), p : P(U(A, g)), h : (x : U(A, g)) -> (sg(A, g, u, e, x)(p)) -> p(x)) -> p(om(A, g, u, e)) { h(om(A, g, u, e))(cst(T(A, g, u, e, (y) => p(tau(A, g, sg(A, g, u, e, y)))), sg(A, g, u, e, om(A, g, u, e))(p), E(A, g, u, e, (p) => T(A, g, u, e, p), p).sym(), (x) => (s) => h(tau(A, g, sg(A, g, u, e, x)))(cst(sg(A, g, u, e, x)((y) => p(tau(A, g, sg(A, g, u, e, y)))), sg(A, g, u, e, tau(A, g, sg(A, g, u, e, x)))(p), E(A, g, u, e, sg(A, g, u, e, x), p).sym(), s)))) }
+            #|lemma lem2(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), d : (p : P(U(A, g))) -> (sg(A, g, u, e, om(A, g, u, e))(p)) -> p(tau(A, g, sg(A, g, u, e, om(A, g, u, e))))) -> False { lem0(A, g, u, e, (y) => delta(A, g, u, e, y), (x) => (h2) => (h3) => h3((y) => delta(A, g, u, e, y))(h2)((p) => (s) => h3((y) => p(tau(A, g, sg(A, g, u, e, y))))(cst(sg(A, g, u, e, tau(A, g, sg(A, g, u, e, x)))(p), sg(A, g, u, e, x)((y) => p(tau(A, g, sg(A, g, u, e, y)))), E(A, g, u, e, sg(A, g, u, e, x), p), s))))(d) }
+            #|lemma paradox(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g)) -> False { lem2(A, g, u, e, (p) => (s) => lem0(A, g, u, e, (y) => p(tau(A, g, sg(A, g, u, e, y))), cst(sg(A, g, u, e, om(A, g, u, e))(p), T(A, g, u, e, (y) => p(tau(A, g, sg(A, g, u, e, y)))), E(A, g, u, e, (p) => T(A, g, u, e, p), p), s))) }
+            #|pub enum Ex.{v}(n : Nat) : Prop { MkEx(A : Type(v), f : (Type) -> A, g : (A) -> Type, h : (X : Type) -> g(f(X)) === X) }
+            #|pub fn K.{v}(n : Nat) -> Prop { Ex.{v}(n) }
+            #|pub lemma yes() -> K.{1}(0) { MkEx(Type, (X) => X, (X) => X, (X) => Refl) }
+            #|pub lemma no(k : K.{0}(0)) -> False { match k { MkEx(a, f, g, h) => paradox(a, g, f(U(a, g)), h(U(a, g))) } }
+          ),
+        ),
+      ],
+      (
+        #|lemma bad() -> False { @m.no(@m.yes()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:24: error: @m.no cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other universe levels: its type there is (k : @m.K.{0}(0)) -> False)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/m"
+            #|
+            #|pub enum Triv : Prop { I }
+            #|
+            #|pub fn[A : Type(v)] K2(x : A) -> Prop
+            #|
+            #|pub fn yes2() -> K2.{1}(I)
+            #|
+            #|pub fn no2(k : K2.{0}(I)) -> False
+          ),
+          (
+            #|fn P(X : Type) -> Type { (X) -> Prop }
+            #|fn F(X : Type) -> Type { ((P(P(X))) -> X) -> P(P(X)) }
+            #|fn U(A : Type, g : (A) -> Type) -> Type { (a : A) -> F(g(a)) }
+            #|fn cast(X : Type, Y : Type, e : Y === X, v : F(Y)) -> F(X) { match e { Refl => v } }
+            #|lemma cst(p : Prop, q : Prop, e : p === q, x : p) -> q { match e { Refl => x } }
+            #|fn tau(A : Type, g : (A) -> Type, t : P(P(U(A, g)))) -> U(A, g) { (a) => (k) => (p) => t((x) => p(k(x(a)(k)))) }
+            #|fn sg(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), s : U(A, g)) -> P(P(U(A, g))) { cast(U(A, g), g(u), e, s(u))((t) => tau(A, g, t)) }
+            #|lemma eq(S : Type, X : Type, Y : Type, e : Y === X, t : P(P(S)), xa : (S) -> F(Y), k : (P(P(X))) -> X, p : P(X)) -> cast(X, Y, e, (k) => (p) => t((x) => p(k(xa(x)(k)))))(k)(p) === t((x) => p(k(cast(X, Y, e, xa(x))(k)))) { match e { Refl => Refl } }
+            #|lemma E(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), t : P(P(U(A, g))), p : P(U(A, g))) -> sg(A, g, u, e, tau(A, g, t))(p) === t((x) => p(tau(A, g, sg(A, g, u, e, x)))) { eq(U(A, g), U(A, g), g(u), e, t, (x) => x(u), (t) => tau(A, g, t), p) }
+            #|fn delta(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), y : U(A, g)) -> Prop { ((p : P(U(A, g))) -> (sg(A, g, u, e, y)(p)) -> p(tau(A, g, sg(A, g, u, e, y)))) -> False }
+            #|fn T(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), p : P(U(A, g))) -> Prop { (x : U(A, g)) -> (sg(A, g, u, e, x)(p)) -> p(x) }
+            #|fn om(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g)) -> U(A, g) { tau(A, g, (p) => T(A, g, u, e, p)) }
+            #|lemma lem0(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), p : P(U(A, g)), h : (x : U(A, g)) -> (sg(A, g, u, e, x)(p)) -> p(x)) -> p(om(A, g, u, e)) { h(om(A, g, u, e))(cst(T(A, g, u, e, (y) => p(tau(A, g, sg(A, g, u, e, y)))), sg(A, g, u, e, om(A, g, u, e))(p), E(A, g, u, e, (p) => T(A, g, u, e, p), p).sym(), (x) => (s) => h(tau(A, g, sg(A, g, u, e, x)))(cst(sg(A, g, u, e, x)((y) => p(tau(A, g, sg(A, g, u, e, y)))), sg(A, g, u, e, tau(A, g, sg(A, g, u, e, x)))(p), E(A, g, u, e, sg(A, g, u, e, x), p).sym(), s)))) }
+            #|lemma lem2(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), d : (p : P(U(A, g))) -> (sg(A, g, u, e, om(A, g, u, e))(p)) -> p(tau(A, g, sg(A, g, u, e, om(A, g, u, e))))) -> False { lem0(A, g, u, e, (y) => delta(A, g, u, e, y), (x) => (h2) => (h3) => h3((y) => delta(A, g, u, e, y))(h2)((p) => (s) => h3((y) => p(tau(A, g, sg(A, g, u, e, y))))(cst(sg(A, g, u, e, tau(A, g, sg(A, g, u, e, x)))(p), sg(A, g, u, e, x)((y) => p(tau(A, g, sg(A, g, u, e, y)))), E(A, g, u, e, sg(A, g, u, e, x), p), s))))(d) }
+            #|lemma paradox(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g)) -> False { lem2(A, g, u, e, (p) => (s) => lem0(A, g, u, e, (y) => p(tau(A, g, sg(A, g, u, e, y))), cst(sg(A, g, u, e, om(A, g, u, e))(p), T(A, g, u, e, (y) => p(tau(A, g, sg(A, g, u, e, y)))), E(A, g, u, e, (p) => T(A, g, u, e, p), p), s))) }
+            #|pub enum Ex.{v}(n : Nat) : Prop { MkEx(A : Type(v), f : (Type) -> A, g : (A) -> Type, h : (X : Type) -> g(f(X)) === X) }
+            #|pub fn K.{v}(n : Nat) -> Prop { Ex.{v}(n) }
+            #|pub lemma yes() -> K.{1}(0) { MkEx(Type, (X) => X, (X) => X, (X) => Refl) }
+            #|pub lemma no(k : K.{0}(0)) -> False { match k { MkEx(a, f, g, h) => paradox(a, g, f(U(a, g)), h(U(a, g))) } }
+            #|pub enum Triv : Prop { I }
+            #|pub fn[A : Type(v)] K2.{v}(x : A) -> Prop { Ex2.{v}(x) }
+            #|enum Ex2.{v}[A : Type(v)](x : A) : Prop { MkEx2(B : Type(v), f : (Type) -> B, g : (B) -> Type, h : (X : Type) -> g(f(X)) === X) }
+            #|pub lemma yes2() -> K2.{1}(I) { MkEx2(Type, (X) => X, (X) => X, (X) => Refl) }
+            #|pub lemma no2(k : K2.{0}(I)) -> False { match k { MkEx2(a, f, g, h) => paradox(a, g, f(U(a, g)), h(U(a, g))) } }
+          ),
+        ),
+      ],
+      (
+        #|lemma bad() -> False { @m.no2(@m.yes2()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in bad: type mismatch
+      #|  expected: @m.K2.{0}(I)
+      #|  actual:   @m.K2.{1}(I)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/m"
+            #|
+            #|pub fn K.{v}(n : Nat) -> Prop
+            #|
+            #|pub fn yes() -> K.{1}(0)
+            #|
+            #|pub fn no(k : K.{0}(0)) -> False
+          ),
+          (
+            #|fn P(X : Type) -> Type { (X) -> Prop }
+            #|fn F(X : Type) -> Type { ((P(P(X))) -> X) -> P(P(X)) }
+            #|fn U(A : Type, g : (A) -> Type) -> Type { (a : A) -> F(g(a)) }
+            #|fn cast(X : Type, Y : Type, e : Y === X, v : F(Y)) -> F(X) { match e { Refl => v } }
+            #|lemma cst(p : Prop, q : Prop, e : p === q, x : p) -> q { match e { Refl => x } }
+            #|fn tau(A : Type, g : (A) -> Type, t : P(P(U(A, g)))) -> U(A, g) { (a) => (k) => (p) => t((x) => p(k(x(a)(k)))) }
+            #|fn sg(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), s : U(A, g)) -> P(P(U(A, g))) { cast(U(A, g), g(u), e, s(u))((t) => tau(A, g, t)) }
+            #|lemma eq(S : Type, X : Type, Y : Type, e : Y === X, t : P(P(S)), xa : (S) -> F(Y), k : (P(P(X))) -> X, p : P(X)) -> cast(X, Y, e, (k) => (p) => t((x) => p(k(xa(x)(k)))))(k)(p) === t((x) => p(k(cast(X, Y, e, xa(x))(k)))) { match e { Refl => Refl } }
+            #|lemma E(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), t : P(P(U(A, g))), p : P(U(A, g))) -> sg(A, g, u, e, tau(A, g, t))(p) === t((x) => p(tau(A, g, sg(A, g, u, e, x)))) { eq(U(A, g), U(A, g), g(u), e, t, (x) => x(u), (t) => tau(A, g, t), p) }
+            #|fn delta(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), y : U(A, g)) -> Prop { ((p : P(U(A, g))) -> (sg(A, g, u, e, y)(p)) -> p(tau(A, g, sg(A, g, u, e, y)))) -> False }
+            #|fn T(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), p : P(U(A, g))) -> Prop { (x : U(A, g)) -> (sg(A, g, u, e, x)(p)) -> p(x) }
+            #|fn om(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g)) -> U(A, g) { tau(A, g, (p) => T(A, g, u, e, p)) }
+            #|lemma lem0(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), p : P(U(A, g)), h : (x : U(A, g)) -> (sg(A, g, u, e, x)(p)) -> p(x)) -> p(om(A, g, u, e)) { h(om(A, g, u, e))(cst(T(A, g, u, e, (y) => p(tau(A, g, sg(A, g, u, e, y)))), sg(A, g, u, e, om(A, g, u, e))(p), E(A, g, u, e, (p) => T(A, g, u, e, p), p).sym(), (x) => (s) => h(tau(A, g, sg(A, g, u, e, x)))(cst(sg(A, g, u, e, x)((y) => p(tau(A, g, sg(A, g, u, e, y)))), sg(A, g, u, e, tau(A, g, sg(A, g, u, e, x)))(p), E(A, g, u, e, sg(A, g, u, e, x), p).sym(), s)))) }
+            #|lemma lem2(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), d : (p : P(U(A, g))) -> (sg(A, g, u, e, om(A, g, u, e))(p)) -> p(tau(A, g, sg(A, g, u, e, om(A, g, u, e))))) -> False { lem0(A, g, u, e, (y) => delta(A, g, u, e, y), (x) => (h2) => (h3) => h3((y) => delta(A, g, u, e, y))(h2)((p) => (s) => h3((y) => p(tau(A, g, sg(A, g, u, e, y))))(cst(sg(A, g, u, e, tau(A, g, sg(A, g, u, e, x)))(p), sg(A, g, u, e, x)((y) => p(tau(A, g, sg(A, g, u, e, y)))), E(A, g, u, e, sg(A, g, u, e, x), p), s))))(d) }
+            #|lemma paradox(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g)) -> False { lem2(A, g, u, e, (p) => (s) => lem0(A, g, u, e, (y) => p(tau(A, g, sg(A, g, u, e, y))), cst(sg(A, g, u, e, om(A, g, u, e))(p), T(A, g, u, e, (y) => p(tau(A, g, sg(A, g, u, e, y)))), E(A, g, u, e, (p) => T(A, g, u, e, p), p), s))) }
+            #|pub enum Ex.{v}(n : Nat) : Prop { MkEx(A : Type(v), f : (Type) -> A, g : (A) -> Type, h : (X : Type) -> g(f(X)) === X) }
+            #|pub fn K.{v}(n : Nat) -> Prop { Ex.{v}(n) }
+            #|pub lemma yes() -> K.{1}(0) { MkEx(Type, (X) => X, (X) => X, (X) => Refl) }
+            #|pub lemma no(k : K.{0}(0)) -> False { match k { MkEx(a, f, g, h) => paradox(a, g, f(U(a, g)), h(U(a, g))) } }
+          ),
+        ),
+      ],
+      (
+        #|lemma ok() -> @m.K.{1}(0) { @m.yes() }
+        #|lemma ok2(k : @m.K.{0}(0)) -> False { @m.no(k) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/m"
+            #|
+            #|pub fn K.{v}(n : Nat) -> Prop
+            #|
+            #|pub fn yes() -> K.{1}(0)
+            #|
+            #|pub fn no(k : K.{0}(0)) -> False
+          ),
+          (
+            #|fn P(X : Type) -> Type { (X) -> Prop }
+            #|fn F(X : Type) -> Type { ((P(P(X))) -> X) -> P(P(X)) }
+            #|fn U(A : Type, g : (A) -> Type) -> Type { (a : A) -> F(g(a)) }
+            #|fn cast(X : Type, Y : Type, e : Y === X, v : F(Y)) -> F(X) { match e { Refl => v } }
+            #|lemma cst(p : Prop, q : Prop, e : p === q, x : p) -> q { match e { Refl => x } }
+            #|fn tau(A : Type, g : (A) -> Type, t : P(P(U(A, g)))) -> U(A, g) { (a) => (k) => (p) => t((x) => p(k(x(a)(k)))) }
+            #|fn sg(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), s : U(A, g)) -> P(P(U(A, g))) { cast(U(A, g), g(u), e, s(u))((t) => tau(A, g, t)) }
+            #|lemma eq(S : Type, X : Type, Y : Type, e : Y === X, t : P(P(S)), xa : (S) -> F(Y), k : (P(P(X))) -> X, p : P(X)) -> cast(X, Y, e, (k) => (p) => t((x) => p(k(xa(x)(k)))))(k)(p) === t((x) => p(k(cast(X, Y, e, xa(x))(k)))) { match e { Refl => Refl } }
+            #|lemma E(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), t : P(P(U(A, g))), p : P(U(A, g))) -> sg(A, g, u, e, tau(A, g, t))(p) === t((x) => p(tau(A, g, sg(A, g, u, e, x)))) { eq(U(A, g), U(A, g), g(u), e, t, (x) => x(u), (t) => tau(A, g, t), p) }
+            #|fn delta(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), y : U(A, g)) -> Prop { ((p : P(U(A, g))) -> (sg(A, g, u, e, y)(p)) -> p(tau(A, g, sg(A, g, u, e, y)))) -> False }
+            #|fn T(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), p : P(U(A, g))) -> Prop { (x : U(A, g)) -> (sg(A, g, u, e, x)(p)) -> p(x) }
+            #|fn om(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g)) -> U(A, g) { tau(A, g, (p) => T(A, g, u, e, p)) }
+            #|lemma lem0(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), p : P(U(A, g)), h : (x : U(A, g)) -> (sg(A, g, u, e, x)(p)) -> p(x)) -> p(om(A, g, u, e)) { h(om(A, g, u, e))(cst(T(A, g, u, e, (y) => p(tau(A, g, sg(A, g, u, e, y)))), sg(A, g, u, e, om(A, g, u, e))(p), E(A, g, u, e, (p) => T(A, g, u, e, p), p).sym(), (x) => (s) => h(tau(A, g, sg(A, g, u, e, x)))(cst(sg(A, g, u, e, x)((y) => p(tau(A, g, sg(A, g, u, e, y)))), sg(A, g, u, e, tau(A, g, sg(A, g, u, e, x)))(p), E(A, g, u, e, sg(A, g, u, e, x), p).sym(), s)))) }
+            #|lemma lem2(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g), d : (p : P(U(A, g))) -> (sg(A, g, u, e, om(A, g, u, e))(p)) -> p(tau(A, g, sg(A, g, u, e, om(A, g, u, e))))) -> False { lem0(A, g, u, e, (y) => delta(A, g, u, e, y), (x) => (h2) => (h3) => h3((y) => delta(A, g, u, e, y))(h2)((p) => (s) => h3((y) => p(tau(A, g, sg(A, g, u, e, y))))(cst(sg(A, g, u, e, tau(A, g, sg(A, g, u, e, x)))(p), sg(A, g, u, e, x)((y) => p(tau(A, g, sg(A, g, u, e, y)))), E(A, g, u, e, sg(A, g, u, e, x), p), s))))(d) }
+            #|lemma paradox(A : Type, g : (A) -> Type, u : A, e : g(u) === U(A, g)) -> False { lem2(A, g, u, e, (p) => (s) => lem0(A, g, u, e, (y) => p(tau(A, g, sg(A, g, u, e, y))), cst(sg(A, g, u, e, om(A, g, u, e))(p), T(A, g, u, e, (y) => p(tau(A, g, sg(A, g, u, e, y)))), E(A, g, u, e, (p) => T(A, g, u, e, p), p), s))) }
+            #|pub enum Ex.{v}(n : Nat) : Prop { MkEx(A : Type(v), f : (Type) -> A, g : (A) -> Type, h : (X : Type) -> g(f(X)) === X) }
+            #|pub fn K.{v}(n : Nat) -> Prop { Ex.{v}(n) }
+            #|pub lemma yes() -> K.{1}(0) { MkEx(Type, (X) => X, (X) => X, (X) => Refl) }
+            #|pub lemma no(k : K.{0}(0)) -> False { match k { MkEx(a, f, g, h) => paradox(a, g, f(U(a, g)), h(U(a, g))) } }
+          ),
+        ),
+      ],
+      (
+        #|lemma bad() -> False { @m.no(@m.yes()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in bad: type mismatch
+      #|  expected: @m.K.{0}(0)
+      #|  actual:   @m.K.{1}(0)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+test "safe, attack: closures of the type parameters of an imported type" {
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/m"
+            #|
+            #|type Box[A]
+            #|
+            #|pub fn mk(() -> Nat) -> Box[Nat]
+            #|
+            #|pub fn get(Box[Nat]) -> Nat
+          ),
+          (
+            #|struct Box[A] { f : () -> A }
+            #|pub fn mk(f : () -> Nat) -> Box[Nat] { { f, } }
+            #|pub fn get(b : Box[Nat]) -> Nat { (b.f)() }
+          ),
+        ),
+      ],
+      (
+        #|fn same(a : Nat, b : Nat, p : a === b) -> Int { match (a, b, p) { (Z, Z, _) => 1; (S(_), S(_), _) => 2 } }
+        #|fn main {
+        #|  let mut x : Nat = 0
+        #|  let b = @m.mk(() => x)
+        #|  let a = @m.get(b)
+        #|  x = 1
+        #|  let c = @m.get(b)
+        #|  println(same(a, c, Refl))
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:22: error: type mismatch
+      #|  expected: a === c
+      #|  actual:   ?865(x, b, a, c) === ?865(x, b, a, c)
+      #|hint: `b`, `a`, `c` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/m"
+            #|
+            #|type Box[A]
+            #|
+            #|pub fn mk(() -> Nat) -> Box[Nat]
+            #|
+            #|pub fn get(Box[Nat]) -> Nat
+          ),
+          (
+            #|struct Box[A] { f : () -> A }
+            #|pub fn mk(f : () -> Nat) -> Box[Nat] { { f, } }
+            #|pub fn get(b : Box[Nat]) -> Nat { (b.f)() }
+          ),
+        ),
+        (
+          "n",
+          (
+            #|package "u/geo/n"
+            #|
+            #|import {
+            #|  "u/geo/m",
+            #|}
+            #|
+            #|type Two
+            #|
+            #|pub fn mk2(() -> Nat) -> Two
+            #|
+            #|pub fn get2(Two) -> Nat
+          ),
+          (
+            #|struct Two { a : @m.Box[Nat] }
+            #|pub fn mk2(f : () -> Nat) -> Two { { a: @m.mk(f) } }
+            #|pub fn get2(b : Two) -> Nat { @m.get(b.a) }
+          ),
+        ),
+      ],
+      (
+        #|fn main { let mut x : Nat = 0
+        #|  let b = @n.mk2(() => x)
+        #|  let a = @n.get2(b)
+        #|  x = 1
+        #|  let c = @n.get2(b)
+        #|  let p : a === c = Refl
+        #|  println(1) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:21: error: type mismatch
+      #|  expected: a === c
+      #|  actual:   ?863(x, b, a, c) === ?863(x, b, a, c)
+      #|hint: `b`, `a`, `c` are only known when the program runs, so types have no equation about them
+    ),
+  )
+}
+
+///|
+test "safe: calls of imported functions in proofs" {
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/m"
+            #|
+            #|pub(all) suberror Bad { Bad }
+            #|
+            #|pub fn pr(x : Nat) -> Nat raise Bad
+          ),
+          (
+            #|pub(all) suberror Bad { Bad }
+            #|pub fn pr(x : Nat) -> Nat raise Bad { match x { Z => raise Bad; S(k) => k } }
+          ),
+        ),
+      ],
+      (
+        #|fn[e] ap(f : (Nat) -> Nat!e, x : Nat) -> Nat!e { f(x) }
+        #|lemma l1(x : Nat) -> ap(@m.pr, x) === @m.pr(x) { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/m"
+            #|
+            #|pub(all) suberror Bad { Bad }
+            #|
+            #|pub fn pr(x : Nat) -> Nat raise Bad
+            #|
+            #|pub fn[e] ap(f : (Nat) -> Nat!e, x : Nat) -> Nat!e
+            #|
+            #|pub fn l(x : Nat) -> ap(pr, x) === pr(x)
+            #|
+            #|pub fn[e] l2(f : (Nat) -> Nat!e, x : Nat) -> ap(f, x) === f(x)
+          ),
+          (
+            #|pub(all) suberror Bad { Bad }
+            #|pub fn pr(x : Nat) -> Nat raise Bad { match x { Z => raise Bad; S(k) => k } }
+            #|pub fn[e] ap(f : (Nat) -> Nat!e, x : Nat) -> Nat!e { f(x) }
+            #|pub lemma l(x : Nat) -> ap(pr, x) === pr(x) { Refl }
+            #|pub lemma[e] l2(f : (Nat) -> Nat!e, x : Nat) -> ap(f, x) === f(x) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma l1(x : Nat) -> @m.ap(@m.pr, x) === @m.pr(x) { @m.l(x) }
+        #|lemma l3(x : Nat) -> @m.ap(@m.pr, x) === @m.pr(x) { @m.l2(@m.pr, x) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/m"
+            #|
+            #|pub fn[A] id(x : A) -> A
+          ),
+          (
+            #|pub fn[A] id(x : A) -> A { x }
+          ),
+        ),
+      ],
+      (
+        #|fn f(x : Nat) -> Nat { let y = @m.id(x); let p : y === @m.id(x) = Refl; y }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/m"
+            #|
+            #|pub(all) enum Vec[A] : Nat -> Type { Nl : Vec[A](Z); Cs[n : Nat](A, Vec[A](n)) : Vec[A](S(n)) }
+            #|
+            #|pub fn[A] rev(xs : List[A]) -> List[A]
+            #|
+            #|pub fn[A] len(xs : List[A]) -> Nat
+            #|
+            #|pub fn[A] revlen(xs : List[A]) -> len(rev(xs)) === len(xs)
+          ),
+          (
+            #|pub(all) enum Vec[A] : Nat -> Type { Nl : Vec[A](Z); Cs[n : Nat](A, Vec[A](n)) : Vec[A](S(n)) }
+            #|pub fn[A] rev(xs : List[A]) -> List[A] { xs }
+            #|pub fn[A] len(xs : List[A]) -> Nat { match xs { Nil => 0; Cons(_, r) => S(len(r)) } }
+            #|pub lemma[A] revlen(xs : List[A]) -> len(rev(xs)) === len(xs) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|fn f(xs : List[Nat]) -> Nat { let ys = @m.rev(xs); let p : @m.len(ys) === @m.len(xs) = @m.revlen(xs); @m.len(ys) }
       ),
     ),
     content=(

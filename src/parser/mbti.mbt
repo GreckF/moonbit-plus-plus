@@ -749,6 +749,9 @@ pub fn parse_mbti(
         }
       _ => ()
     }
+    if decls.length() > first && d0.levels() is Some((p, ls)) {
+      decls[first] = DUnfoldAttr(p, Levels(ls), decls[first])
+    }
   }
   { decls, skipped, impls, usings: reexports, }
 }
@@ -787,6 +790,7 @@ fn mbti_item(p : Parser, pkg_path : String) -> Array[Decl] raise ParseError {
       while p.accept("::") {
         name = name + "::" + p.ident()
       }
+      let levels = p.level_params()
       // `loc~ : SourceLoc` is filled in by the MoonBit compiler: it is not
       // a parameter in MoonBit++
       let params = p
@@ -805,18 +809,20 @@ fn mbti_item(p : Parser, pkg_path : String) -> Array[Decl] raise ParseError {
         })
       let ret = if p.accept("->") { p.expr() } else { EVar(pos, "Unit") }
       let raises = p.effect_opt(is_async)
-      [
-        DFn({
-          pos,
-          name,
-          impl_params: impl_bs,
-          params: Some(params),
-          ret: Some(ret),
-          raises,
-          body: ext(name),
-          is_lemma: false,
-        }),
-      ]
+      let d = DFn({
+        pos,
+        name,
+        impl_params: impl_bs,
+        params: Some(params),
+        ret: Some(ret),
+        raises,
+        body: ext(name),
+        is_lemma: false,
+      })
+      match levels {
+        Some(ls) => [DUnfoldAttr(pos, Levels(ls), d)]
+        None => [d]
+      }
     }
     TSym("let") | TIdent("const") => {
       ignore(p.advance())

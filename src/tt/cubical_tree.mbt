@@ -160,12 +160,13 @@ fn check_leaf(node : Node, body : Tm, bs : Array[Boundary]) -> Unit {
 /// The term of a match whose clauses were elaborated in a context with
 /// `base` variables: `problem` are the scrutinees and `goal` the type of the
 /// result, in `cxt`, which has a variable for each scrutinee that is not
-/// one, `scrs`, after those of the clauses.
+/// one, `scrs`, after those of the clauses. (The indices of the type of what
+/// is matched are implicit in `scrs`: they are not computed.)
 fn match_term(
   cxt : Cxt,
   base : Int32,
   problem : Array[Val],
-  scrs : Array[Tm],
+  scrs : Array[(Tm, Icit)],
   clauses : Array[Clause],
   goal : Val,
   plain : Tm,
@@ -203,11 +204,28 @@ fn match_term(
     return plain
   }
   let names = cxt.names[base:].to_owned()
-  let mut t = tree
-  for k = names.length() - 1; k >= 0; k = k - 1 {
-    t = Lam(names[k], Expl, true, t)
+  let computed = Array::makei(names.length(), k => k).filter(k => {
+    scrs[k].1 == Expl
+  })
+  let n = names.length()
+  let m = computed.length()
+  let mut t = if m == n {
+    tree
+  } else {
+    tm_subst(tree, 0, (ix, d) => {
+      if ix >= n {
+        return Var(ix - n + m + d)
+      }
+      match computed.search(n - 1 - ix) {
+        Some(p) => Var(m - 1 - p + d)
+        None => tm_shift_all(scrs[n - 1 - ix].0, m + d)
+      }
+    })
   }
-  apps(t, expl(scrs))
+  for k = m - 1; k >= 0; k = k - 1 {
+    t = Lam(names[computed[k]], Expl, true, t)
+  }
+  apps(t, computed.map(k => scrs[k]))
 }
 
 ///|
@@ -721,6 +739,20 @@ fn split_special(
         cons.push(c)
         let ls = Array::makei(c1.lvl - n, k => n + k)
         let node3 = node2.bind(c2, ls)
+        // an index that is also an argument of the constructor (or another
+        // variable) is that: the indices are not computed
+        for y in ys {
+          let same = (v : Int32) => {
+            !ys.contains(v) && c2.env[v] is VRigid(w, []) && w == y
+          }
+          match ls.iter().find_first(same) {
+            Some(v) => node3.place[y] = node3.place[v]
+            None =>
+              if (0).until(n).find_first(v => !moves(v) && same(v)) is Some(v) {
+                node3.place[y] = node3.place[v]
+              }
+          }
+        }
         // the branches of path constructors agree with the match on their
         // boundaries
         let bs = match path_con(c) {
@@ -756,26 +788,8 @@ fn split_special(
     const_motive,
     arity: args.length(),
   }
-  let key = "%case:" +
-    [
-      di.name,
-      idx.map(IdxPat::key).join(","),
-      zs.length().to_string(),
-      cons.join(","),
-      if const_motive {
-        "const"
-      } else {
-        "dep"
-      },
-    ].join(";")
-  case_infos.set(key, info)
-  set_global(key, {
-    name: key,
-    ty: U(LAny),
-    vty: VU(LAny),
-    kind: GPrim(key, args.length()),
-  })
-  let t = prim(key, args)
+  let key = case_prim(info)
+  let t = apps(Global(key), case_args(info, args))
   whole.val = t
   t
 }

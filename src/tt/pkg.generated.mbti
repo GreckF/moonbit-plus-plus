@@ -378,6 +378,7 @@ pub(all) struct Cxt {
   ret_ty : Val?
   in_loop : Bool
   in_type : Bool
+  in_fun : Bool
   eff_row : Val
   handled : Array[String]
   arm_lams : Bool
@@ -503,6 +504,7 @@ pub(all) struct Meaning {
   parts : Map[String, Tm]
   leveled : Map[String, Tm]
   levels : Array[String]
+  plain : Bool
   abstract_arity : Int32?
   effects : CallEffects
   contents : Contents

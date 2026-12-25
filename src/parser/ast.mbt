@@ -485,6 +485,20 @@ pub fn Decl::inner(self : Decl) -> Decl {
 }
 
 ///|
+/// The universe levels that the declaration takes, if it says them.
+fn Decl::levels(self : Decl) -> (Pos, Array[(Pos, String)])? {
+  match self {
+    DUnfoldAttr(p, Levels(ls), _) => Some((p, ls))
+    DMbt(_, _, _, d)
+    | DPub(d)
+    | DDerive(_, d)
+    | DLimit(_, _, d)
+    | DUnfoldAttr(_, _, d) => d.levels()
+    _ => None
+  }
+}
+
+///|
 pub fn Expr::pos(self : Expr) -> Pos {
   match self {
     EVar(p, _)

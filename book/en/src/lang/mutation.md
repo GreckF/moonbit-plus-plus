@@ -43,12 +43,14 @@ fn main {
 - **Loops**: `while c { … }`; C-style `for i = 0; i < n; i = i + 1 { … }`; `for x in xs { … }`
   iterates over an array, or over the characters of a string; `for k in a..<b` and `for k in a..=b` iterate over a range. As in
   MoonBit, loop variables cannot be assigned in the body, and each iteration binds them anew (a
-  closure keeps the value of its iteration).
+  closure keeps the value of its iteration). With several loop variables, as in
+  `for i = 0, j = 1; …; i = j, j = i`, all are updated together: the updates use the old values.
 - **`break`** and **`continue`** apply to the innermost loop; **`return`** returns from the current
   function, and inside a lambda it returns only from the lambda.
 - **`for i, x in xs`** gives the index and the element.
 - **Loops are expressions**: `break e` ends the loop with the value `e`; when the loop ends
-  normally, its value is the `nobreak { … }` block:
+  normally, its value is the `nobreak { … }` block, where the loop variables of a C-style loop can
+  be used:
 
 ```moonbit
 fn find(xs : Array[Int], v : Int) -> Int {

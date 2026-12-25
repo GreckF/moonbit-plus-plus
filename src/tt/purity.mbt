@@ -8,7 +8,13 @@
 ///|
 /// May a value of the type `ty` contain a function, of a type that `fun` says
 /// yes to, or something else that `data` says yes to (the name of its type)?
-fn type_holds(ty : Val, fun : (Val) -> Bool, data : (String) -> Bool) -> Bool {
+/// `param` is the answer for a type parameter (`type_param`).
+fn type_holds(
+  ty : Val,
+  fun : (Val) -> Bool,
+  data : (String) -> Bool,
+  param~ : Bool,
+) -> Bool {
   let seen : Map[String, Bool] = Map([])
   // (no variable is at these levels)
   let mut lvl = 1000000
@@ -27,13 +33,28 @@ fn type_holds(ty : Val, fun : (Val) -> Bool, data : (String) -> Bool) -> Bool {
         if seen.length() > 60 || type_size(t, lvl, 0) > 1000 {
           return true
         }
-        let key = show_tm([], quote(lvl, t))
+        // (always at the same level: the variables have the same names)
+        let key = show_tm([], quote(2 * type_params, t))
         if seen.contains(key) {
           return false
         }
         seen.set(key, true)
-        if sp.iter().any(a => go(a.0)) {
-          return true
+        let mut dty = globals.get(d).map(g => force(g.vty))
+        for a in sp {
+          // (an argument that is a value, of a type of data, is not a type)
+          let is_value = match dty {
+            Some(VPi(_, _, _, dom, cl)) => {
+              dty = Some(force(inst(cl, a.0)))
+              force(dom) is VData(p, _) && !p.has_prefix("%")
+            }
+            _ => {
+              dty = None
+              false
+            }
+          }
+          if !is_value && go(a.0) {
+            return true
+          }
         }
         guard data_info(d) is Some(di) else { return true }
         for c in di.cons {
@@ -57,6 +78,7 @@ fn type_holds(ty : Val, fun : (Val) -> Bool, data : (String) -> Bool) -> Bool {
       }
       // (a value that is a parameter or an index of a type is not in it)
       VU(_) | VProp | VLit(_) | VCon(_, _) => false
+      VRigid(l, []) if l >= type_params => param
       // not computed: a type variable (an equation may say that it is a type of
       // functions), a `match`, a function that gives a type, ..
       _ => true
@@ -105,10 +127,27 @@ fn hides_closure(d : String) -> Bool {
 }
 
 ///|
+/// The levels of the variables for the type parameters of a definition, whose
+/// values are looked at where it is used (`type_param`).
+let type_params : Int32 = 9000000
+
+///|
+/// A variable for the parameter `k` of a definition, of the type `ty`: if it is
+/// a type or a row, what is said of the definition leaves out the values of
+/// this type.
+fn type_param(ty : Val, k : Int32) -> Val? {
+  if force(ty) is (VU(_) | VData("%Row", _)) {
+    Some(v_var(type_params + k))
+  } else {
+    None
+  }
+}
+
+///|
 /// May a value of the type `ty` contain a function whose calls give different
-/// values?
+/// values (apart from the values of the types `type_param`)?
 fn holds_closure(ty : Val) -> Bool {
-  type_holds(ty, t => says_something(t, 3000000), _ => false)
+  type_holds(ty, t => says_something(t, 3000000), _ => false, param=false)
 }
 
 ///|
@@ -118,7 +157,7 @@ fn holds_closure(ty : Val) -> Bool {
 fn says_something(ty : Val, lvl : Int32) -> Bool {
   match force(ty) {
     VPi(_, _, _, a, cl) =>
-      type_holds(a, _ => true, d => {
+      type_holds(a, param=true, _ => true, d => {
         match data_info(d) {
           Some(di) =>
             d == "Array" ||
@@ -141,14 +180,23 @@ fn says_something(ty : Val, lvl : Int32) -> Bool {
 
 ///|
 /// May a closure come out of the calls of the function `n`: in the last
-/// result, in an error, or as the argument of an operation?
-fn gives_closure(n : String) -> Bool {
+/// result, in an error, or as the argument of an operation? With `apart`, those
+/// that its type parameters stand for do not count (`type_param`).
+fn gives_closure(n : String, apart~ : Bool = false) -> Bool {
   guard globals.get(n) is Some(g) else { return true }
   let mut ty = force(g.vty)
   let mut lvl = 2000000
-  for _ in 0..<k_arity(n) {
-    guard ty is VPi(_, _, _, _, cl) else { break }
-    let r = force(inst(cl, v_var(lvl)))
+  for k in 0..<k_arity(n) {
+    guard ty is VPi(_, _, _, a, cl) else { break }
+    let r = force(
+      inst(
+        cl,
+        match type_param(a, k) {
+          Some(p) if apart => p
+          _ => v_var(lvl)
+        },
+      ),
+    )
     if effects_hold_closure(r) {
       return true
     }
@@ -164,7 +212,7 @@ fn gives_closure(n : String) -> Bool {
 fn effects_hold_closure(ty : Val) -> Bool {
   guard ty is VRaises(_, _) else { return false }
   let (items, rest) = row_flat(codomain_row(ty))
-  !(rest is VData("%RowNil", _)) ||
+  !(rest is VData("%RowNil", _) || (rest is VRigid(l, []) && l >= type_params)) ||
   items
   .iter()
   .any(i => {
@@ -458,20 +506,23 @@ fn calls_open_instance(
 // The elaborator
 
 ///|
+/// The values of the terms under `d` more binders than `cxt`.
+fn values_under(cxt : Cxt, d : Int32) -> (Tm) -> Val {
+  let env = cxt.env.copy()
+  for k in 0..<d {
+    env.push(v_var(cxt.lvl + k))
+  }
+  t => eval(env, t)
+}
+
+///|
 /// Is the value of `t` only known when it runs? What the elaborator can say
 /// of it: `let x = t` does not define `x` then.
 fn runs_unknown(cxt : Cxt, t : Tm) -> Bool {
   if !checks.val.purity {
     return false
   }
-  // the values of the terms under `d` more binders
-  let under = (d : Int32) => {
-    let env = cxt.env.copy()
-    for k in 0..<d {
-      env.push(v_var(cxt.lvl + k))
-    }
-    t => eval(env, t)
-  }
+  let under = d => values_under(cxt, d)
   // a call of a closure whose calls may give different values, or a call
   // that gets one
   let loose_call = (h : Tm, args : Array[(Tm, Icit)], d : Int32) => {
@@ -481,6 +532,8 @@ fn runs_unknown(cxt : Cxt, t : Tm) -> Bool {
   letrec go = (t : Tm, d : Int32) => {
     match t {
       Var(ix) => ix >= d && cxt.muts[cxt.lvl - 1 - (ix - d)]
+      // (nor does the kernel compute a term with variables of its own)
+      LetMut(_, _, v, b) => tm_occurs(b, 0) || go(v, d) || go(b, d + 1)
       App(_, _, _) => {
         let (h, args) = flatten_app(t)
         let head = match h {

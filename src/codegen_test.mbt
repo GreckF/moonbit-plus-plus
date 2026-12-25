@@ -1339,7 +1339,7 @@ test "codegen: transport computes on types" {
       #|(K_Circle_Base) => (KData(kan_builtin("Bool", 0), []))
       #|(K_Circle_Loop(_)) => (KData(kan_builtin("Bool", 0), []))
       #|_ => rt_fail("no match for " + show_value(c))
-      #|} }, [], c, [])
+      #|} }, () => [], c, [])
       #|}
     ),
   )

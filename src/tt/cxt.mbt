@@ -49,6 +49,9 @@ pub(all) struct Cxt {
   /// In a type: calls that raise and `raise e` stand for their values (see
   /// raise.mbt), since a type is not run.
   in_type : Bool
+  /// In a type, in the body of a function (or in code): its value is what the
+  /// function gives, so its errors have to be those that its type says.
+  in_fun : Bool
   /// The effects the code may perform (see effects.mbt): the row of the
   /// enclosing function, and the effects handled by the enclosing `try`s of
   /// the same function.
@@ -99,6 +102,7 @@ pub fn empty_cxt(pos : Pos) -> Cxt {
     ret_ty: None,
     in_loop: false,
     in_type: false,
+    in_fun: false,
     eff_row: VData("%RowNil", []),
     handled: [],
     arm_lams: false,

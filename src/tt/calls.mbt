@@ -114,10 +114,14 @@ fn known_call(row : Val, f : Val, a : Val) -> Val? {
   match force(f) {
     VLam(_, _, _, _) as f => Some(app_val(f, a, Expl))
     VPrim("%raise", _, ..) as f => Some(f)
-    // (a primitive gives a value when a program runs)
+    // (a primitive gives a value when a program runs, unless it is a function
+    // of another package)
     VPrim(n, _, ..) as f => {
       let r = app_val(f, a, Expl)
-      if r is VPrim(m, _, ..) && m == n && !is_splice_prim(n) {
+      if r is VPrim(m, _, ..) &&
+        m == n &&
+        !is_splice_prim(n) &&
+        !foreign.contains(n) {
         None
       } else {
         Some(r)

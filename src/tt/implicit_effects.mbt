@@ -235,7 +235,8 @@ fn name_implicits(t : Tm, names : Names, left : Array[Tm]) -> Tm {
             _ =>
               if a.1 != Impl {
                 go(a.0)
-              } else if !has_call(a.0) {
+              } else if !has_call(a.0) || (h is Global(n) && is_case(n)) {
+                // (nor are the indices of an eliminator computed)
                 a.0
               } else {
                 let x = names.name(a.0, written)

@@ -274,6 +274,35 @@ fn rewrite_loop(
   no_break : @parser.Expr?,
 ) -> @parser.Expr {
   let rw = new_loop_rw(label, false)
+  let pre : Array[@parser.Stmt] = []
+  let mut lp = lp
+  let mut no_break = no_break
+  // the `nobreak` block sees the loop variables: it gets their values where the
+  // condition is false
+  if lp is SFor(q, inits, cond, ups, b) &&
+    no_break is Some(e) &&
+    inits.iter().any(x => mentions(e, x.0)) {
+    let keep : Array[@parser.Stmt] = []
+    let last : Array[@parser.Stmt] = []
+    let inits = inits.map(init => {
+      let (x, v) = init
+      let k = fresh_name_gen("__loop_k")
+      pre.push(SLetMut(q, k, None, v))
+      keep.push(assign(q, k, EVar(q, x)))
+      last.push(SLet(q, PVar(q, x), None, EVar(q, k)))
+      (x, @parser.EVar(q, k))
+    })
+    let ok = fresh_name_gen("__loop_ok")
+    let cond = cond.map(c => {
+      @parser.EBlock(q, [
+        SLet(q, PVar(q, ok), None, c),
+        SExpr(q, EIf(q, EVar(q, ok), ELit(q, LUnit), Some(EBlock(q, keep)))),
+        SExpr(q, EVar(q, ok)),
+      ])
+    })
+    lp = SFor(q, inits, cond, ups, b)
+    no_break = Some(EBlock(q, [..last, SExpr(q, e)]))
+  }
   let lp2 = match lp {
     SWhile(q, c, b) => @parser.SWhile(q, rw.expr(c, 0), rw.expr(b, 0))
     SFor(q, inits, c, ups, b) =>
@@ -287,7 +316,7 @@ fn rewrite_loop(
     SForIn(q, xs, e, b) => @parser.SForIn(q, xs, e, rw.expr(b, 0))
     other => other
   }
-  loop_block(p, rw, [], lp2, no_break)
+  loop_block(p, rw, pre, lp2, no_break)
 }
 
 ///|

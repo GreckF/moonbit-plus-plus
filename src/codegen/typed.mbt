@@ -214,26 +214,21 @@ fn Gen::typed_const(self : Gen, n : String) -> (String, NTy)? {
     Some(b) => b
     _ => return None
   }
-  let saved = self.cur_result
-  let saved_raise = self.may_raise
-  let saved_fn = self.cur_fn
-  self.may_raise = false
-  self.cur_fn = n
-  let r = try {
-    let nt = self.native_const_ty(n)
-    // the code is the body of a function (`<id>_init`): `return` works
-    self.cur_result = Some(nt)
-    Some((self.typed_check([], body, nt), nt))
-  } catch {
-    _ => None
-  }
-  if self.dry && r is Some(_) && self.native_consts.contains(n) {
-    self.raising.set(n, self.may_raise)
-  }
-  self.cur_result = saved
-  self.may_raise = saved_raise
-  self.cur_fn = saved_fn
-  r
+  self.apart(() => {
+    self.cur_fn = n
+    let r = try {
+      let nt = self.native_const_ty(n)
+      // the code is the body of a function (`<id>_init`): `return` works
+      self.cur_result = Some(nt)
+      Some((self.typed_check([], body, nt), nt))
+    } catch {
+      _ => None
+    }
+    if self.dry && r is Some(_) && self.native_consts.contains(n) {
+      self.raising.set(n, self.may_raise)
+    }
+    r
+  })
 }
 
 ///|
