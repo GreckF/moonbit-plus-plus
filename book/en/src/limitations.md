@@ -34,6 +34,8 @@
   of these limitations). `#mbt` functions cannot use them. A match that has effects does not work on an element
   transported along its indices. `derive` does not support path constructors, and matches on higher inductive types must be
   pure.
+- In `set-level-cubical`, an expression under a hypothesis such as "equivalent propositions are equal" may take
+  forever to compute, even without recursion; the time limit then stops the check.
 - Time limits are measured in wall-clock time, so a file may time out on a slower machine (see [Time limits](lang/type-level.md#time-limits)).
 
 ## Imports

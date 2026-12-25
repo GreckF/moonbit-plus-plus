@@ -36,6 +36,11 @@ let impls_by_derive : Array[String] = @percheck.array()
 pub let derived_lines : Array[Int32] = @percheck.array()
 
 ///|
+/// The MoonBit functions that derived impls call (the methods of the impls
+/// that MoonBit derives).
+let derived_externs : Map[String, Bool] = @percheck.names()
+
+///|
 /// The declarations with their `derive`s replaced by the generated impls.
 fn expand_derives(
   decls : Array[@parser.Decl],
@@ -526,6 +531,7 @@ fn mbt_derived(
     args +
     ") }"
   derived_lines.push(p.line)
+  derived_externs.set(ext, true)
   let ds = @parser.parse_program(src, line0=p.line) catch {
     @parser.ParseError(_, msg) =>
       cx.fail("internal error in derive(" + tr + "): " + msg + "\n" + src)

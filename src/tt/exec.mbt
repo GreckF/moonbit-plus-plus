@@ -108,11 +108,14 @@ fn reaches_prim(
 
 ///|
 /// May using the value `v` as a function (or a record of functions) have
-/// effects?
-fn carries_effect(v : Val) -> Bool {
+/// effects? `made`: the answer for the functions that the rules of transport
+/// made, which are not looked into.
+fn carries_effect(v : Val, made~ : Bool = true) -> Bool {
+  let spine_carries = (sp : Spine) => {
+    sp.iter().any(a => carries_effect(a.0, made~))
+  }
   match v {
-    // (one that the rules of transport made is not looked into)
-    VLam(_, _, _, { body: Native(_), .. }) => true
+    VLam(_, _, _, { body: Native(n), .. }) => made || n.acts
     VLam(_, _, _, cl) => {
       let used : Map[String, Bool] = Map([])
       collect_globals(cl.body, used)
@@ -124,11 +127,6 @@ fn carries_effect(v : Val) -> Bool {
       (!is_cubical_prim(n) && reaches_effect(n)) || spine_carries(sp)
     _ => false
   }
-}
-
-///|
-fn spine_carries(sp : Spine) -> Bool {
-  sp.iter().any(a => carries_effect(a.0))
 }
 
 ///|
@@ -150,6 +148,7 @@ fn applies_local(t : Tm) -> Bool {
 fn run_now(v : Val) -> Val {
   match v {
     VGlobal(_, _, ..) | VPrim(_, _, ..) if unfold_everything.val &&
+      !only_mentioned.val &&
       carries_effect(v) => force(v)
     _ => v
   }
@@ -478,7 +477,14 @@ fn exec_term(xe : XEnv, t : Tm) -> Val raise ExecStop {
       exec_markers.val = exec_markers.val + 1
       VLit(LInt(exec_markers.val))
     }
-    App(f, a, i) => xapply(exec(xe, f), exec(xe, a), i)
+    App(f, a, i) => {
+      let f = exec(xe, f)
+      let a = match mentioned_arg(f, xe.snapshot(), a) {
+        Some(a) => a
+        None => exec(xe, a)
+      }
+      xapply(f, a, i)
+    }
     // a lambda that uses a `let mut` variable shares it: a closure of the
     // run, which cannot leave it (a handler updating a variable)
     Lam(_, _, _, _) =>

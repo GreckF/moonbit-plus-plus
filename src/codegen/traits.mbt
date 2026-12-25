@@ -556,11 +556,14 @@ fn Gen::impl_code(self : Gen, i : String) -> String? {
       let code = self.typed_check(env, args[1 + j], fty)
       let unit = ps == [NUnit]
       let names = if unit { [] } else { ps.mapi((k, _) => "a" + k.to_string()) }
-      let call = "(" +
+      // (the type is said, as the body may need those of its parameters)
+      let call = "{\nlet method : " +
+        self.mbt_ty(fty) +
+        " = " +
         code +
-        ")(" +
+        "\nmethod(" +
         (if unit { "" } else { names.join(", ") }) +
-        ")"
+        ")\n}"
       let call = if mbt_method_raises(tr, m) {
         call
       } else {

@@ -4628,7 +4628,7 @@ test "safe, attack: interfaces that mention packages that are not imported" {
           (
             #|package "u/geo/low"
             #|
-            #|pub struct Pack {
+            #|pub(all) struct Pack {
             #|  u : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)
             #|}
             #|
@@ -4637,7 +4637,7 @@ test "safe, attack: interfaces that mention packages that are not imported" {
             #|pub let down : Option[(Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)]
           ),
           (
-            #|pub struct Pack { u : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop) }
+            #|pub(all) struct Pack { u : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop) }
             #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> Pack] = Some((x) => { u: x })
             #|pub let down : Option[(Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)] = Some((p) => p.u)
           ),
@@ -4681,7 +4681,7 @@ test "safe, attack: interfaces that mention packages that are not imported" {
           (
             #|package "u/geo/low"
             #|
-            #|pub struct Pack {
+            #|pub(all) struct Pack {
             #|  u : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)
             #|}
             #|
@@ -4690,7 +4690,7 @@ test "safe, attack: interfaces that mention packages that are not imported" {
             #|pub let down : Option[(Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)]
           ),
           (
-            #|pub struct Pack { u : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop) }
+            #|pub(all) struct Pack { u : ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop) }
             #|pub let up : Option[(((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)) -> Pack] = Some((x) => { u: x })
             #|pub let down : Option[(Pack) -> ((X : Type) -> ((((X) -> Prop) -> Prop) -> X) -> ((X) -> Prop) -> Prop)] = Some((p) => p.u)
           ),
@@ -9059,6 +9059,266 @@ test "safe: lambdas written in place, with a `let mut` variable in scope" {
       #|  expected: e === g
       #|  actual:   ?869(_, x, d, e, g) === ?869(_, x, d, e, g)
       #|hint: `d`, `e`, `g` are only known when the program runs, so types have no equation about them
+    ),
+  )
+}
+
+///|
+test "safe: the parameters of an impl have names of their own" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct P[A, B] { x : A; y : B }
+        #|trait Tr { f(Self) -> Nat; g(Self) -> Nat }
+        #|impl[A, B] Tr for P[A, B] with f(s) { 1 }
+        #|impl[X, Y] Tr for P[X, Y] with g(s) { let z : X = s.x
+        #| 2 }
+        #|fn main { println(Tr::g(({ x: 1, y: 2 } : P[Int, Int]))) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct P[A, B] { x : A; y : B }
+        #|trait Tr { f(Self) -> Nat; g(Self) -> Nat }
+        #|impl[A, B] Tr for P[A, B] with f(s) { 1 }
+        #|impl[B, A] Tr for P[B, A] with g(s) { let z : B = s.x
+        #| 2 }
+        #|fn main { println(Tr::g(({ x: 1, y: 2 } : P[Int, Int]))) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum A { X }
+        #|trait Tr { g(Self) -> Nat = _ }
+        #|impl Tr with g(s) { let x : A = X
+        #| 1 }
+        #|impl[A] Tr for List[A]
+        #|fn main { println(Tr::g(Cons(1, Nil))) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|let n : Nat = 5
+        #|struct V(n : Nat) { x : Nat }
+        #|trait Tr { g(Self) -> Nat = _ }
+        #|impl Tr with g(s) { n }
+        #|impl[n : Nat] Tr for V(n)
+        #|lemma l(v : V(2)) -> Tr::g(v) === 5 { Refl }
+        #|fn main { () }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// A path of a higher inductive type takes a part to the whole; the last: numbers
+/// have no paths, and what `t` itself has is a part.
+test "safe, cubical, attack: a part that a match says is the argument" {
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|#timelimit(5)
+        #|enum H { N; C(a : H, b : H, p : Path(a, b)); L(a : H, b : H) : Path(a, b) }
+        #|enum U1 { U0 }
+        #|fn un(a : U1, b : U1) -> Path(a, b) { match a { U0 => match b { U0 => (_) => U0 } } }
+        #|fn f(x : H, c : H) -> U1 { match x { N => U0; C(a, b, p) => match Path::to_id((i) => H::L(c, a)(i)) { Refl => f(p(i0), c) }; L(a, b, i) => un(f(a, c), f(b, c))(i) } }
+        #|let v : H = H::C(H::N, H::N, (_) => H::N)
+        #|lemma t() -> f(v, v) === U1::U0 { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: cannot show that f terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|#timelimit(5)
+        #|enum H { N; C(a : H, b : H, p : Path(a, b)); L(a : H, b : H) : Path(a, b) }
+        #|enum U1 { U0 }
+        #|fn un(a : U1, b : U1) -> Path(a, b) { match a { U0 => match b { U0 => (_) => U0 } } }
+        #|fn f(x : H, c : H) -> U1 { match x { N => U0; C(a, b, p) => match Path::to_id((i) => H::L(c, a)(i)) { Refl => f(p(i0), c) }; L(a, b, i) => un(f(a, c), f(b, c))(i) } }
+        #|let v : H = H::C(H::N, H::N, (_) => H::N)
+        #|lemma t() -> f(v, v) === U1::U0 { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: cannot show that f terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|#timelimit(5)
+        #|enum H { N; C(a : H, b : H, p : Path(a, b)); L(a : H, b : H) : Path(a, b) }
+        #|enum U1 { U0 }
+        #|fn un(a : U1, b : U1) -> Path(a, b) { match a { U0 => match b { U0 => (_) => U0 } } }
+        #|fn f(x : H, c : H) -> U1 { match x { N => U0; C(a, b, p) => match Path::to_id((i) => H::L(c, a)(i)) { Refl => f(a, c) }; L(a, b, i) => un(f(a, c), f(b, c))(i) } }
+        #|let v : H = H::C(H::N, H::N, (_) => H::N)
+        #|lemma t() -> f(v, v) === U1::U0 { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: cannot show that f terminates: its recursive calls must be on parts of its arguments
+      #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|enum H { N; C(a : H, b : H, p : Path(a, b)); L(a : H, b : H) : Path(a, b) }
+        #|enum U1 { U0 }
+        #|fn un(a : U1, b : U1) -> Path(a, b) { match a { U0 => match b { U0 => (_) => U0 } } }
+        #|fn f(x : H, n : Nat, m : Nat, e : n === m) -> U1 { match (x, e) { (N, _) => U0; (C(a, b, p), Refl) => f(p(i0), n, n, Refl); (L(a, b, i), Refl) => un(f(a, n, n, Refl), f(b, n, n, Refl))(i) } }
+        #|enum V[A : Type] : (Nat) -> Type { Nil2 : V(0); Cons2[n : Nat](x : A, xs : V[A](n)) : V(S(n)) }
+        #|fn[n : Nat] len(v : V[H](n)) -> Nat { match v { Nil2 => 0; Cons2(x, xs) => S(len(xs)) } }
+        #|fn[n : Nat] zip(v : V[H](n), w : V[H](n)) -> Nat { match (v, w) { (Nil2, Nil2) => 0; (Cons2(x, xs), Cons2(y, ys)) => S(zip(xs, ys)) } }
+        #|enum Fam : (H) -> Type { Leaf : Fam(H::N); Nd(x : H, t : Fam(x)) : Fam(H::C(x, x, (_) => x)) }
+        #|fn dep(x : H, t : Fam(x)) -> Nat { match t { Leaf => 0; Nd(y, s) => S(dep(y, s)) } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe: errors in the arguments of primitives" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror E { E(Int) }
+        #|fn five(x : Int) -> Int { 5 }
+        #|fn a(u : (Int) -> Int raise E) -> Int { try { 5 + u(2) } catch { E(k) => 100 + k } }
+        #|fn b(u : (Int) -> Int raise E) -> Int { try { five(1) + u(2) } catch { E(k) => 100 + k } }
+        #|lemma la() -> a(k => raise E(k)) === 102 { Refl }
+        #|lemma lb() -> b(k => raise E(k)) === 102 { Refl }
+        #|fn main { println(a(k => raise E(k))); println(b(k => raise E(k))) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror E { E(Int) }
+        #|fn t(k : Int) -> Int raise E { if k == 1 { raise E(k) } else { k } }
+        #|fn[e] ap2(f : (Int) -> Int!e) -> Int!e { f(2) }
+        #|fn add(x : Int, y : Int) -> Int { x + y }
+        #|fn a() -> Int { try { add(ap2(t), t(3)) } catch { E(k) => 100 + k } }
+        #|fn b() -> Int { try { ap2(t) + t(3) } catch { E(k) => 100 + k } }
+        #|lemma ls() -> (try { ap2(t) + t(3) } catch { E(k) => 100 + k }) === 5 { Refl }
+        #|lemma la() -> a() === 5 { Refl }
+        #|lemma lb() -> b() === 5 { Refl }
+        #|fn main { println(a()); println(b()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// What is written once happens once: the second gives the value a name.
+test "safe, attack: implicit arguments with effects" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum V : Int -> Type { V(a : Int) : V(a) }
+        #|fn say(x : Int) -> Int { println("say"); x }
+        #|fn[x : Int] get(p : V(x)) -> Int { x }
+        #|fn main { println(get(V::V(say(1)))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:1: error: in main: an implicit argument is say(1), whose effects would happen again
+      #|hint: give the value a name with `let` before
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|enum V : Int -> Type { V(a : Int) : V(a) }
+        #|fn say(x : Int) -> Int { println("say"); x }
+        #|fn[x : Int] get(p : V(x)) -> Int { x }
+        #|fn main { let a = say(1); println(get(V::V(a))); let v = V::V(a); println(get(v)); println(get[a](v)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe: a match on a block, and an effect variable of a parameter" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn g(b : Int) -> Int { match ({ let mut m = b; m }, b) { (zz, y) => match (Refl : zz === zz) { Refl => zz + y } } }
+        #|fn h(b : Bool) -> Int { match { let mut m = b; m } { true => 1; false => 2 } }
+        #|lemma t() -> h(true) === 1 { Refl }
+        #|fn[e] ign(f : () -> Int!e, x : Int) -> Int { x }
+        #|suberror E { E }
+        #|fn main { println(g(1)); println(h(false)); println(ign(() => 1, 2)); println(ign(() => raise E, 3)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn g(b : Int) -> Int { match { let mut m = b; m } { zz => match (Refl : zz === b) { Refl => zz } } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:66: error: type mismatch
+      #|  expected: zz === b
+      #|  actual:   ?862(b, zz) === ?862(b, zz)
+      #|hint: `zz` is only known when the program runs, so types have no equation about it
     ),
   )
 }

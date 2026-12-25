@@ -435,6 +435,75 @@ fn CallWalk::bind_pat(
 }
 
 ///|
+/// The patterns of `env` from the slot `from` on may say that variables are
+/// equal, as `Refl` does. In a type with path constructors, equal values can
+/// have different sizes: if `a` is a part of `x`, a path takes it to `x`
+/// itself. So what a path may move is not a part any more.
+fn CallWalk::identify(
+  self : CallWalk,
+  env : Array[SlotInfo],
+  from : Int32,
+) -> Unit {
+  guard cubical() && !hits.is_empty() else { return }
+  let moved = env.map(s => self.has_paths(s.ty))
+  for k in from..<env.length() {
+    guard env[k].con is Some((c, _)) && self.says_equal(data_of(c), env[k].ty) else {
+      continue
+    }
+    for l in 0..<env.length() {
+      // (its own fields have the indices that it says)
+      if moved[l] && !(l >= k && l <= env[k].last) {
+        env[l] = { ..env[l], part: None, con: None, }
+      }
+    }
+  }
+}
+
+///|
+/// Does the datatype `d` have an index that may be moved by a path of a higher
+/// inductive type, in its instance `ty` (if known)?
+fn CallWalk::says_equal(self : CallWalk, d : String, ty : Val?) -> Bool {
+  guard (data_info(d), globals.get(d)) is (Some(di), Some(g)) else {
+    return false
+  }
+  let params = match ty.map(force) {
+    Some(VData(e, sp)) if k_base(e) == d => sp
+    _ => []
+  }
+  let mut t = g.vty
+  let mut k = 0
+  while force(t) is VPi(_, _, _, a, cl) {
+    // (a type that depends on what is not known may be any)
+    if k >= di.nparams &&
+      (var_exists(quote(0, a), 0, _ => true) || self.has_paths(Some(a))) {
+      return true
+    }
+    t = inst(
+      cl,
+      if k < di.nparams && k < params.length() {
+        params[k].0
+      } else {
+        self.unknown()
+      },
+    )
+    k = k + 1
+  }
+  false
+}
+
+///|
+/// Does a value of the type `ty` have a value of a type with path
+/// constructors in it? (`None`: not known.)
+fn CallWalk::has_paths(self : CallWalk, ty : Val?) -> Bool {
+  guard ty is Some(ty) else { return true }
+  let used : Map[String, Bool] = Map([])
+  self.made_of(ty, used)
+  used
+  .keys()
+  .any(d => hits.contains(d) || self.reach(d).keys().any(e => hits.contains(e)))
+}
+
+///|
 /// The name of the method `m` of the impl `g` as a function.
 fn method_node(g : String, m : String) -> String {
   g + "#" + m
@@ -572,6 +641,7 @@ fn CallWalk::walk(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Unit {
             self.bind_pat(env, env2, cl.pats[k], None, None)
           }
         }
+        self.identify(env2, env.length())
         if cl.cond is Some(c) {
           self.walk(env2, c)
         }

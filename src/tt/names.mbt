@@ -109,6 +109,17 @@ fn item_name(n : String, path : String) -> String {
 }
 
 ///|
+/// A name for the package `path`, which has no alias: its path, if this is not
+/// the alias of another package.
+fn free_alias(path : String) -> String {
+  let mut a = path
+  while import_paths.get(a) is Some(p) && p != path {
+    a = "/" + a
+  }
+  a
+}
+
+///|
 /// The converse of `full_name`, here.
 fn name_here(n : String, aliases : Map[String, String]) -> String {
   let here = map_name(n, x => {
@@ -118,7 +129,7 @@ fn name_here(n : String, aliases : Map[String, String]) -> String {
     if imported_from.get(short) == Some(p) {
       short
     } else {
-      "@" + aliases.get(p).unwrap_or(p) + "." + short
+      "@" + aliases.get(p).unwrap_or_else(() => free_alias(p)) + "." + short
     }
   })
   guard here.has_prefix("impl$") && here.split("$").count() > 2 else {

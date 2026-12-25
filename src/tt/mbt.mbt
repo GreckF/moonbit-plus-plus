@@ -278,13 +278,6 @@ fn mbt_trait_problem(tr : String) -> String? {
 /// `impl`.
 fn mbt_impl_problem(name : String, tr : String) -> String? {
   let info = mbt_types.get(tr).unwrap()
-  if info.read_only {
-    return Some(
-      "the MoonBit trait " +
-      info.name +
-      " cannot be implemented outside its package (it is not pub(open))",
-    )
-  }
   let ctx : Array[Bool] = []
   let mut t = globals.get(name).unwrap().ty
   while t is Pi(_, icit, _, a, b) {
@@ -345,24 +338,78 @@ pub fn instances_of(tr : String) -> Array[String] {
 let in_interface : Ref[Bool] = @percheck.cell(false)
 
 ///|
+/// The types and traits of other packages that are only `pub`: their values
+/// cannot be constructed here, nor can they be implemented. (`mbt_types` does
+/// not have those without a MoonBit type.)
+let read_only_items : Map[String, Bool] = @percheck.names()
+
+///|
+/// The error for constructing a value of a read-only type of another package.
+fn not_constructible(d : String) -> String {
+  "cannot construct a value of the MoonBit type " +
+  mbt_types.get(d).map(i => i.name).unwrap_or(d) +
+  " outside its package (it is not pub(all))"
+}
+
+///|
+/// A program does not get a value of a read-only type out of a type that
+/// mentions one: `Box({ v: 0 })` gives it to the functions with an implicit
+/// parameter `p` for their `Box(p)`.
+fn check_constructed() -> Unit raise ElabError {
+  guard !read_only_items.is_empty() else { return }
+  letrec made = (t : Tm) => {
+    let mut found : String? = None
+    ignore(
+      tm_has(t, types=false, x => {
+        match x {
+          Global(c) if con_info(c) is Some(ci) &&
+            read_only_items.contains(ci.data) => {
+            found = Some(ci.data)
+            Some(true)
+          }
+          // a type
+          App(_, _, _) if flatten_app(x).0 is Global(d) && is_type_former(d) =>
+            Some(false)
+          _ => None
+        }
+      }),
+    )
+    found
+  }
+  for n, g in globals {
+    if g.kind is GFunc(Some(b), _, _) &&
+      is_user_def(n) &&
+      !is_proof_global(n) &&
+      !is_type_former(n) &&
+      made(without_proofs(b)) is Some(d) {
+      raise ElabError(
+        def_pos(n),
+        "in " + show_def(n) + ": " + not_constructible(d),
+      )
+    }
+  }
+}
+
+///|
+/// Is `d` a datatype, or a function that gives types?
+fn is_type_former(d : String) -> Bool {
+  match globals.get(d) {
+    Some({ kind: GData(_), .. }) => true
+    Some({ kind: GFunc(_, _, k), ty, .. }) => ends_in_type(ty, k)
+    _ => false
+  }
+}
+
+///|
 /// Constructing a value of a read-only MoonBit type is not allowed.
-/// (Types may mention one: they do not run, and an interface does.)
+/// (Types may mention one: they do not run, and an interface does. See
+/// `check_constructed`.)
 fn check_constructible(cxt : Cxt, name : String) -> Unit raise ElabError {
   if cxt.in_type || in_interface.val {
     return
   }
-  match con_info(name) {
-    Some(ci) =>
-      match mbt_types.get(ci.data) {
-        Some({ read_only: true, name: mn, .. }) =>
-          cxt.fail(
-            "cannot construct a value of the MoonBit type " +
-            mn +
-            " outside its package (it is not pub(all))",
-          )
-        _ => ()
-      }
-    None => ()
+  if con_info(name) is Some(ci) && read_only_items.contains(ci.data) {
+    cxt.fail(not_constructible(ci.data))
   }
 }
 
@@ -411,6 +458,13 @@ fn check_mbt_impls(
 ) -> Unit raise ElabError {
   for i in impls {
     let (pos, name, tr) = i
+    if !lenient && read_only_items.contains(tr) {
+      empty_cxt(pos).fail(
+        "the trait " +
+        tr +
+        " cannot be implemented outside its package (it is not pub(open))",
+      )
+    }
     if lenient ||
       !is_mbt_trait(tr) ||
       !globals.contains(name) ||

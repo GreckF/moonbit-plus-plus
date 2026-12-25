@@ -278,7 +278,9 @@ test "import: read-only types cannot be constructed" {
     check_handles(
       "struct S { n : Int }\nimpl @h.Sealed for S with seal(self) { self.n }",
     ),
-    content="t.mbtpp:2:1: error: impl of #mbt trait @h.Sealed: the MoonBit trait @h.Sealed cannot be implemented outside its package (it is not pub(open))",
+    content=(
+      #|t.mbtpp:2:1: error: the trait @h.Sealed cannot be implemented outside its package (it is not pub(open))
+    ),
   )
   inspect(
     check_handles("impl @h.Named for Int with name(self) { self.to_string() }"),

@@ -31,19 +31,6 @@ fn is_kan_prim(n : String) -> Bool {
 }
 
 ///|
-/// Which arguments of a primitive the runtime uses (the others are types and
-/// ends of paths that it does not need).
-fn kan_arg_used(p : String, k : Int32) -> Bool {
-  match p {
-    "%papp" | "%plam" | "%outS" => k >= 3
-    "%glue" => k == 1 || k >= 4
-    "%unglue" => k == 1 || k >= 3
-    "%inS" | "%conarg" => k >= 2
-    _ => true
-  }
-}
-
-///|
 /// A primitive applied to all its arguments.
 fn kan_prim(p : String, a : Array[String]) -> String {
   match (p, a) {
@@ -83,7 +70,7 @@ fn Gen::kan_app(
 ) -> String? {
   let codes = (k : Int32) => {
     Array::makei(k, j => {
-      if kan_arg_used(n, j) {
+      if @tt.runs_cubical_arg(n, j) {
         self.tm(env, args[j])
       } else {
         "VType"

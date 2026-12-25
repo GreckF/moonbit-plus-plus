@@ -121,3 +121,6 @@ MoonBit++ 的设计与实现所参考的文献。每条注明用在哪里；采�
     — `--safe`：排除不一致的特性，导入的模块也必须是安全的（`check_imports`）。
 33. Agda 用户手册：Two-Level Type Theory. <https://agda.readthedocs.io/en/latest/language/two-level.html>
     — 非纤维化类型的宇宙 `SSet`，内层的数据类型不能消去到外层；`PreType`（`src/tt/kernel_check.mbt`）。
+34. Andreas Abel, Thierry Coquand. Failure of Normalization in Impredicative Type Theory with
+    Proof-Irrelevant Propositional Equality. LMCS 16(2), 2020. — `Prop` 非直谓而转换沿等式计算时，没有递归的
+    项也可以不终止（[safe.md](safe.md)，`regular`）。

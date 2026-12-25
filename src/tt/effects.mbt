@@ -764,9 +764,31 @@ fn require_effect(cxt : Cxt, item : Val) -> Unit raise ElabError {
 }
 
 ///|
-/// Tails of rows extended by `require_effect`: when nothing else is found,
-/// they end the row (`finish`). The meta and its number of arguments.
+/// Metas for the ends of rows (extended by `require_effect`, or given to
+/// functions): when nothing else is found, they end the row (`finish`). The meta
+/// and its number of arguments.
 let open_rows : Array[(Int32, Int32)] = @percheck.array()
+
+///|
+/// The meta `m` is for the variable 0 of `body`, a type: if that ends a row of
+/// effects, there are no more of them unless something says so.
+fn note_row_arg(m : Tm, body : Tm) -> Unit {
+  letrec ends_row = (t : Tm, d : Int32) => {
+    match t {
+      App(App(Global("%Effs"), row, _), _, _) => {
+        let mut row = row
+        while row is App(App(Global("%Row"), _, _), rest, _) {
+          row = rest
+        }
+        row is Var(ix) && ix == d
+      }
+      _ => tm_any(t, d, ends_row)
+    }
+  }
+  if m is InsertedMeta(k, mask) && ends_row(body, 0) {
+    open_rows.push((k, mask.iter().filter(b => b).count()))
+  }
+}
 
 ///|
 /// End the rows that are still open.

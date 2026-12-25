@@ -82,7 +82,9 @@ argument whose declared type is the proposition of the recursion, or is made of 
 
 With `cubical`, a part must also have a type that is a datatype in the signature of the function, not a type
 variable: a path between types may say that the type of a part is the type of the whole. A parameter that the
-definition of a datatype changes (`K[A]` has a field of type `K[(A) -> A]`) counts as a type variable.
+definition of a datatype changes (`K[A]` has a field of type `K[(A) -> A]`) counts as a type variable. In a type
+with path constructors, values stop being parts once a `match` says that they are equal to something (`Refl`),
+as equal values can have different sizes.
 
 Recursion on numbers (`f(n - 1)` with `n : Int`) is not accepted, as an `Int` has no "parts". Use `Nat` or a
 loop, or write `#partial`:

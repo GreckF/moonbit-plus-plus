@@ -166,6 +166,6 @@ fn set_running(running : Bool) -> Unit {
 ///|
 /// Solve the meta `m`.
 fn solve_meta(m : Int32, v : Val) -> Unit {
-  metas[m].sol = Some(v)
+  set_solution(m, v)
   reduces_more()
 }

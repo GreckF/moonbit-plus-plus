@@ -340,6 +340,8 @@ fn insert(cxt : Cxt, t : Tm, ty : Val) -> (Tm, Val) raise ElabError {
     let m = implicit_meta(cxt, t)
     if i == Inst {
       add_pending(cxt, m, a)
+    } else {
+      note_row_arg(m, cl.body)
     }
     note_prop_arg(cxt, m, a)
     t = App(t, m, i)
@@ -724,7 +726,8 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
       } else {
         for c in ["Nat::Z", "Nat::S"] {
           ensure(cxt, c)
-          if !globals.contains(c) {
+          let fields = if c == "Nat::Z" { 0 } else { 1 }
+          if !(con_info(c) is Some({ nargs, .. }) && nargs == fields) {
             cxt.fail(
               "the number " +
               n.to_string() +

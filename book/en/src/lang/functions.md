@@ -43,6 +43,7 @@ fn main {
 - `[T]` means `[T : Type]`. For an implicit parameter without a type, the type is inferred from its uses, defaulting to `Type` if it cannot be inferred.
 - At call sites they are usually inferred by unification. You can also give them positionally with `f[a, b](x)`: you may give only a prefix, and you may write `_`.
 - Implicit parameters can only be written after `fn`; `fn f[T](...)` is not supported.
+- An implicit argument cannot have effects, even if it is inferred: with `get[x : Int](p : V(x))`, `get(V(read()))` would call `read()` once more, so it is an error. Write `let a = read()` first, then `get(V(a))`.
 
 ## Other forms
 

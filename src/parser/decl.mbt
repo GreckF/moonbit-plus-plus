@@ -460,7 +460,7 @@ fn Parser::decl_without_levels(self : Parser) -> Decl raise ParseError {
       let m = self.ident()
       let ps = self.params(false)
       self.expect("->")
-      let ret = self.pipe()
+      let ret = self.expr()
       let raises = self.effect_opt(false)
       if self.accept("=") {
         self.expect("_")

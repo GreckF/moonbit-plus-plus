@@ -925,7 +925,9 @@ fn in_kernel(th : () -> Unit raise ElabError) -> Unit raise ElabError {
     )
   }
   let saved_metas = metas.copy()
+  let saved_solved = solved_metas.copy()
   metas.clear()
+  solved_metas.clear()
   globals.clear()
   for n, g in kernel_globals {
     globals.set(n, g)
@@ -952,6 +954,8 @@ fn in_kernel(th : () -> Unit raise ElabError) -> Unit raise ElabError {
   }
   metas.clear()
   metas.append(saved_metas)
+  solved_metas.clear()
+  solved_metas.append(saved_solved)
   constants.clear()
   reduces_less()
   match res {

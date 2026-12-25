@@ -206,6 +206,40 @@ fn is_cubical_value(n : String, sp : Spine) -> Bool {
 // Building values
 
 ///|
+/// Does a program compute the argument `k` of the primitive `p`? The others
+/// are types and ends of paths, which it does not need: `f(x)` is mentioned
+/// in the ends of the path `p(f(x))`, and runs once.
+pub fn runs_cubical_arg(p : String, k : Int32) -> Bool {
+  match p {
+    "%papp" | "%plam" | "%outS" => k >= 3
+    "%glue" => k == 1 || k >= 4
+    "%unglue" => k == 1 || k >= 3
+    "%inS" | "%conarg" => k >= 2
+    _ => true
+  }
+}
+
+///|
+/// Is a term evaluated that the program only mentions? Its calls do not run.
+let only_mentioned : Ref[Bool] = @percheck.cell(false)
+
+///|
+/// The next argument `a` of `f`, if a program only mentions it.
+fn mentioned_arg(f : Val, env : Env, a : Tm) -> Val? {
+  guard unfold_everything.val &&
+    !only_mentioned.val &&
+    f is VPrim(p, sp, ..) &&
+    is_cubical_prim(p) &&
+    !runs_cubical_arg(p, sp.length()) else {
+    return None
+  }
+  only_mentioned.val = true
+  let v = eval(env, a)
+  only_mentioned.val = false
+  Some(v)
+}
+
+///|
 fn vp(n : String, args : Array[Val]) -> Val {
   let sp : Spine = args.map(a => (a, Expl))
   cub_step(n, sp, true).unwrap_or(v_prim(n, sp))
@@ -218,7 +252,7 @@ fn line(f : (Val) -> Val) -> Val {
 
 ///|
 fn native(f : (Val) -> Val) -> Closure {
-  { env: [], body: Native({ run: f, }), }
+  { env: [], body: Native({ run: f, acts: false, }), }
 }
 
 ///|
@@ -625,6 +659,16 @@ fn cub_strict(n : String, sp : Spine, lazily : Bool) -> Val? {
 }
 
 ///|
+/// The path `p` as a function of the interval, if it is known.
+fn path_fun(p : Val) -> Val? {
+  match p {
+    VPrim("%plam", [_, _, _, (f, _)], ..) => Some(f)
+    VCon(c, _) if path_con(c) is Some(_) => Some(p)
+    _ => None
+  }
+}
+
+///|
 /// The partial element `s` where its face is true, if a clause is known to
 /// apply.
 fn system_at(s : Val) -> Val? {
@@ -666,6 +710,11 @@ fn cub_rule(n : String, sp : Spine, lazily : Bool) -> Val? {
         VPrim("%ineg", [(x, _)], ..) => Some(x)
         _ => None
       }
+    // (a program that has not computed the ends applies the path)
+    "%papp" if unfold_everything.val &&
+      (carries_effect(a(1), made=false) || carries_effect(a(2), made=false)) &&
+      (lazily || path_fun(force(a(3))) is Some(_)) =>
+      path_fun(if lazily { a(3) } else { force(a(3)) }).map(f => ap(f, a(4)))
     "%papp" =>
       match force(a(4)) {
         VPrim("%i0", _, ..) => Some(a(1))

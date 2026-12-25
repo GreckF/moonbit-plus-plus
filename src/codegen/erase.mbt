@@ -132,7 +132,7 @@ fn Erasure::walk(
             }
             Some({ kind: GPrim(p, _), .. }) if is_kan_prim(p) => {
               for k = 0; k < args.length(); k = k + 1 {
-                self.walk(env, args[k], rel && kan_arg_used(p, k))
+                self.walk(env, args[k], rel && @tt.runs_cubical_arg(p, k))
               }
               return
             }

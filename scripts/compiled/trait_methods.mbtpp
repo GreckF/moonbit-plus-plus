@@ -1,0 +1,53 @@
+#extension(safe)
+// The scopes and the types of the methods of traits.
+
+let n : Nat = 5
+
+enum V : (Nat) -> Type {
+  Mk[n : Nat] : V(n)
+}
+
+trait Tr {
+  f(Self) -> Nat
+  g(Self) -> Nat = _
+}
+
+// (the `n` of the default is the constant, whatever the impl calls its own)
+impl Tr with g(_) {
+  n
+}
+
+impl[n : Nat] Tr for V(n) with f(_) {
+  n
+}
+
+// a method that gives a function
+trait Add {
+  add(Self) -> (Nat) -> Nat
+}
+
+impl Add for Nat with add(x) {
+  y => x + y
+}
+
+#mbt
+struct Q {
+  a : Int
+}
+
+#mbt
+trait Me {
+  tt(Self, Int) -> String
+}
+
+impl Me for Q with tt(x, k) {
+  k.to_string() + "/" + x.a.to_string()
+}
+
+fn main {
+  let v : V(2) = Mk
+  println(Tr::f(v))
+  println(Tr::g(v))
+  println((3 : Nat).add()(4))
+  println({ a: 1 }.tt(3))
+}

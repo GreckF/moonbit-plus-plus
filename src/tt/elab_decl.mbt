@@ -237,7 +237,11 @@ fn elab_fn_sig_of(
   }
   match fd.body {
     BodyExtern(p) => {
-      if checks.val.no_axioms && !checking_prelude.val && !p.has_prefix("@mbt:") {
+      // (a function of an interface has a definition in its package)
+      if checks.val.no_axioms &&
+        !checking_prelude.val &&
+        !in_interface.val &&
+        !derived_externs.contains(fd.name) {
         raise ElabError(
           fd.pos,
           fd.name +
@@ -797,6 +801,18 @@ fn elab_impl_sig(name : String, d : @parser.ImplDecl) -> Unit raise ElabError {
 }
 
 ///|
+/// The names of the first `n` parameters of a function of the type `ty`.
+fn binder_names(ty : Tm, n : Int32) -> Array[String] {
+  let out : Array[String] = []
+  let mut t = ty
+  while out.length() < n && t is Pi(x, _, _, _, b) {
+    out.push(x)
+    t = b
+  }
+  out
+}
+
+///|
 /// The type of the instance `name` that `d` defines, and its arity.
 fn impl_type(
   name : String,
@@ -839,9 +855,18 @@ fn elab_impl_body(
     _ => ()
   }
   let args : Array[(Tm, Icit)] = [(cxt.quote(self_v), Impl)]
-  // the impls of the other methods are for the same type
+  // The impls of the other methods are for the same type; each has its own
+  // names for the parameters, and the default of a method knows none.
+  let named = (names : Array[String]) => {
+    ..cxt,
+    names: names + cxt.names[names.length():].to_owned(),
+  }
+  let scopes : Map[String, Cxt] = Map([])
+  scopes.set(d0.meth, cxt)
+  let hidden = named(bs.map(b => "?" + b.0))
   for d in ds[1:] {
     let ty = impl_type(name, d).0
+    scopes.set(d.meth, named(binder_names(ty, n)))
     if !same_type(eval([], ty), g.vty) {
       cxt
       .at(d.pos)
@@ -875,7 +900,8 @@ fn elab_impl_body(
         (if own is None { trait_defaults.get(tr + "::" + f) } else { own }) {
         Some(d) => {
           let lam : @parser.Expr = ELam(d.pos, [], d.params, None, d.body)
-          check(cxt.at(d.pos), lam, fty)
+          let c = if own is None { hidden } else { scopes[f] }
+          check(c.at(d.pos), lam, fty)
         }
         None => cxt.fail("missing method " + f + " in impl of " + tr)
       }
@@ -977,6 +1003,9 @@ pub fn check_decls(
         if lenient && (globals.contains(n) || st.thunks.contains(n)) {
           decls.push(inner)
           continue
+        }
+        if read_only {
+          read_only_items.set(n, true)
         }
         mbt_types.set(n, {
           name: mbt_name.unwrap_or(n),
@@ -1205,8 +1234,12 @@ pub fn check_decls(
   if !checking_prelude.val {
     if !lenient {
       check_erased()
+      check_constructed()
     }
     run_kernel()
+    if !lenient {
+      name_all_implicits()
+    }
   }
   // the splices of stage 0 are run now (staging.mbt)
   if !lenient {

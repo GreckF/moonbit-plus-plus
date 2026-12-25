@@ -240,7 +240,12 @@ fn Machine::eval(self : Machine, env : REnv, t : @tt.Tm) -> RVal raise Ctl {
     Lam(_, _, _, _) => RClo(env, t)
     App(f, a, i) => {
       let fv = self.eval(env, f)
-      let av = self.eval(env, a)
+      let av = match fv {
+        // (types and ends of paths, that a program does not compute)
+        RPartial(PPrim(p, _), args) if @tt.is_cubical_prim(p) &&
+          !@tt.runs_cubical_arg(p, args.length()) => RType
+        _ => self.eval(env, a)
+      }
       self.apply(fv, av, i)
     }
     Let(_, _, v, b) | LetMut(_, _, v, b) => {

@@ -156,7 +156,7 @@ pub fn meta_sol(Int32) -> Val?
 
 pub let metas : Array[MetaEntry]
 
-pub fn metas_unchanged(Array[Val?]) -> Bool
+pub fn metas_unchanged(Int32) -> Bool
 
 pub let mut_fields : Map[String, Bool]
 
@@ -212,11 +212,13 @@ pub fn quote_full(Int32, Val) -> Tm
 
 pub fn raise_val(Val) -> Val
 
-pub fn restore_metas(Array[Val?]) -> Unit
+pub fn restore_metas(Int32) -> Unit
 
 pub fn run_body(String) -> Tm?
 
 pub fn run_with_evaluator(String, (String) -> Unit) -> String?
+
+pub fn runs_cubical_arg(String, Int32) -> Bool
 
 pub fn setup() -> Unit
 
@@ -230,7 +232,7 @@ pub fn show_tm(Array[String], Tm) -> String
 
 pub fn show_universe(Level) -> String
 
-pub fn snapshot_metas() -> Array[Val?]
+pub fn snapshot_metas() -> Int32
 
 pub let source_files : Array[String]
 
@@ -515,6 +517,7 @@ pub(all) struct NameInfo {
 
 pub(all) struct NativeFn {
   run : (Val) -> Val
+  acts : Bool
 }
 pub fn NativeFn::to_repr(Self) -> @debug.Repr
 pub impl @debug.Debug for NativeFn

@@ -484,7 +484,9 @@ fn elab_match(
       // what is only known when the program runs is matched once: the goal
       // and the other scrutinees say nothing about it
       let unknown = sts.mapi((i, x) => {
-        is_mut_var(cxt, svals[i]) || runs_unknown(cxt, x.0)
+        is_mut_var(cxt, svals[i]) ||
+        runs_unknown(cxt, x.0) ||
+        only_runs(svals[i])
       })
       // a scrutinee that is not a variable but occurs in the goal (of a
       // proof): abstract it, and match on a variable instead (`with`)

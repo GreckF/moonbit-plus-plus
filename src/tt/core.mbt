@@ -97,6 +97,8 @@ pub extend Tm with @moonbitlang/core/debug.Debug::{to_repr}
 /// A function of the evaluator, as the body of a closure.
 pub(all) struct NativeFn {
   run : (Val) -> Val
+  /// Does it call a function of the program that has effects?
+  acts : Bool
 }
 
 ///|
@@ -305,35 +307,38 @@ pub fn meta_sol(m : Int32) -> Val? {
 }
 
 ///|
-pub fn snapshot_metas() -> Array[Val?] {
-  metas.map(e => e.sol)
+/// The metas that were solved, in order, with the solution they had before.
+/// (Every attempt to unify may have to be taken back; to copy `metas` for each
+/// made the time grow with the square of the size of a file.)
+let solved_metas : Array[(Int32, Val?)] = @percheck.array()
+
+///|
+/// Give the meta `m` the solution `v`.
+fn set_solution(m : Int32, v : Val) -> Unit {
+  solved_metas.push((m, metas[m].sol))
+  metas[m].sol = Some(v)
 }
 
 ///|
-pub fn restore_metas(s : Array[Val?]) -> Unit {
-  let mut changed = false
-  for i = 0; i < metas.length(); i = i + 1 {
-    let before = if i < s.length() { s[i] } else { None }
-    if before is None && metas[i].sol is Some(_) {
-      changed = true
-    }
-    metas[i].sol = before
+/// What is solved now, for `restore_metas`: snapshots are nested.
+pub fn snapshot_metas() -> Int32 {
+  solved_metas.length()
+}
+
+///|
+/// Forget the solutions found since the snapshot `s`.
+pub fn restore_metas(s : Int32) -> Unit {
+  guard solved_metas.length() > s else { return }
+  while solved_metas.length() > s && solved_metas.pop() is Some((m, before)) {
+    metas[m].sol = before
   }
-  if changed {
-    reduces_less()
-  }
+  reduces_less()
 }
 
 ///|
 /// Was no meta solved since the snapshot `s`?
-pub fn metas_unchanged(s : Array[Val?]) -> Bool {
-  for i = 0; i < metas.length(); i = i + 1 {
-    let before = if i < s.length() { s[i] } else { None }
-    if before is None && metas[i].sol is Some(_) {
-      return false
-    }
-  }
-  true
+pub fn metas_unchanged(s : Int32) -> Bool {
+  solved_metas.length() == s
 }
 
 ///|

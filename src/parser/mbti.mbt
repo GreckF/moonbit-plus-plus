@@ -128,11 +128,6 @@ pub fn last_segment(path : String) -> String {
 }
 
 ///|
-fn binder_names(bs : Array[Binder]) -> Array[String] {
-  bs.map(b => b.name)
-}
-
-///|
 /// Apply `f` to every name of an expression in a type that is not in `bound`
 /// (nor bound in the expression): it gets the number of implicit arguments
 /// of the name, or -1 for the trait of `&Tr`.
@@ -401,9 +396,20 @@ pub fn decl_type_names(d : Decl) -> Map[String, Int32] {
       bound.push(b.name)
     }
   }
+  // (the names that may be bounds are asked for by `decl_bound_names`)
+  let impls = (bs : Array[Binder], bound : Array[String]) => {
+    for b in bs {
+      match b.ty {
+        None | Some(EVar(_, _) | EBin(_, "+", _, _)) => ()
+        Some(t) => collect_names(t, bound, out)
+      }
+      bound.push(b.name)
+    }
+  }
   match d.inner() {
     DFn(fd) => {
-      let bound = ["Self", ..binder_names(fd.impl_params)]
+      let bound = ["Self"]
+      impls(fd.impl_params, bound)
       tys(fd.params.unwrap_or([]), bound)
       fd.ret.map(t => collect_names(t, bound, out)) |> ignore
       fd.raises.map(t => collect_names(t, bound, out)) |> ignore
@@ -414,17 +420,20 @@ pub fn decl_type_names(d : Decl) -> Map[String, Int32] {
       collect_names(body, bound, out)
     }
     DEnum(ed) => {
-      let bound = binder_names(ed.impl_params)
+      let bound = []
+      impls(ed.impl_params, bound)
       tys(ed.params.unwrap_or([]), bound)
       ed.sig.map(t => collect_names(t, bound, out)) |> ignore
       for c in ed.cons {
-        let b2 = bound + binder_names(c.impl_params)
+        let b2 = bound.copy()
+        impls(c.impl_params, b2)
         tys(c.params, b2)
         c.ret.map(t => collect_names(t, b2, out)) |> ignore
       }
     }
     DStruct(sd) => {
-      let bound = binder_names(sd.impl_params)
+      let bound = []
+      impls(sd.impl_params, bound)
       tys(sd.params.unwrap_or([]), bound)
       for f in sd.fields {
         collect_names(f.2, bound, out)
@@ -434,7 +443,8 @@ pub fn decl_type_names(d : Decl) -> Map[String, Int32] {
     DTrait(td) => {
       td.self_kind.map(t => collect_names(t, [], out)) |> ignore
       for m in td.methods {
-        let bound = ["Self", ..binder_names(m.impl_params)]
+        let bound = ["Self"]
+        impls(m.impl_params, bound)
         tys(m.params, bound)
         collect_names(m.ret, bound, out)
       }
@@ -990,7 +1000,9 @@ pub fn external_impls(
     for m in td.methods {
       let (mtr, mm) = mbt_method(td.name, m.name).unwrap()
       let ext = "ext$" + td.name + "$" + head + "$" + m.name
-      // (the types can mention the parameters before)
+      // (the types can mention the parameters before; those of the method get
+      // names that the impl does not have: `impl[T] Conv for List[T]`, and
+      // `fn[T] conv(Self, T)`)
       let names : Map[String, String] = Map([])
       let sub = (p : Pos, n : String) => {
         if n == "Self" {
@@ -999,8 +1011,14 @@ pub fn external_impls(
           EVar(p, names.get(n).unwrap_or(n))
         }
       }
+      let own = m.impl_params.map(b => {
+        let name = b.name + "$"
+        let ty = b.ty.map(t => map_names(t, sub))
+        names.set(b.name, name)
+        { ..b, name, ty, }
+      })
       let ps = m.params.mapi((k, b) => {
-        let name = "a" + k.to_string()
+        let name = "a$" + k.to_string()
         let ty = b.ty.map(t => map_names(t, sub))
         names.set(b.name, name)
         { ..b, name, ty, }
@@ -1010,7 +1028,7 @@ pub fn external_impls(
           pos: im.pos,
           name: ext,
           // (with the bounds: what the method does depends on their instances)
-          impl_params: [..im.params, ..m.impl_params],
+          impl_params: [..im.params, ..own],
           params: Some(ps),
           ret: Some(map_names(m.ret, sub)),
           raises: m.raises.map(t => map_names(t, sub)),

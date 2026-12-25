@@ -947,7 +947,8 @@ fn k_match(
   let svals : Array[Val] = []
   let sts = ss.map(s => {
     let ((s, ty), run) = k_running(() => k_infer(c, s))
-    svals.push(k_value(c, s, ty, run))
+    let v = k_value(c, s, ty, run)
+    svals.push(if only_runs(v) { k_new_unknown(c, s, ty) } else { v })
     (s, ty)
   })
   let patterns = (cl : Clause) => {

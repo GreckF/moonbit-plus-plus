@@ -290,7 +290,7 @@ fn transp_rule(l : Val, phi : Val, x : Val) -> Val? {
           name,
           icit,
           g,
-          native(b => {
+          calling([x], b => {
             // `b` moved back to `i`
             let back = (i : Val) => {
               if fixed {
@@ -303,7 +303,7 @@ fn transp_rule(l : Val, phi : Val, x : Val) -> Val? {
             transp_v(
               i => cod_at(i, back(i)),
               phi,
-              call_val(cod_at(i0(), x0), x, x0, icit),
+              run_call(cod_at(i0(), x0), x, x0, icit),
             )
           }),
         ),
@@ -536,6 +536,10 @@ fn transp_data(
           _ => []
         }
       }
+      // (there was no time to compute it, see `time_up`)
+      if indices is Some(n) && ix_at(i1()).length() != n {
+        return None
+      }
       let q = line(k => data_v(d, concat(ps1, to_end(ineg(k), ix_at(ineg(k))))))
       let moves = indices is Some(_) && tl.result_moves
       match path_con(c) {
@@ -653,12 +657,12 @@ fn hcomp_rule(ty0 : Val, phi : Val, u : Val, u0 : Val) -> Val? {
           x,
           icit,
           g,
-          native(a => {
+          calling([u, u0], a => {
             let r = inst(cl, a)
             hcomp_v(
               r,
               [(phi, i => call_val(r, at(i), a, icit))],
-              call_val(r, u0, a, icit),
+              run_call(r, u0, a, icit),
             )
           }),
         ),

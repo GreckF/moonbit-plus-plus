@@ -289,7 +289,7 @@ fn add_level_goal(
   why : () -> String,
 ) -> Unit {
   let m = new_meta()
-  metas[m].sol = Some(VProp)
+  set_solution(m, VProp)
   level_goals.push({ guard_: m, l1, l2, le, why, })
 }
 

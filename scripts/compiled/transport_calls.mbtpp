@@ -1,0 +1,78 @@
+#extension(safe, cubical)
+// A call with effects runs once and in its place, also in functions made by
+// transport and in what the types of paths mention.
+
+suberror E {
+  E(Int)
+}
+
+let st : Array[Bool] = [false]
+
+fn flip() -> Bool {
+  st[0] = not(st[0])
+  st[0]
+}
+
+fn f(x : Bool) -> (Bool) -> Bool {
+  let k = flip()
+  println("f")
+  y => if y { k } else { not(k) }
+}
+
+struct Two {
+  a : Bool
+  b : Bool
+  pr : a === b
+}
+
+fn two(h : (Bool) -> Bool!pure) -> Two {
+  { a: h(true), b: h(true), pr: Refl }
+}
+
+enum Iv {
+  Z0(Int)
+  O1(Int)
+  Sg(a : Int) : Path(Iv::Z0(a), Iv::O1(a))
+}
+
+fn say(x : Int) -> Int {
+  println("say \{x}")
+  x
+}
+
+fn mk(a : Int) -> Path(a, a) {
+  (_) => a
+}
+
+fn five(x : Int) -> Int {
+  5
+}
+
+fn catches(u : (Int) -> Int raise E) -> Int {
+  try { five(1) + u(2) } catch { E(k) => 100 + k }
+}
+
+enum V : (Int) -> Type {
+  V(a : Int) : V(a)
+}
+
+fn[x : Int] get(p : V(x)) -> Int {
+  x
+}
+
+fn main {
+  let g = transp((_) => (Bool) -> (Bool) -> Bool, i0, f)
+  let h = g(true)
+  println("made")
+  let t = two(h)
+  println("\{t.a} \{t.b}")
+  ignore(g(false))
+  let h2 = hcomp((_) => [], f)(true)
+  println("\{h2(true)} \{h2(false)}")
+  let y = Iv::Sg(say(1), i1)
+  println(mk(say(2))(i0))
+  println(catches(k => raise E(k)))
+  let a = say(3)
+  println(get(V::V(a)))
+  println("end")
+}

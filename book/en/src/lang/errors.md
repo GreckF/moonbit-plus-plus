@@ -121,7 +121,7 @@ The rules follow call-by-value evaluation at run time:
 
 - A `match` on `raise e`, passing it as an explicit argument to a function or a constructor, and
   `let x = raise e` are all `raise e`. A function body does not run before the call, so `(x) => raise e`
-  is a value. Implicit arguments are erased at run time and do not propagate errors.
+  is a value. Implicit arguments are values and do not propagate errors.
 - A function is only unfolded when its arguments are known not to raise. In `const0(head(xs))`, `xs`
   is a variable, so whether `head(xs)` raises is unknown: the call is not unfolded, and
   `const0(head(xs)) === 0` cannot be proved by `Refl`. Variables always stand for values, so

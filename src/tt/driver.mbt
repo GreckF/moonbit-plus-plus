@@ -381,13 +381,11 @@ fn import_aliases(
     for path in @parser.mbti_imports(im.mbti) {
       if !aliases.contains(path) {
         // the last path segment, if it does not mean another package
-        let mut a = @parser.last_segment(path)
-        if import_paths.contains(a) {
-          a = path
-          // (the path of a package can be the alias of another one)
-          while import_paths.contains(a) {
-            a = "/" + a
-          }
+        let short = @parser.last_segment(path)
+        let a = if import_paths.contains(short) {
+          free_alias(path)
+        } else {
+          short
         }
         aliases.set(path, a)
         import_paths.set(a, path)

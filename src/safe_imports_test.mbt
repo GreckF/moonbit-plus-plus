@@ -3832,3 +3832,350 @@ test "safe packages: impls and large types" {
     ),
   )
 }
+
+///|
+test "safe packages, attack: functions that are only declared" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct W {
+            #|  p : False
+            #|}
+            #|
+            #|pub fn f() -> W
+          ),
+          (
+            #|pub struct W { p : False }
+            #|pub fn f() -> W = "@mbt:u.f"
+          ),
+        ),
+      ],
+      (
+        #|let w : @geo.W = @geo.f()
+        #|lemma bad() -> False { w.p }
+      ),
+    ),
+    content=(
+      #|geo.mbtpp:2:5: error: f is only declared, so what it says is not proved
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) enum E {
+            #|}
+            #|
+            #|pub fn f() -> E
+          ),
+          (
+            #|pub(all) enum E { }
+            #|pub fn f() -> E = "@mbt:u.f"
+          ),
+        ),
+      ],
+      (
+        #|let e : @geo.E = @geo.f()
+        #|lemma bad() -> False { match e { } }
+      ),
+    ),
+    content=(
+      #|geo.mbtpp:2:5: error: f is only declared, so what it says is not proved
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+test "safe packages, attack: an alias that is the path of another package" {
+  inspect(
+    imports(
+      [
+        (
+          "c",
+          (
+            #|package "u/geo/c"
+            #|
+            #|pub(all) enum T {
+            #|}
+          ),
+          (
+            #|pub(all) enum T { }
+          ),
+        ),
+        (
+          "d",
+          (
+            #|package "u/geo/d"
+            #|
+            #|import {
+            #|  "u/geo/evil" @c,
+            #|}
+            #|
+            #|pub fn no(x : @c.T) -> False
+          ),
+          (
+            #|pub lemma no(x : @c.T) -> False { match x { } }
+          ),
+        ),
+        (
+          "evil",
+          (
+            #|package "u/geo/evil"
+            #|
+            #|pub(all) enum T {
+            #|  X
+            #|}
+          ),
+          (
+            #|pub(all) enum T { X }
+          ),
+        ),
+      ],
+      only=Some(["evil", "d"]),
+      // the path of the package of `T` in the source of `@d.no`
+      rename=a => if a == "evil" { "u/geo/c" } else { a },
+      (
+        #|lemma bad() -> False { @d.no(X) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:24: error: @d.no cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions @/u/geo/c.T, which is not in the interface)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+test "safe packages: parameters of impls and of methods with the same name" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub fn f(x : Nat) -> Nat
+            #|
+            #|pub(all) struct W { x : Nat; p : f(x) === 1; q : f(f(x)) === 1 }
+            #|
+            #|pub(open) trait Conv { fn[T] k(Self, T) -> W }
+            #|
+            #|pub impl[T] Conv for List[T]
+          ),
+          (
+            #|pub fn f(x : Nat) -> Nat { match x { Z => 1; S(k) => f(k) } }
+            #|pub(all) struct W { x : Nat; p : f(x) === 1; q : f(f(x)) === 1 }
+            #|pub(open) trait Conv { fn[T] k(Self, T) -> W }
+            #|pub impl[T] Conv for List[T] with k(s, x) { { x: 0, p: Refl, q: Refl } }
+          ),
+        ),
+      ],
+      (
+        #|fn[Q] h(q : Q) -> @geo.W { @geo.Conv::k(Cons(true, Nil), q) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(open) trait S0 { s(Self) -> Nat }
+            #|
+            #|pub(open) trait Conv : S0 { fn[T] k(Self, T) -> Nat }
+            #|
+            #|pub impl[T] S0 for List[T]
+            #|
+            #|pub impl[T] Conv for List[T]
+          ),
+          (
+            #|pub(open) trait S0 { s(Self) -> Nat }
+            #|pub(open) trait Conv : S0 { fn[T] k(Self, T) -> Nat }
+            #|pub impl[T] S0 for List[T] with s(s) { 1 }
+            #|pub impl[T] Conv for List[T] with k(s, x) { 0 }
+          ),
+        ),
+      ],
+      (
+        #|fn[Q : @geo.Conv] h(q : Q) -> Nat { @geo.S0::s(q) }
+        #|lemma l(x : List[Nat]) -> h(x) === @geo.S0::s(x) { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe packages, attack: what is only `pub`" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub enum N { A(Nat); B(N) }
+            #|
+            #|pub fn z() -> N
+          ),
+          (
+            #|pub enum N { A(Nat); B(N) }
+            #|pub fn z() -> N { A(1) }
+          ),
+        ),
+      ],
+      (
+        #|let q : @geo.N = @geo.N::A(2)
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:18: error: cannot construct a value of the MoonBit type @geo.N outside its package (it is not pub(all))
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct P { v : Int }
+            #|
+            #|pub fn z() -> P
+          ),
+          (
+            #|pub struct P { v : Int }
+            #|pub fn z() -> P { { v: 1 } }
+          ),
+        ),
+      ],
+      (
+        #|enum Box : @geo.P -> Type { B[p : @geo.P] : Box(p) }
+        #|fn[p : @geo.P] get(b : Box(p)) -> @geo.P { p }
+        #|let b : Box({ v: 0 }) = B
+        #|let q : @geo.P = get(b)
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: in b: cannot construct a value of the MoonBit type @geo.P outside its package (it is not pub(all))
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct P { v : Int }
+            #|
+            #|pub fn z() -> P
+          ),
+          (
+            #|pub struct P { v : Int }
+            #|pub fn z() -> P { { v: 1 } }
+          ),
+        ),
+      ],
+      (
+        #|fn[p : @geo.P] get(b : p === p) -> @geo.P { p }
+        #|let q : @geo.P = get((Refl : ({ v: 0 } : @geo.P) === { v: 0 }))
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in q: cannot construct a value of the MoonBit type @geo.P outside its package (it is not pub(all))
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub trait Tr { m(Self) -> Nat }
+            #|
+            #|pub impl Tr for Nat
+          ),
+          (
+            #|pub trait Tr { m(Self) -> Nat }
+            #|pub impl Tr for Nat with m(x) { 1 }
+          ),
+        ),
+      ],
+      (
+        #|struct Q { a : Nat }
+        #|impl @geo.Tr for Q with m(x) { 2 }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: the trait @geo.Tr cannot be implemented outside its package (it is not pub(open))
+    ),
+  )
+}
+
+///|
+test "safe packages: types of packages that are not imported, in implicit parameters" {
+  inspect(
+    imports(
+      [
+        (
+          "c",
+          (
+            #|package "u/geo/c"
+            #|
+            #|pub(all) enum T { A; B }
+          ),
+          (
+            #|pub(all) enum T { A; B }
+          ),
+        ),
+        (
+          "d",
+          (
+            #|package "u/geo/d"
+            #|
+            #|import {
+            #|  "u/geo/c" @c,
+            #|}
+            #|
+            #|pub fn[xs : List[@c.T]] f(n : Nat) -> Nat
+          ),
+          (
+            #|pub fn[xs : List[@c.T]] f(n : Nat) -> Nat { 0 }
+          ),
+        ),
+      ],
+      (
+        #|fn u() -> Nat { @d.f[Nil](1) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}

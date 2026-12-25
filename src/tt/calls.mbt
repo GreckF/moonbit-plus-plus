@@ -146,6 +146,27 @@ fn call_val(r : Val, f : Val, a : Val, i : Icit) -> Val {
 }
 
 ///|
+/// `call_val`, in a rule: a program makes the call here, once, though the
+/// result may be used later, or often. (Without effects, it is computed when it
+/// is used: the results of the rules may be large.)
+fn run_call(r : Val, f : Val, a : Val, i : Icit) -> Val {
+  let v = call_val(r, f, a, i)
+  if unfold_everything.val && carries_effect(f, made=false) {
+    force(v)
+  } else {
+    v
+  }
+}
+
+///|
+/// A function made by a rule, which calls the functions `fs`.
+fn calling(fs : Array[Val], run : (Val) -> Val) -> Closure {
+  let acts = unfold_everything.val &&
+    fs.iter().any(f => carries_effect(f, made=false))
+  { env: [], body: Native({ run, acts, }), }
+}
+
+///|
 /// `t` without the marks of calls.
 fn unmark_calls(t : Tm) -> Tm {
   match t {

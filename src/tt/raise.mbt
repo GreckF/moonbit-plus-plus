@@ -97,6 +97,22 @@ pub fn may_raise(v : Val) -> Bool {
     return sp_may_raise(sp)
   }
   match force_meta(v) {
+    VGlobal(_, sp, ..) | VPrim(_, sp, ..) | VRigid(_, sp) | VFlex(_, sp) as v =>
+      head_may_raise(v) || sp_may_raise(sp)
+    VMatch(env, vs, cls, sp, ..) =>
+      vs.iter().any(may_raise) ||
+      sp_may_raise(sp) ||
+      clauses_may_raise(cls, env, 0)
+    VStuck(env, t, sp) => tm_may_raise(t, env, 0) || sp_may_raise(sp)
+    VArrLit(vs) => vs.iter().any(may_raise)
+    _ => false
+  }
+}
+
+///|
+/// Could the function of the application `v` raise, when its arguments do not?
+fn head_may_raise(v : Val) -> Bool {
+  match v {
     VPrim("%raise", _, ..) => true
     // a call of a function that is not known (calls.mbt)
     VGlobal("%call", [(row, _), _, _, ..], ..) if row_may_raise(row) => true
@@ -107,17 +123,9 @@ pub fn may_raise(v : Val) -> Bool {
       ) ||
       is_performed(n, sp.length()) ||
       // (a call of the function that `n` gives has no mark when a program runs)
-      (unfold_everything.val && result_raises(n, sp)) ||
-      sp_may_raise(sp)
+      (unfold_everything.val && result_raises(n, sp))
     // code that is not known yet may raise when it is run (staging.mbt)
-    VPrim(n, sp, ..) if splice_may_raise(n, sp) => true
-    VRigid(_, sp) | VFlex(_, sp) | VPrim(_, sp, ..) => sp_may_raise(sp)
-    VMatch(env, vs, cls, sp, ..) =>
-      vs.iter().any(may_raise) ||
-      sp_may_raise(sp) ||
-      clauses_may_raise(cls, env, 0)
-    VStuck(env, t, sp) => tm_may_raise(t, env, 0) || sp_may_raise(sp)
-    VArrLit(vs) => vs.iter().any(may_raise)
+    VPrim(n, sp, ..) => splice_may_raise(n, sp)
     _ => false
   }
 }
@@ -195,13 +203,24 @@ pub fn strict(v : Val) -> Val? {
   if !may_raise(v) {
     return Some(v)
   }
+  if only_mentioned.val {
+    return None
+  }
   let w = force(v)
-  if is_raise(w) {
-    Some(w)
-  } else if may_raise(w) {
-    None
-  } else {
-    Some(w)
+  if is_raise(w) || !may_raise(w) {
+    return Some(w)
+  }
+  // if only its arguments may raise, they may be known: `add(f(1))` is a value
+  // when `f(1)` is
+  guard w
+    is (VGlobal(_, sp, ..) | VPrim(_, sp, ..) | VRigid(_, sp) | VFlex(_, sp)) &&
+    !head_may_raise(w) else {
+    return None
+  }
+  match strict_args(sp) {
+    ArgsOk => Some(w)
+    ArgsRaise(r) => Some(r)
+    ArgsUnknown => None
   }
 }
 

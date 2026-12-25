@@ -28,7 +28,14 @@ pub fn eval(env : Env, t : Tm) -> Val {
     }
     Lam(x, i, g, b) => VLam(x, i, g, { env, body: b, })
     App(f, a, Impl) => app_val(eval(env, f), eval(env, a), Impl)
-    App(f, a, i) => app_val(eval(env, f), run_now(eval(env, a)), i)
+    App(f, a, i) => {
+      let f = eval(env, f)
+      let a = match mentioned_arg(f, env, a) {
+        Some(a) => a
+        None => run_now(eval(env, a))
+      }
+      app_val(f, a, i)
+    }
     Pi(x, i, g, a, b) => VPi(x, i, g, eval(env, a), { env, body: b, })
     Let(_, _, v, b) => {
       let x = run_now(eval(env, v))
@@ -281,6 +288,8 @@ fn compute(v : Val) -> Val? {
       }
     VPrim(n, sp, ..) =>
       match reduce_prim(n, sp) {
+        // (an argument that is an error)
+        VPrim("%raise", _, ..) as r if n != "%raise" => Some(r)
         VPrim(_, _, ..) => None
         w => Some(w)
       }
@@ -320,6 +329,7 @@ pub fn force_meta(v : Val) -> Val {
     // (arguments that are folded applications are not computed either)
     VPrim(n, sp, ..) =>
       match reduce_prim(n, sp, lazily=true) {
+        VPrim("%raise", _, ..) as r => r
         VPrim(_, _, ..) => v
         w => w
       }

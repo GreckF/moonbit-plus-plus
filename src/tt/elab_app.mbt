@@ -136,7 +136,9 @@ fn app_core(
       check_implicit_value(cxt, t, arg)
       arg
     } else {
-      implicit_meta(cxt, t)
+      let m = implicit_meta(cxt, t)
+      note_row_arg(m, cl.body)
+      m
     }
     note_prop_arg(cxt, arg, a)
     impl_terms.push((arg, i))
