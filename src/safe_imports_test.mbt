@@ -1535,7 +1535,7 @@ test "safe, attack: the instances that an impl uses" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: bad uses impl$@lib.B$@lib.T, which cannot be imported: the interface (.mbti) of its package does not say what it is (its source has something else for the instance of the supertrait 0)
+      #|t.mbtpp:3:1: error: bad uses impl @lib.B for @lib.T, which cannot be imported: the interface (.mbti) of its package does not say what it is (its source has something else for the instance of the supertrait 0)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -1598,7 +1598,7 @@ test "safe, attack: the instances that an impl uses" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: bad uses impl$@lib.B$@lib.T, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions impl @lib.A for @lib.T, which is not in the interface)
+      #|t.mbtpp:3:1: error: bad uses impl @lib.B for @lib.T, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions impl @lib.A for @lib.T, which is not in the interface)
       #|hint: this is an error because of #extension(safe)
     ),
   )
