@@ -36,36 +36,8 @@ fn check_block(
     SLet(p, pat, ty, e) => {
       let c = cxt.at(p)
       match pat {
-        PVar(_, _) | PWild(_) => {
-          let x = match pat {
-            PVar(_, x) => x
-            _ => "_"
-          }
-          let effects = run_effects.length()
-          let lambdas = lambda_effects.length()
-          let (t, a) = match ty {
-            Some(ty) => {
-              let a = c.eval(check_type(c, ty))
-              (check(c, e, a), a)
-            }
-            None => infer_ins(c, e)
-          }
-          check_pure_proof(c, a, effects)
-          let unknown = runs_unknown(cxt, t)
-          let c2 = if unknown {
-            cxt.bind_loose(x, a)
-          } else {
-            cxt.define_local(x, a, cxt.eval(t))
-          }
-          let c2 = if holds_closure(a) && acts_silently(cxt, effects, lambdas) {
-            { ..c2, acting: push1(cxt.acting, cxt.lvl), }
-          } else {
-            c2
-          }
-          let (r, rty) = check_block(c2, rest, goal)
-          let rty = if unknown && goal is None { c.leave(c2, rty) } else { rty }
-          (Let(x, cxt.quote(a), t, r), rty)
-        }
+        PVar(_, x) => check_let(c, x, ty, e, rest, goal)
+        PWild(_) => check_let(c, "_", ty, e, rest, goal)
         _ => {
           let scr : @parser.Expr = match ty {
             Some(ty) => EAnn(p, e, ty)
@@ -558,4 +530,40 @@ fn check_loop_body(cxt : Cxt, body : @parser.Expr) -> Tm raise ElabError {
   let t = check({ ..cxt, in_loop: true, }, body, unit_ty())
   forget_effects(before, e => e is Breaks)
   t
+}
+
+///|
+/// `let x : ty = e`, and the statements after it.
+fn check_let(
+  c : Cxt,
+  x : String,
+  ty : @parser.Expr?,
+  e : @parser.Expr,
+  rest : Array[@parser.Stmt],
+  goal : Val?,
+) -> (Tm, Val) raise ElabError {
+  let effects = run_effects.length()
+  let lambdas = lambda_effects.length()
+  let (t, a) = match ty {
+    Some(ty) => {
+      let a = c.eval(check_type(c, ty))
+      (check(c, e, a), a)
+    }
+    None => infer_ins(c, e)
+  }
+  check_pure_proof(c, a, effects)
+  let unknown = runs_unknown(c, t)
+  let c2 = if unknown {
+    c.bind_loose(x, a)
+  } else {
+    c.define_local(x, a, c.eval(t))
+  }
+  let c2 = if holds_closure(a) && acts_silently(c, effects, lambdas) {
+    { ..c2, acting: push1(c.acting, c.lvl), }
+  } else {
+    c2
+  }
+  let (r, rty) = check_block(c2, rest, goal)
+  let rty = if unknown && goal is None { c.leave(c2, rty) } else { rty }
+  (Let(x, c.quote(a), t, r), rty)
 }

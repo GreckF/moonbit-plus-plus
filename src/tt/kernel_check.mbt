@@ -357,6 +357,74 @@ fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
 }
 
 ///|
+/// `let x : a = v`: with its value in types, and the context of what follows.
+fn k_let(
+  c : Cxt,
+  x : String,
+  a : Tm,
+  v : Tm,
+) -> (Tm, Tm, Val, Cxt) raise ElabError {
+  let ((a, v, ty), run) = k_running(() => {
+    if a is Global("?") {
+      if v is Raises(_, _) {
+        k_no_raises(c, v)
+      }
+      let (v, ty) = k_infer(c, v)
+      return (c.quote(ty), v, ty)
+    }
+    let (a, _) = k_sort(c, a)
+    let ty = c.eval(a)
+    (a, k_check(c, v, ty), ty) catch {
+      // The type that the elaborator found may take a variable to be the call
+      // that gives it, if it saw the call before the body of the function: for
+      // the kernel, the variable is unknown.
+      e if checks.val.purity => {
+        let (v, ty) = k_infer(c, v) catch { _ => raise e }
+        (c.quote(ty), v, ty)
+      }
+      e => raise e
+    }
+  })
+  let value = k_value(c, v, ty, run)
+  // (as the elaborator does, a match on it says what it is)
+  let c2 = if value is VGlobal(n, [], ..) &&
+    kunknown.contains(n) &&
+    !kloose.contains(n) {
+    c.bind_loose(x, ty)
+  } else {
+    c.define_local(x, ty, value)
+  }
+  (a, v, value, c2)
+}
+
+///|
+/// The pattern of an arm of a `catch`.
+fn k_catch_pat(c : Cxt, cl : Clause) -> PatOut raise ElabError {
+  let ety = match cl.pats[0] {
+    CPCon(n, _) if con_info_any(n) is Some(ci) => VData(ci.data, [])
+    _ => VData("Error", [])
+  }
+  if ety is VData(d, _) {
+    ignore(k_use(c, d, []))
+  }
+  let out = k_pat(c, cl.pats[0], ety, true, None, false)
+  { ..out, cxt: k_unknown_vars(out.cxt, c.lvl), }
+}
+
+///|
+/// The type of the first arm of a `catch` that has one.
+fn k_catch_type(c : Cxt, cls : Array[Clause]) -> Val raise ElabError {
+  for cl in cls {
+    let out = k_catch_pat(c, cl)
+    let ty = k_infer(out.cxt, cl.body).1
+    if !is_any(ty) {
+      return k_strengthen(c, out.cxt, ty)
+    }
+  }
+  any_val()
+}
+
+///|
 /// Sequencing constructs, whose type is that of their last part: `goal`, or
 /// inferred.
 fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
@@ -373,37 +441,7 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
         let (b, ty) = last(c.bind(x, any_val()), b)
         return (Let(x, a, v, b), ty)
       }
-      let ((a, v, ty), run) = k_running(() => {
-        if a is Global("?") {
-          if v is Raises(_, _) {
-            k_no_raises(c, v)
-          }
-          let (v, ty) = k_infer(c, v)
-          (c.quote(ty), v, ty)
-        } else {
-          let (a, _) = k_sort(c, a)
-          let ty = c.eval(a)
-          (a, k_check(c, v, ty), ty) catch {
-            // The type that the elaborator found may take a variable to be
-            // the call that gives it, if it saw the call before the body of
-            // the function: for the kernel, the variable is unknown.
-            e if checks.val.purity => {
-              let (v, ty) = k_infer(c, v) catch { _ => raise e }
-              (c.quote(ty), v, ty)
-            }
-            e => raise e
-          }
-        }
-      })
-      let value = k_value(c, v, ty, run)
-      // (as the elaborator does, a match on it says what it is)
-      let c2 = if value is VGlobal(n, [], ..) &&
-        kunknown.contains(n) &&
-        !kloose.contains(n) {
-        c.bind_loose(x, ty)
-      } else {
-        c.define_local(x, ty, value)
-      }
+      let (a, v, value, c2) = k_let(c, x, a, v)
       let (b, r) = last(c2, b)
       let r = if goal is None && c2.bound[c.lvl] {
         eval(push1(c.env, value), quote(c2.lvl, r))
@@ -440,33 +478,14 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
     }
     Try(b, cls) => {
       let (b, r) = last(c, b)
-      let mut r = r
-      let arm = (cl : Clause) => {
-        let ety = match cl.pats[0] {
-          CPCon(n, _) if con_info_any(n) is Some(ci) => VData(ci.data, [])
-          _ => VData("Error", [])
-        }
-        if ety is VData(d, _) {
-          ignore(k_use(c, d, []))
-        }
-        let out = k_pat(c, cl.pats[0], ety, true, None, false)
-        { ..out, cxt: k_unknown_vars(out.cxt, c.lvl), }
-      }
-      if goal is None {
-        // (the body may only raise)
-        for cl in cls {
-          if !is_any(r) {
-            break
-          }
-          let out = arm(cl)
-          r = k_infer(out.cxt, cl.body).1
-          if !is_any(r) {
-            r = k_strengthen(c, out.cxt, r)
-          }
-        }
+      let r = if goal is None && is_any(r) {
+        // (the body only raises)
+        k_catch_type(c, cls)
+      } else {
+        r
       }
       let cls = cls.map(cl => {
-        let out = arm(cl)
+        let out = k_catch_pat(c, cl)
         check_prop_pats(out.cxt, [out.pat], r)
         check_catch_pat(c, out.pat)
         {
