@@ -33,19 +33,27 @@ fn contains_imperative(t : Tm) -> Bool {
 }
 
 ///|
+/// Is `t` a construct that can only be run: it uses a `let mut` variable, or
+/// changes where the program goes on?
+fn is_statement(t : Tm) -> Bool {
+  t
+  is (LetMut(_, _, _, _)
+  | Assign(_, _)
+  | While(_, _, _)
+  | Break
+  | Continue
+  | Return(_)
+  | Defer(_, _))
+}
+
+///|
 /// Does `t` have constructs that are run? `a; b`, `try` and `raise` can also
 /// be evaluated: they count if not `evaluated`.
 fn has_statements(t : Tm, evaluated~ : Bool) -> Bool {
   tm_has(t, x => {
     match x {
-      LetMut(_, _, _, _)
-      | Assign(_, _)
-      | While(_, _, _)
-      | Break
-      | Continue
-      | Return(_)
-      | ArrayLit(_)
-      | Defer(_, _) => Some(true)
+      ArrayLit(_) => Some(true)
+      _ if is_statement(x) => Some(true)
       Try(_, _) | Seq(_, _) | Raise(_) if !evaluated => Some(true)
       // a fresh marker of a handler of `ctl` operations (run, see exec.mbt)
       App(Global("%effect_marker"), _, _) => Some(true)

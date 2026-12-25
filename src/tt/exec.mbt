@@ -736,15 +736,8 @@ fn only_runs(v : Val) -> Bool {
       .any(cl => {
         tm_has(cl.body, types=false, x => {
           match x {
-            LetMut(_, _, _, _)
-            | Assign(_, _)
-            | While(_, _, _)
-            | Break
-            | Continue
-            | Return(_)
-            | Defer(_, _) => Some(true)
             Lam(_, _, _, _) => Some(false)
-            _ => None
+            _ => if is_statement(x) { Some(true) } else { None }
           }
         })
       })

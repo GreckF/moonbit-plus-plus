@@ -291,16 +291,11 @@ fn call_raises(n : String, sp : Spine) -> Bool {
   if !global_row_has_var(n) {
     return false
   }
-  let arity = global_arity(n)
-  let mut t = match globals.get(n) {
-    Some(g) => g.vty
-    None => return false
-  }
-  for k = 0; k < arity; k = k + 1 {
-    match force(t) {
-      VPi(_, _, _, _, cl) => t = inst(cl, sp[k].0)
-      _ => return false
-    }
+  guard globals.get(n) is Some(g) else { return false }
+  let mut t = g.vty
+  for k in 0..<global_arity(n) {
+    guard force(t) is VPi(_, _, _, _, cl) else { return false }
+    t = inst(cl, sp[k].0)
   }
   row_may_raise(codomain_row(t))
 }
