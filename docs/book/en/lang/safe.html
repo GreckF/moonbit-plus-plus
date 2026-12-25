@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c404a5d4.js";
+            window.path_to_searchindex_js = "../searchindex-e647aa42.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -233,7 +233,7 @@ of a package share the switches.</p>
 <h2 id="strict-positivity"><a class="header" href="#strict-positivity">Strict Positivity</a></h2>
 <p>A datatype cannot occur to the left of an arrow in the arguments of its constructors, nor as an argument of a
 type that does not use it strictly positively. The same holds for <code>struct</code>, <code>suberror</code> and the operations of
-effects.</p>
+effects. What the types of the indices and the ends of path constructors mention counts too.</p>
 <pre><code class="language-text">enum Bad {
   MkBad((Bad) -&gt; False)
 }
@@ -251,7 +251,8 @@ in <code>b</code> itself then.</p>
 argument whose declared type is the proposition of the recursion, or is made of it (<code>(Nat) -&gt; Acc(..)</code>,
 <code>And(Tr, Tr)</code>), is a part of a proof.</p>
 <p>With <code>cubical</code>, a part must also have a type that is a datatype in the signature of the function, not a type
-variable: a path between types may say that the type of a part is the type of the whole.</p>
+variable: a path between types may say that the type of a part is the type of the whole. A parameter that the
+definition of a datatype changes (<code>K[A]</code> has a field of type <code>K[(A) -&gt; A]</code>) counts as a type variable.</p>
 <p>Recursion on numbers (<code>f(n - 1)</code> with <code>n : Int</code>) is not accepted, as an <code>Int</code> has no “parts”. Use <code>Nat</code> or a
 loop, or write <code>#partial</code>:</p>
 <pre><code class="language-moonbit">#extension(safe)

@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c32da1c5.js";
+            window.path_to_searchindex_js = "../searchindex-eb749abc.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-2f7a5de3.js"></script>
@@ -231,7 +231,7 @@ fn main {
 只想要一部分检查时，不写 <code>safe</code>，单独打开那几项。同一个包的所有文件共用这些开关。</p>
 <h2 id="严格正性"><a class="header" href="#严格正性">严格正性</a></h2>
 <p>数据类型不能出现在自己的构造子参数的箭头左边，也不能作为不严格正的类型的参数。这对 <code>struct</code>、<code>suberror</code>
-和效应的操作同样适用。</p>
+和效应的操作同样适用。类型的索引和路径构造子的两端也算在内。</p>
 <pre><code class="language-text">enum Bad {
   MkBad((Bad) -&gt; False)
 }
@@ -246,7 +246,7 @@ size-change 原理，所以 Ackermann 函数和归并都能通过。局部递归
 <p>一个命题的证明都相等，所以证明的一部分通常不比整个证明小。只有声明的类型就是正在递归的命题（或者由它构成，如
 <code>(Nat) -&gt; Acc(..)</code>、<code>And(Tr, Tr)</code>）的参数，才算证明的“一部分”。</p>
 <p>在 <code>cubical</code> 中，“一部分”的类型还必须在函数签名中就是数据类型，不能是类型变量：类型之间的路径可以说明一部分的
-类型就是整体的类型。</p>
+类型就是整体的类型。如果数据类型的定义改变自己的参数（<code>K[A]</code> 的字段的类型是 <code>K[(A) -&gt; A]</code>），这个参数也当作类型变量。</p>
 <p>在数上递归（<code>f(n - 1)</code>，<code>n : Int</code>）不会被接受，因为 <code>Int</code> 没有“部分”。可以改用 <code>Nat</code> 或循环，或者写
 <code>#partial</code>：</p>
 <pre><code class="language-moonbit">#extension(safe)
