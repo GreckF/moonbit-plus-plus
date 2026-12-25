@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-497b9ccb.js";
+            window.path_to_searchindex_js = "searchindex-5908ae8e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-57fce5d9.js"></script>
@@ -1750,6 +1750,8 @@ holds when the lambda is in a struct, an <code>Option</code> or an array, or is 
 <li>In a function that takes a type with a trait bound (<code>fn[T : Show] f(x : T)</code>) or a trait object, the methods of
 the trait may read something mutable, so <code>let a = x.to_string()</code> gives a new unknown each time. The methods of
 a type that is known are computed.</li>
+<li>A constant that comes from such a computation (<code>let c = counter()</code>) is also unknown in types: <code>c</code> only equals
+itself.</li>
 <li>A match reads such a value once, so the two <code>x</code> in <code>match (x, f(), x) { .. }</code> may differ, and all the cases
 have to be written.</li>
 <li>Types do not compute <code>hash</code>: the interpreter and compiled programs give different hashes.</li>
@@ -1767,16 +1769,17 @@ package cannot import them, including those of <code>moonbitlang/core</code>:</p
 <pre><code class="language-text">error: a package with #extension(safe) can only import packages with #extension(safe), but
 moonbitlang/core/math is a MoonBit package, which has no such checks
 </code></pre>
-<p>The interface of the imported package (<code>.mbti</code>) is compared with its source, and only what is the same in both
-is imported. If you use something else, the error says why: the interface may be old, or it lacks a parameter
-that is a proof, as proofs are erased in it. A function with such a parameter cannot be used by other safe
-packages yet. The universe levels must be the same as well. Items that mention private types or functions of
-the package are not imported. If they mention a type of another package, import that package too, unless the
-type is in <code>Type</code>: then it is an abstract type.</p>
-<p>The importer must also read an item as its own package does. If it depends on something that the interface
-leaves out, such as a private <code>impl</code>, a use of it is an error:</p>
-<pre><code class="language-text">error: bad uses @lib.W, which cannot be imported: its interface does not say what it means in its package
+<p>What the interface (<code>.mbti</code>) says about each item of the imported package is compared with what it is in the
+source, including its universe levels, the defaults of labelled parameters, and the other instances that an
+<code>impl</code> uses. If they differ, the item cannot be used, and the error says why:</p>
+<pre><code class="language-text">error: bad uses @lib.W, which cannot be imported: the interface (.mbti) of its package does not say what it is
+(it mentions @lib.not, which is not in the interface)
 </code></pre>
+<p>There are three common reasons. The interface is old: generate it again. The item mentions a private type,
+function or <code>impl</code> of the package: make it public. Or the item lacks a parameter that is a proof, as proofs are
+erased in the interfaces that the compiler generates: a function with such a parameter cannot be used by other
+safe packages yet. If an item mentions a type of another package, import that package too, unless the type is
+in <code>Type</code>: then it is an abstract type.</p>
 <p>A package with <code>cubical</code> and one without it cannot import each other, as univalence contradicts the K rule. All
 the packages that are checked together must use the same version (directory) of a package.</p>
 <p>When you need a MoonBit package, put the proofs and algorithms in a safe package, and import that from another
