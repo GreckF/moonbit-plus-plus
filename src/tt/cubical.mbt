@@ -220,6 +220,17 @@ pub fn runs_cubical_arg(p : String, k : Int32) -> Bool {
 }
 
 ///|
+/// The arguments `sp` of the primitive `n`; those that a program only mentions
+/// are like implicit ones: they are not computed.
+fn computed_args(n : String, sp : Spine) -> Spine {
+  if unfold_everything.val && is_cubical_prim(n) {
+    sp.mapi((k, a) => (a.0, if runs_cubical_arg(n, k) { a.1 } else { Impl }))
+  } else {
+    sp
+  }
+}
+
+///|
 /// Is a term evaluated that the program only mentions? Its calls do not run.
 let only_mentioned : Ref[Bool] = @percheck.cell(false)
 
@@ -228,9 +239,13 @@ let only_mentioned : Ref[Bool] = @percheck.cell(false)
 fn mentioned_arg(f : Val, env : Env, a : Tm) -> Val? {
   guard unfold_everything.val &&
     !only_mentioned.val &&
-    f is VPrim(p, sp, ..) &&
-    is_cubical_prim(p) &&
-    !runs_cubical_arg(p, sp.length()) else {
+    (match f {
+      VPrim(p, sp, ..) =>
+        is_cubical_prim(p) && !runs_cubical_arg(p, sp.length())
+      // (a type)
+      VData(_, _) => true
+      _ => false
+    }) else {
     return None
   }
   only_mentioned.val = true
@@ -645,13 +660,14 @@ fn cub_step(n : String, sp : Spine, lazily : Bool) -> Val? {
 /// `cub_rule`, when the arguments are values: a program computes them first,
 /// and they may raise.
 fn cub_strict(n : String, sp : Spine, lazily : Bool) -> Val? {
-  if !sp_may_raise(sp) {
+  let run = computed_args(n, sp)
+  if !sp_may_raise(run) {
     return cub_rule(n, sp, lazily)
   }
   if lazily {
     return None
   }
-  match strict_args(sp) {
+  match strict_args(run) {
     ArgsOk => cub_rule(n, sp, lazily)
     ArgsRaise(r) => Some(r)
     ArgsUnknown => None
@@ -850,7 +866,10 @@ fn unify_cubical(ts : LTypes, t : Val, u : Val) -> Bool raise UnifyError {
     }
     return true
   }
-  if is_face_proof(ts, t) && is_face_proof(ts, u) {
+  if is_face_proof(ts, t) &&
+    is_face_proof(ts, u) &&
+    has_value(t) &&
+    has_value(u) {
     return true
   }
   let d = v_var(types_lvl(ts))
@@ -864,33 +883,41 @@ fn unify_cubical(ts : LTypes, t : Val, u : Val) -> Bool raise UnifyError {
       true
     }
     (VPrim("%plam", [(a, _), (x, _), (y, _), (f, _)], ..), p) => {
+      need_value(p)
       unify(ts2(), ap(f, d), papp(a, x, y, p, d))
       true
     }
     (p, VPrim("%plam", [(a, _), (x, _), (y, _), (f, _)], ..)) => {
+      need_value(p)
       unify(ts2(), papp(a, x, y, p, d), ap(f, d))
       true
     }
     (VPrim("%glue", [(a, _), (phi, _), (ty, _), (e, _), (x, _), (b, _)], ..), g) => {
+      need_value(g)
       unify_on(ts, phi, pel(x), g)
       unify(ts, b, vp("%unglue", [a, phi, ty, e, g]))
       true
     }
     (g, VPrim("%glue", [(a, _), (phi, _), (ty, _), (e, _), (x, _), (b, _)], ..)) => {
+      need_value(g)
       unify_on(ts, phi, g, pel(x))
       unify(ts, vp("%unglue", [a, phi, ty, e, g]), b)
       true
     }
     (VPrim("%inS", [(a, _), (phi, _), (x, _)], ..), s) => {
+      need_value(s)
       unify(ts, x, vp("%outS", [a, phi, system([(phi, () => x)]), s]))
       true
     }
     (s, VPrim("%inS", [(a, _), (phi, _), (x, _)], ..)) => {
+      need_value(s)
       unify(ts, vp("%outS", [a, phi, system([(phi, () => x)]), s]), x)
       true
     }
     (VPrim("%sys", [_, _, _], ..) | VPrim("%nil", [], ..) as s, _)
     | (_, VPrim("%sys", [_, _, _], ..) | VPrim("%nil", [], ..) as s) => {
+      need_value(t)
+      need_value(u)
       let mut s = s
       while force(s) is VPrim("%sys", [(phi, _), _, (rest, _)], ..) {
         unify_on(ts, phi, pel(t), pel(u))
@@ -945,10 +972,12 @@ fn unify_cubical(ts : LTypes, t : Val, u : Val) -> Bool raise UnifyError {
     }
     // a struct is determined by its fields
     (VCon(c, sp), w) if !(w is VCon(_, _)) && struct_fields(c) is Some(fs) => {
+      need_value(w)
       unify_fields(ts, c, sp, fs, w, false)
       true
     }
     (w, VCon(c, sp)) if !(w is VCon(_, _)) && struct_fields(c) is Some(fs) => {
+      need_value(w)
       unify_fields(ts, c, sp, fs, w, true)
       true
     }

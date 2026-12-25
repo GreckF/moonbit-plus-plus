@@ -1,17 +1,245 @@
 ///|
-/// Implicit arguments with effects. In `let a = say(1); get(V(a))`, where
-/// `get[x : Int](p : V(x))`, unification finds the value of `a`: `x` is
-/// `say(1)`, and a program that computes `x` would say it twice (or get
-/// another value, if `say` counts). So such an argument is given the name
-/// that the program has for the value. If it has none, as in
-/// `get(V(say(1)))`, it is an error: what is written once happens once.
+/// Implicit arguments that a program computes again. In
+/// `let a = say(1); get(V(a))`, where `get[x : Int](p : V(x))`, unification
+/// finds the value of `a`: `x` is `say(1)`, and a program that computes `x`
+/// would say it twice (or get another value, if `say` counts). So the calls in
+/// implicit arguments are given the names that the program has for their
+/// values, before the kernel checks the package. An argument with effects that
+/// has no name, as in `get(V(say(1)))`, is an error: what is written once
+/// happens once.
 
 ///|
-/// A variable whose value is a call with effects: its level and its value, a
-/// term over the variables before it.
-priv struct ActingLocal {
+/// A variable whose value is computed by calls: its level and its value, a
+/// term over the variables before it. `stage`: see staging.mbt.
+priv struct NamedValue {
   lvl : Int32
   value : Tm
+  stage : Int32
+}
+
+///|
+/// The variables at some place of a program.
+priv struct Names {
+  /// Their values, as far as they are known.
+  env : Env
+  named : Array[NamedValue]
+  /// The levels of the `let mut` variables.
+  muts : Array[Int32]
+  stage : Int32
+}
+
+///|
+fn Names::lvl(self : Names) -> Int32 {
+  self.env.length()
+}
+
+///|
+fn Names::at_stage(self : Names, d : Int32) -> Names {
+  { ..self, stage: self.stage + d, }
+}
+
+///|
+/// Under `n` more variables, of which nothing is known.
+fn Names::bind(self : Names, n : Int32) -> Names {
+  let env = self.env.copy()
+  for _ in 0..<n {
+    env.push(v_var(env.length()))
+  }
+  { ..self, env, }
+}
+
+///|
+/// Under a `let mut` variable: its value changes, and with it what is written
+/// with it.
+fn Names::bind_mut(self : Names) -> Names {
+  { ..self.bind(1), muts: [..self.muts, self.lvl()], }
+}
+
+///|
+/// Under variables with the values `vs` (values of this place).
+fn Names::with_values(self : Names, vs : Array[Val]) -> Names {
+  let env = self.env.copy()
+  let named = self.named.copy()
+  for v in vs {
+    let lvl = env.length()
+    let value = quote(lvl, v)
+    // (an error is not the value of a variable)
+    if !raises(v) &&
+      has_call(value) &&
+      !var_exists(value, 0, ix => self.muts.contains(lvl - 1 - ix)) {
+      named.push({ lvl, value, stage: self.stage, })
+    }
+    env.push(v)
+  }
+  { ..self, env, named, }
+}
+
+///|
+/// `t`, whose calls are replaced by the variables with their values. It is
+/// under `d` variables of its own; the calls of `written` are not those of a
+/// variable.
+fn Names::name_calls(
+  self : Names,
+  t : Tm,
+  written : Array[Tm],
+  d~ : Int32 = 0,
+) -> Tm {
+  let lvl = self.lvl() + d
+  let same = self.named.filter(x => {
+    x.stage == self.stage && tm_eq(t, shift_tm(x.value, lvl - x.lvl, 0))
+  })
+  match same {
+    [x] if !written.iter().any(w => is_written(t, w, d)) => Var(lvl - 1 - x.lvl)
+    [] => tm_map_d(t, d, (x, d) => self.name_calls(x, written, d~))
+    // (which one it was is not known)
+    _ => t
+  }
+}
+
+///|
+/// The implicit argument `t` with names for its calls.
+fn Names::name(self : Names, t : Tm, written : Array[Tm]) -> Tm {
+  let r = self.name_calls(t, written)
+  if !has_call(r) {
+    return r
+  }
+  // (it may mention variables where the values have what these are)
+  let full = self.name_calls(quote(self.lvl(), eval(self.env, t)), written)
+  if !has_call(full) || (tm_acts(r, self.env) && !tm_acts(full, self.env)) {
+    full
+  } else {
+    r
+  }
+}
+
+///|
+/// Is the call `t`, which is under `d` variables more than `w`, a part of `w`
+/// that a program computes?
+fn is_written(t : Tm, w : Tm, d : Int32) -> Bool {
+  letrec go = (x : Tm, k : Int32) => {
+    match x {
+      _ if k >= d && tm_eq(x, shift_tm(t, k - d, 0)) => true
+      App(f, _, Impl) => go(f, k)
+      _ => tm_any(x, k, types=false, go)
+    }
+  }
+  go(w, 0)
+}
+
+///|
+/// `t` at the place `names`, whose implicit arguments have names for their
+/// calls. `left`: those that would do again what is written once.
+fn name_implicits(t : Tm, names : Names, left : Array[Tm]) -> Tm {
+  let go = (x : Tm) => name_implicits(x, names, left)
+  match t {
+    Let(x, ty, v, b) => {
+      let under = if is_prop_head(ty) {
+        names.bind(1)
+      } else {
+        names.with_values([eval(names.env, v)])
+      }
+      Let(x, ty, go(v), name_implicits(b, under, left))
+    }
+    LetMut(x, ty, v, b) =>
+      LetMut(x, ty, go(v), name_implicits(b, names.bind_mut(), left))
+    Match(ss, cls) => {
+      let vs = ss.map(s => eval(names.env, s))
+      Match(
+        ss.map(go),
+        cls.map(cl => {
+          let mut under = names
+          for k, p in cl.pats {
+            let slots : Array[Val] = []
+            slot_values(force, p, vs[k], slots)
+            let n = pat_slots(p)
+            under = if slots.length() == n {
+              under.with_values(slots)
+            } else {
+              under.with_values([vs[k]]).bind(n - 1)
+            }
+          }
+          cl.map(x => name_implicits(x, under, left))
+        }),
+      )
+    }
+    App(_, _, _) => {
+      let (h, args) = flatten_app(t)
+      // what the explicit arguments compute, with the names of the program
+      let nothing = Names::{ env: [], named: [], muts: [], stage: 0, }.bind(
+        names.lvl(),
+      )
+      let written = if args.iter().any(a => a.1 == Impl && has_call(a.0)) {
+        args
+        .filter(a => a.1 == Expl && has_call(a.0))
+        .map(a => quote(names.lvl(), eval(nothing.env, a.0)))
+      } else {
+        []
+      }
+      apps(
+        go(h),
+        args.mapi((k, a) => {
+          let x = match (h, k) {
+            (Global("%quote"), 2) =>
+              name_implicits(a.0, names.at_stage(1), left)
+            (Global("%splice"), 1) =>
+              name_implicits(a.0, names.at_stage(-1), left)
+            // (the match itself, as the kernel checks it)
+            (Global("%match"), 0) => go(a.0)
+            _ =>
+              if a.1 != Impl {
+                go(a.0)
+              } else if !has_call(a.0) {
+                a.0
+              } else {
+                let x = names.name(a.0, written)
+                if tm_acts(x, names.env) || repeats(x, written) {
+                  left.push(x)
+                }
+                x
+              }
+          }
+          (x, a.1)
+        }),
+      )
+    }
+    Pi(_, _, _, _, _) | Raises(_, _) => t
+    _ =>
+      tm_map_d(t, names.lvl(), (x, l) => {
+        name_implicits(x, names.bind(l - names.lvl()), left)
+      })
+  }
+}
+
+///|
+/// Does computing `t` call a function?
+fn has_call(t : Tm) -> Bool {
+  tm_has(t, types=false, x => {
+    match x {
+      Match(_, _) => Some(true)
+      App(_, _, _) =>
+        match flatten_app(x).0 {
+          Global(n) if is_type_former(n) || is_impl(n) || con_info(n) is Some(_) =>
+            None
+          _ => Some(true)
+        }
+      _ => None
+    }
+  })
+}
+
+///|
+/// Does `t` have a call of a function that is not known (a parameter, a field
+/// of a record) that is also in `written`?
+fn repeats(t : Tm, written : Array[Tm]) -> Bool {
+  letrec go = (x : Tm, d : Int32) => {
+    (
+      x is App(_, _, Expl) &&
+      flatten_app(x).0 is (Var(_) | Match(_, _)) &&
+      written.iter().any(w => is_written(x, w, d))
+    ) ||
+    tm_any(x, d, types=false, go)
+  }
+  go(t, 0)
 }
 
 ///|
@@ -33,6 +261,10 @@ fn tm_acts(t : Tm, env : Env) -> Bool {
             (
               reaches_prim(n, acting_globals, acts) ||
               args.iter().any(a => a.1 == Inst && methods_act(a.0)) ||
+              (
+                con_info(n) is None &&
+                args.iter().any(a => a.1 == Expl && function_acts(a.0, d))
+              ) ||
               calls_effect(globals.get(n).map(g => g.vty), args, a => {
                 let env = env.copy()
                 for k in env.length()..<d {
@@ -49,6 +281,23 @@ fn tm_acts(t : Tm, env : Env) -> Bool {
       _ => tm_any(t, d, types=false, go)
     }
   }
+  // may a call of the function `t` (or of one in the record `t`) do something?
+  and function_acts = (t : Tm, d : Int32) => {
+    match t {
+      Lam(_, _, _, b) => go(b, d + 1) || function_acts(b, d + 1)
+      Global(_) | App(_, _, _) => {
+        let (h, args) = flatten_app(t)
+        guard h is Global(n) && !is_type_former(n) else { return false }
+        if con_info(n) is Some(_) {
+          args.iter().any(a => a.1 == Expl && function_acts(a.0, d))
+        } else {
+          args.length() < global_arity(n) &&
+          reaches_prim(n, acting_globals, acts)
+        }
+      }
+      _ => false
+    }
+  }
   go(t, env.length())
 }
 
@@ -62,137 +311,50 @@ fn methods_act(t : Tm) -> Bool {
 }
 
 ///|
-/// `t`, under the variables with the values `env`, whose implicit arguments
-/// have names for the calls with effects among `locals`. `left`: those that
-/// have none.
-fn name_implicits(
-  t : Tm,
-  env : Env,
-  locals : Array[ActingLocal],
-  left : Array[Tm],
-) -> Tm {
-  let lvl = env.length()
-  let under = (x : Tm, l : Int32) => {
-    let env2 = env.copy()
-    for k in lvl..<l {
-      env2.push(v_var(k))
-    }
-    name_implicits(x, env2, locals, left)
-  }
-  // `x` under the variables with the values `vs`, terms of this context
-  let with_values = (x : Tm, vs : Array[Tm?]) => {
-    let env2 = env.copy()
-    let locals = locals.copy()
-    for k, v in vs {
-      match v {
-        Some(v) if tm_acts(v, env) => {
-          let v = eval(env, v)
-          locals.push({ lvl: lvl + k, value: quote(lvl + k, v), })
-          env2.push(v)
-        }
-        _ => env2.push(v_var(lvl + k))
-      }
-    }
-    name_implicits(x, env2, locals, left)
-  }
-  match t {
-    Let(x, ty, v, b) =>
-      Let(
-        x,
-        ty,
-        name_implicits(v, env, locals, left),
-        with_values(b, [Some(v)]),
-      )
-    Match(ss, cls) =>
-      Match(
-        ss.map(s => name_implicits(s, env, locals, left)),
-        cls.map(cl => {
-          let vs : Array[Tm?] = []
-          for k, p in cl.pats {
-            vs.push(ss.get(k))
-            for _ in 1..<pat_slots(p) {
-              vs.push(None)
-            }
-          }
-          cl.map(x => with_values(x, vs))
-        }),
-      )
-    App(f, a, i) => {
-      let f = name_implicits(f, env, locals, left)
-      if i != Impl || !tm_acts(a, env) {
-        return App(f, name_implicits(a, env, locals, left), i)
-      }
-      let a = name_calls(quote(lvl, eval(env, a)), lvl, lvl, locals)
-      if tm_acts(a, env) {
-        left.push(a)
-      }
-      App(f, a, i)
-    }
-    Pi(_, _, _, _, _) | Raises(_, _) => t
-    _ => tm_map_d(t, lvl, under)
-  }
-}
-
-///|
-/// `t`, with the variables of `locals` for their values. It is under `d`
-/// variables, `d - lvl` of them its own.
-fn name_calls(
-  t : Tm,
-  lvl : Int32,
-  d : Int32,
-  locals : Array[ActingLocal],
-) -> Tm {
-  let same = locals.filter(x => {
-    x.lvl < lvl && tm_eq(t, shift_tm(x.value, d - x.lvl, 0))
-  })
-  match same {
-    [x] => Var(d - 1 - x.lvl)
-    // (which one it was is not known)
-    [_, _, ..] => t
-    [] => tm_map_d(t, d, (x, d) => name_calls(x, lvl, d, locals))
-  }
-}
-
-///|
-/// Does `t` have implicit arguments that call functions?
-fn has_values(t : Tm) -> Bool {
-  tm_has(t, types=false, x => {
-    guard x is App(_, a, Impl) else { return None }
-    if tm_has(a, types=false, y => {
-        match y {
-          App(_, _, _) if flatten_app(y).0 is Global(n) =>
-            if is_type_former(n) || is_impl(n) {
-              Some(false)
-            } else if con_info(n) is None {
-              Some(true)
-            } else {
-              None
-            }
-          _ => None
+/// Name the calls in the implicit arguments of the package. (`lenient`: errors
+/// are not reported.)
+fn name_all_implicits(lenient : Bool) -> Unit raise ElabError {
+  let top : Names = { env: [], named: [], muts: [], stage: 0, }
+  let named = (b : Tm) => {
+    if tm_has(b, types=false, x => {
+        if x is App(_, a, Impl) && has_call(a) {
+          Some(true)
+        } else {
+          None
         }
       }) {
-      Some(true)
+      let b2 = name_implicits(b, top, [])
+      if tm_eq(b, b2) {
+        None
+      } else {
+        Some(b2)
+      }
     } else {
       None
     }
-  })
-}
-
-///|
-/// Name the implicit arguments of the package that have effects.
-fn name_all_implicits() -> Unit raise ElabError {
-  let named : Array[(String, Tm)] = []
-  for n, g in globals {
-    guard g.kind is GFunc(Some(b), _, _) &&
+  }
+  for n in globals.keys().collect() {
+    guard globals[n] is ({ kind: GFunc(Some(b), imperative, arity), .. } as g) &&
       is_user_def(n) &&
       !is_proof_global(n) &&
-      !is_type_former(n) &&
-      has_values(b) else {
+      !is_type_former(n) else {
       continue
     }
+    if named(b) is Some(b) {
+      set_global(n, { ..g, kind: GFunc(Some(b), imperative, arity), })
+    }
+    // (what the kernel checks)
+    if raw_bodies.get(n) is Some(b) && named(b) is Some(b) {
+      raw_bodies.set(n, b)
+    }
+    if lenient {
+      continue
+    }
+    // (proofs do not run)
     let left : Array[Tm] = []
-    let b0 = without_proofs(b)
-    let b = name_implicits(b0, [], [], left)
+    if globals[n].kind is GFunc(Some(b), _, _) {
+      ignore(name_implicits(without_proofs(b), top, left))
+    }
     if left is [a, ..] {
       raise ElabError(
         def_pos(n),
@@ -202,15 +364,6 @@ fn name_all_implicits() -> Unit raise ElabError {
         show_tm([], a) +
         ", whose effects would happen again\nhint: give the value a name with `let` before",
       )
-    }
-    if !tm_eq(b, b0) {
-      named.push((n, b))
-    }
-  }
-  for x in named {
-    let (n, b) = x
-    if globals.get(n) is Some({ kind: GFunc(_, imperative, arity), .. } as g) {
-      set_global(n, { ..g, kind: GFunc(Some(b), imperative, arity), })
     }
   }
 }

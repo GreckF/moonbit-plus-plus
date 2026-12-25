@@ -997,6 +997,19 @@ pub fn external_impls(
       skipped.push("impl " + im.trait_name + " for " + head)
       continue
     }
+    if td.methods.is_empty() {
+      out.push(
+        DImpl({
+          pos: im.pos,
+          impl_params: im.params,
+          trait_name: td.name,
+          for_ty: im.for_ty,
+          meth: "",
+          params: [],
+          body: ELit(im.pos, LUnit),
+        }),
+      )
+    }
     for m in td.methods {
       let (mtr, mm) = mbt_method(td.name, m.name).unwrap()
       let ext = "ext$" + td.name + "$" + head + "$" + m.name

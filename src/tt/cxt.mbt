@@ -207,6 +207,16 @@ pub fn Cxt::unify(
 ) -> Unit raise ElabError {
   // the hint about opaque functions is about the failing unification
   clear_blocked()
+  // an instance that was not known when it was needed may be known now
+  if !st.pending.is_empty() {
+    if self.try_unify(expected, actual) {
+      return
+    }
+    solve_pending(false) catch {
+      _ => ()
+    }
+    clear_blocked()
+  }
   unify(self.ltypes(), expected, actual) catch {
     UnifyError(_) =>
       self.fail(

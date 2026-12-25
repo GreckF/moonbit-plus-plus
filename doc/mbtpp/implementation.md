@@ -29,8 +29,8 @@
   - `staging.mbt`: staged metaprogramming (`code { e }`, `${ c }`, see
     [staging.md](staging.md)): stages, the hoisting of splices, and the
     expansion of the splices of stage 0 once a package is checked.
-  - `implicit_effects.mbt`: the last pass over a checked package: implicit
-    arguments with effects take the name of the variable with their value.
+  - `implicit_effects.mbt`: before the kernel checks a package, the calls in
+    implicit arguments take the names of the variables with their values.
   - `ffi.mbt`: calls of imported MoonBit functions by splices, through a
     host (see [staging.md](staging.md)): the text of values, callbacks.
   - `cubical*.mbt`, `elab_cubical.mbt`, `pretty_cubical.mbt`: the extensions

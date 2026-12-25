@@ -553,7 +553,7 @@ fn check_let(
   }
   check_pure_proof(c, a, effects)
   let value = c.eval(t)
-  let unknown = runs_unknown(c, t) || only_runs(value)
+  let unknown = runs_unknown(c, t) || only_runs(value) || raises(value)
   let c2 = if unknown {
     c.bind_loose(x, a)
   } else {

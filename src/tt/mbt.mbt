@@ -414,6 +414,12 @@ fn check_constructible(cxt : Cxt, name : String) -> Unit raise ElabError {
 }
 
 ///|
+/// Is `tr` a trait of the Prelude that MoonBit has too?
+fn is_builtin_trait(tr : String) -> Bool {
+  mbt_builtin_traits.contains(tr) && prelude_name(tr) is Some(_)
+}
+
+///|
 /// Check the `#mbt` declarations `marked` (positions and names) and the
 /// instances `impls` (global name and trait). With `lenient` (imports), the
 /// marks that do not hold are dropped instead of being errors.
@@ -427,9 +433,7 @@ fn check_mbt_decls(
     changed = false
     for m in marked {
       let (pos, n) = m
-      if !mbt_types.contains(n) ||
-        !globals.contains(n) ||
-        mbt_builtin_traits.contains(n) {
+      if !mbt_types.contains(n) || !globals.contains(n) || is_builtin_trait(n) {
         continue
       }
       let problem = if is_mbt_trait(n) {
@@ -468,7 +472,7 @@ fn check_mbt_impls(
     if lenient ||
       !is_mbt_trait(tr) ||
       !globals.contains(name) ||
-      mbt_builtin_traits.contains(tr) {
+      is_builtin_trait(tr) {
       continue
     }
     match mbt_impl_problem(name, tr) {

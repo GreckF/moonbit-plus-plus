@@ -49,9 +49,33 @@ fn CallWalk::made_of(
     VPi(_, _, _, _, cl) => self.made_of(inst(cl, self.unknown()), out)
     VLam(_, _, _, cl) => self.made_of(inst(cl, self.unknown()), out)
     VRaises(a, _) => self.made_of(a, out)
-    _ => ()
+    VU(_) | VProp | VLit(_) => ()
+    // (a function does not look into the values of its type parameters)
+    ty => if is_unknown_type(ty) { out.set(unknown_data, true) }
   }
 }
+
+///|
+/// Stands for the datatypes of a type that is not known, as in a field
+/// `v : El(b)`, where `El(b)` is `Nat` or `Bool`.
+/// Constant (never changed).
+let unknown_data : String = "%unknown"
+
+///|
+/// Is `ty`, which is no datatype, a type that depends on what is not known?
+/// Not a type parameter of the function, nor of a datatype (`reach`).
+fn is_unknown_type(ty : Val) -> Bool {
+  match force(ty) {
+    VRigid(l, _) => l > param_level
+    _ => true
+  }
+}
+
+///|
+/// The level of the variables for the parameters of a datatype in `reach`:
+/// the values of its types are found in its uses.
+/// Constant (never changed).
+let param_level : Int32 = 999999999
 
 ///|
 /// The datatypes that the constructors of `d` use, and so on.
@@ -73,9 +97,18 @@ fn CallWalk::reach(self : CallWalk, d : String) -> Map[String, Bool] {
     for c in di.cons {
       guard globals.get(c) is Some(g) else { continue }
       let mut t = g.vty
+      let mut k = 0
       while force(t) is VPi(_, _, _, a, cl) {
         self.made_of(a, used)
-        t = inst(cl, self.unknown())
+        t = inst(
+          cl,
+          if k < di.nparams {
+            v_var(param_level)
+          } else {
+            self.unknown()
+          },
+        )
+        k = k + 1
       }
     }
     for u, _ in used {

@@ -154,8 +154,11 @@ fn meaning(n : String) -> Meaning {
       }
     }
   }
+  for x in leveled.keys().to_array() {
+    leveled.set(x, drop_effect_args(leveled[x]))
+  }
   for x in parts.keys().to_array() {
-    let t = zonk(0, parts[x])
+    let t = drop_effect_args(zonk(0, parts[x]))
     parts.set(x, t)
     if has_metas(t) {
       problem = Some("its type is not completely known")
@@ -371,6 +374,36 @@ fn without_effects(t : Tm, k : Int32) -> Tm {
         }),
       )
     _ => t
+  }
+}
+
+///|
+/// `t` without the arguments for the effect variables that functions of the
+/// package have without saying so: an interface does not have them.
+fn drop_effect_args(t : Tm) -> Tm {
+  match t {
+    App(_, _, _) => {
+      let (h, args) = flatten_app(t)
+      let args = args.map(a => (drop_effect_args(a.0), a.1))
+      // (its levels may be written before the arguments)
+      let mut f = h
+      let mut at = 0
+      if h is Global("%levels") && args is [_, (g, _), ..] {
+        f = g
+        at = 2
+        while f is App(App(Global("%levels"), _, _), g, _) {
+          f = g
+        }
+      }
+      if f is Global(n) &&
+        is_user_def(n) &&
+        auto_effect_vars.get(n) is Some(k) &&
+        at + k < args.length() {
+        ignore(args.remove(at + k))
+      }
+      apps(drop_effect_args(h), args)
+    }
+    _ => tm_map(t, drop_effect_args)
   }
 }
 

@@ -259,7 +259,7 @@ fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
         krun.val.unknown = true
         k_shares(l)
       }
-      if checks.val.purity && c.names[l] == "resume" {
+      if checks.val.purity && is_resume(c, l) {
         c.fail(
           "`resume` can only be called, as what it returns may differ each time",
         )
@@ -268,6 +268,7 @@ fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
     }
     Global("%raise") => (t, any_val())
     Global(n) => {
+      k_no_relation(c, n, 0)
       let (t, ty) = k_use(c, n, [])
       k_note_use(c, n, [])
       k_partial_use(c, n, [], ty)
@@ -388,6 +389,7 @@ fn k_let(
   let value = k_value(c, v, ty, run)
   // (as the elaborator does, a match on it says what it is)
   let c2 = if only_runs(value) ||
+    raises(value) ||
     (value is VGlobal(n, [], ..) && kunknown.contains(n) && !kloose.contains(n)) {
     c.bind_loose(x, ty)
   } else {
@@ -508,6 +510,16 @@ fn con_info_any(n : String) -> ConInfo? {
 }
 
 ///|
+/// Is the variable `l` the `resume` of the arm of a handler? (Its type says
+/// so: a program can have other variables with the name.)
+fn is_resume(c : Cxt, l : Int32) -> Bool {
+  c.names[l] == "resume" &&
+  force(c.types[l]) is VPi(_, _, _, _, cl) &&
+  force(inst(cl, v_var(c.lvl))) is VRaises(_, e) &&
+  tm_mentions_any(quote(c.lvl + 1, e), { "%Resume": true })
+}
+
+///|
 fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
   let (h, args) = flatten_app(t)
   let rest = (k : Int32) => args[k:].to_owned()
@@ -576,8 +588,21 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       ignore(i)
       (Let(x, c.quote(ty), a, b), r)
     }
+    // a function that a `match` gives (its arms do not say their types)
+    (Match(ss, cls), [_, ..]) =>
+      k_match(
+        c,
+        ss,
+        cls.map(cl => {
+          let n = pats_slots(cl.pats)
+          let args = args.map(a => (shift_tm(a.0, n, 0), a.1))
+          { ..cl, body: apps(cl.body, args), }
+        }),
+        None,
+      )
     (Global(n), _) if is_cubical_prim(n) => k_cubical(c, n, args)
     (Global(n), _) => {
+      k_no_relation(c, n, args.length())
       let (f, ty) = k_use(c, n, [])
       k_note_use(c, n, args)
       let is_op = is_operation(n)
@@ -600,7 +625,7 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       k_partial_use(c, n, args, ty)
       (t, ty)
     }
-    (Var(ix), _) if c.names[c.lvl - 1 - ix] == "resume" => {
+    (Var(ix), _) if is_resume(c, c.lvl - 1 - ix) => {
       krun.val.unknown = true
       k_apply(c, h, c.types[c.lvl - 1 - ix], args)
     }
@@ -608,6 +633,14 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       let (f, ty) = k_infer(c, h)
       k_apply(c, f, ty, args)
     }
+  }
+}
+
+///|
+/// `===` is no function, see `is_equation`: the elaborator makes one of it.
+fn k_no_relation(c : Cxt, n : String, nargs : Int32) -> Unit raise ElabError {
+  if nargs < 3 && is_equation(n) {
+    c.fail("internal error: `===` without its two sides")
   }
 }
 
@@ -1180,6 +1213,7 @@ fn k_pat(
       guard ty is VData(d, sp) && data_info(d) is Some(di) else {
         cxt.fail("the constructor " + n + " against " + cxt.show(ty))
       }
+      check_type_args(cxt, d, sp)
       let con = match di.cons.iter().find_first(x => k_base(x) == k_base(n)) {
         Some(x) => x
         None => n

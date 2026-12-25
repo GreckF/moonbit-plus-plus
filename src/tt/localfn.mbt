@@ -232,10 +232,7 @@ fn elab_local_rec(
     }
   }
   lifted_count.val = lifted_count.val + 1
-  let owner = match time_frames.last() {
-    Some(f) => f.name
-    None => ""
-  }
+  let owner = current_declaration()
   let g = owner + "$" + name + "$" + lifted_count.val.to_string()
   // the context as parameters: g(ctx) is the function
   let n = cxt.lvl
@@ -258,9 +255,10 @@ fn elab_local_rec(
 }
 
 ///|
-/// Register the functions lifted from declaration `owner`, now that its
-/// metas are solved.
-fn register_lifted(cxt : Cxt, owner : String) -> Unit raise ElabError {
+/// Register the functions lifted from the declaration that is checked (it may
+/// have interrupted another one), now that its metas are solved.
+fn register_lifted(cxt : Cxt) -> Unit raise ElabError {
+  let owner = current_declaration()
   let mine = lifted.filter(x => x.0 == owner)
   if mine.length() == 0 {
     return

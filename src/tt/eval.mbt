@@ -30,6 +30,9 @@ pub fn eval(env : Env, t : Tm) -> Val {
     App(f, a, Impl) => app_val(eval(env, f), eval(env, a), Impl)
     App(f, a, i) => {
       let f = eval(env, f)
+      if raised_arg(f) is Some(r) {
+        return r
+      }
       let a = match mentioned_arg(f, env, a) {
         Some(a) => a
         None => run_now(eval(env, a))
@@ -50,8 +53,13 @@ pub fn eval(env : Env, t : Tm) -> Val {
     U(l) => VU(l)
     PropU => VProp
     Lit(l) => VLit(l)
-    Match(scruts, cls) =>
-      match_vals(env, scruts.map(s => run_now(eval(env, s))), cls)
+    Match(scruts, cls) => {
+      let vs = run_all(env, scruts)
+      match vs.last() {
+        Some(r) if vs.length() < scruts.length() => r
+        _ => match_vals(env, vs, cls)
+      }
+    }
     Raises(a, e) => VRaises(eval(env, a), eval(env, e))
     LetMut(_, _, _, _)
     | Assign(_, _)
@@ -80,7 +88,13 @@ pub fn eval(env : Env, t : Tm) -> Val {
         Some(v) => v
         None => VStuck(env, t, [])
       }
-    ArrayLit(es) => VArrLit(es.map(e => run_now(eval(env, e))))
+    ArrayLit(es) => {
+      let vs = run_all(env, es)
+      match vs.last() {
+        Some(r) if vs.length() < es.length() => r
+        _ => VArrLit(vs)
+      }
+    }
     Native(f) => (f.run)(env[env.length() - 1])
   }
 }
@@ -145,7 +159,13 @@ pub fn app_val(f : Val, a : Val, i : Icit) -> Val {
     VGlobal("%levels" | "%ann" | "%with" | "%motive" | "%match", [_], ..) if i ==
       Expl => a
     VGlobal(n, sp, ..) => v_global(n, sp_push(sp, a, i))
-    VData(n, sp) => VData(n, sp_push(sp, a, i))
+    // (see `raising_arg`)
+    VData(n, sp) =>
+      if i != Impl && raises(a) && !is_equation(n) {
+        strict(a).unwrap_or(a)
+      } else {
+        VData(n, sp_push(sp, a, i))
+      }
     VCon(n, sp) if i != Impl =>
       match strict(a) {
         Some(r) if is_raise(r) => r
@@ -433,8 +453,12 @@ fn strict_call(n : String, sp : Spine) -> Val?? {
     return Some(known_call(row, f, a).map(v => app_spine(v, rest.to_owned())))
   }
   match globals.get(n) {
-    Some({ kind: GFunc(Some(_), _, arity), .. }) if sp.length() >= arity =>
+    Some({ kind: GFunc(Some(b), _, arity), .. }) if sp.length() >= arity =>
       match strict_args(sp) {
+        // `Path(x, y)` is `PathP((_) => A, x, y)`, which raises what `x` and
+        // `y` do (`raising_arg`)
+        ArgsUnknown if prelude_name(k_base(n)) is Some("Path") =>
+          Some(Some(subst_spine(eval([], b), sp)))
         ArgsUnknown => Some(None)
         ArgsRaise(r) => Some(Some(r))
         ArgsOk => None
@@ -625,6 +649,9 @@ fn quote_with(lvl : Int32, v : Val, full : Bool) -> Tm {
   match (if full { force(v) } else { force_meta(v) }) {
     VRigid(l, sp) => quote_sp(lvl, Var(lvl - 1 - l), sp, full)
     VFlex(m, sp) => quote_sp(lvl, Meta(m), sp, full)
+    // (an application that waits for its argument, see `delayed_app`)
+    VGlobal("%app", [(f, _), (a, i), .. rest], ..) =>
+      quote_sp(lvl, App(q(lvl, f), q(lvl, a), i), rest.to_owned(), full)
     VGlobal(n, sp, ..) | VData(n, sp) | VCon(n, sp) | VPrim(n, sp, ..) =>
       quote_sp(lvl, Global(n), sp, full)
     VLam(x, i, g, cl) => Lam(x, i, g, q(lvl + 1, inst(cl, v_var(lvl))))

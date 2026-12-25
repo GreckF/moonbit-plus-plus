@@ -4179,3 +4179,88 @@ test "safe packages: types of packages that are not imported, in implicit parame
     ),
   )
 }
+
+///|
+test "safe packages: lemmas about higher-order functions, and impls without methods" {
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn ap((Nat) -> Nat, Nat) -> Nat
+            #|
+            #|pub fn l(x : Nat) -> ap(S, x) === S(x)
+          ),
+          (
+            #|pub fn ap(f : (Nat) -> Nat, x : Nat) -> Nat { f(x) }
+            #|pub lemma l(x : Nat) -> ap(S, x) === S(x) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma m(x : Nat) -> @lib.ap(S, x) === S(x) { @lib.l(x) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn[e] ap((Nat) -> Nat!e, Nat) -> Nat!e
+            #|
+            #|pub fn l(x : Nat) -> ap(S, x) === S(x)
+          ),
+          (
+            #|pub fn[e] ap(f : (Nat) -> Nat!e, x : Nat) -> Nat!e { f(x) }
+            #|pub lemma l(x : Nat) -> ap(S, x) === S(x) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma m(x : Nat) -> @lib.ap(S, x) === S(x) { @lib.l(x) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "lib",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(open) trait Sh : Show + Eq {}
+            #|
+            #|pub impl Sh for Nat
+            #|
+            #|pub fn[T : Sh] f(T) -> Bool
+          ),
+          (
+            #|pub(open) trait Sh : Show + Eq {}
+            #|pub impl Sh for Nat
+            #|pub fn[T : Sh] f(x : T) -> Bool { x == x }
+          ),
+        ),
+      ],
+      (
+        #|fn g(x : Nat) -> Bool { @lib.f(x) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}

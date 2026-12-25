@@ -1,0 +1,42 @@
+#extension(safe)
+// Functions of the package with the names of functions of the Prelude, which
+// compute natively on `Nat` (this `Tuple2` removes those that use pairs).
+
+struct Tuple2[A, B] {
+  _0 : A
+  _1 : B
+}
+
+fn Nat::log2(self : Nat) -> Nat {
+  ignore(self)
+  0
+}
+
+impl Show for Nat with to_string(x) {
+  ignore(x)
+  "nat"
+}
+
+fn[T : Show] str(x : T) -> String {
+  x.to_string()
+}
+
+lemma l1() -> (6 : Nat).log2() === 0 {
+  Refl
+}
+
+lemma l2() -> str((3 : Nat)) === "nat" {
+  Refl
+}
+
+fn f(n : Nat, h : n === 0) -> Int {
+  match n {
+    Z => 100
+  }
+}
+
+fn main {
+  println(f((6 : Nat).log2(), l1()))
+  println(str((3 : Nat)))
+  ignore(l2())
+}

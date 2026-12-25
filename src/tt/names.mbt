@@ -10,7 +10,7 @@
 
 ///|
 /// The name of the instance of the trait `tr` for the type `ty`.
-fn instance_name(tr : String, ty : String) -> String {
+pub fn instance_name(tr : String, ty : String) -> String {
   "impl$" + tr + "$" + ty
 }
 

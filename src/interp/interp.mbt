@@ -244,6 +244,7 @@ fn Machine::eval(self : Machine, env : REnv, t : @tt.Tm) -> RVal raise Ctl {
         // (types and ends of paths, that a program does not compute)
         RPartial(PPrim(p, _), args) if @tt.is_cubical_prim(p) &&
           !@tt.runs_cubical_arg(p, args.length()) => RType
+        RType => RType
         _ => self.eval(env, a)
       }
       self.apply(fv, av, i)

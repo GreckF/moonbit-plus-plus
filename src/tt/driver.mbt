@@ -190,7 +190,7 @@ pub fn check_package(
 ) -> Unit raise CheckError {
   setup()
   last_error.clear()
-  prelude_nat.val = true
+  prelude_nat.val = prelude
   let exts = listed_extensions(extensions)
   for k = 0; k < files.length(); k = k + 1 {
     // (a parse error is reported below)

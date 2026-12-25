@@ -60,6 +60,15 @@ fn time_up() -> Bool {
 }
 
 ///|
+/// The name of the declaration that is checked.
+fn current_declaration() -> String {
+  match time_frames.last() {
+    Some(f) => f.name
+    None => ""
+  }
+}
+
+///|
 /// Check a declaration (`th`) within its time limit.
 fn with_time_limit(
   name : String,

@@ -281,14 +281,20 @@ fn without_lit(cxt : Cxt, p : CPat, v : Val, l : Int32, lit : Lit) -> CPat {
 }
 
 ///|
-/// The values of the slots of a pattern that matches `v`.
-fn slot_values(cxt : Cxt, p : CPat, v : Val, out : Array[Val]) -> Unit {
+/// The values of the slots of a pattern that matches `v`, as far as they are
+/// known. `whnf`: computes the head of a value.
+fn slot_values(
+  whnf : (Val) -> Val,
+  p : CPat,
+  v : Val,
+  out : Array[Val],
+) -> Unit {
   out.push(v)
-  match (p, force(cxt.subst(v))) {
-    (CPCon(c, ps), VCon(_, sp)) => {
+  match (p, whnf(v)) {
+    (CPCon(c, ps), VCon(c2, sp)) if c == c2 => {
       let np = nparams_of(c)
       for k = 0; k < ps.length(); k = k + 1 {
-        slot_values(cxt, ps[k], sp[np + k].0, out)
+        slot_values(whnf, ps[k], sp[np + k].0, out)
       }
     }
     _ => ()
@@ -336,7 +342,7 @@ fn split_tree(
       SYes => {
         let slots : Array[Val] = []
         for k = 0; k < problem.length(); k = k + 1 {
-          slot_values(cxt, cl.pats[k], problem[k], slots)
+          slot_values(v => force(cxt.subst(v)), cl.pats[k], problem[k], slots)
         }
         let n = base + slots.length()
         let leaf = (t : Tm) => {

@@ -139,7 +139,7 @@ fn finish(
     }
   }
   note_levels(cxt, what, out)
-  register_lifted(cxt, what)
+  register_lifted(cxt)
   out
 }
 
@@ -1236,10 +1236,8 @@ pub fn check_decls(
       check_erased()
       check_constructed()
     }
+    name_all_implicits(lenient)
     run_kernel()
-    if !lenient {
-      name_all_implicits()
-    }
   }
   // the splices of stage 0 are run now (staging.mbt)
   if !lenient {

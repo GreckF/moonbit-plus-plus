@@ -297,7 +297,8 @@ fn match_nty(pat : NTy, t : NTy, sub : Array[NTy?]) -> Bool {
 /// is emitted.
 fn Gen::satisfies(self : Gen, t : NTy, tr : String) -> Bool {
   if builtin_instance(t, tr) {
-    return true
+    // (an impl of the program is not MoonBit's)
+    return !own_impl(t, tr)
   }
   match t {
     NVar(k) =>
@@ -340,6 +341,30 @@ fn Gen::satisfies(self : Gen, t : NTy, tr : String) -> Bool {
       false
     }
   }
+}
+
+///|
+/// Does the program have its own impl of the trait `tr` for the type `t` of
+/// MoonBit? (Only if it replaces a type that the Prelude's needs.)
+fn own_impl(t : NTy, tr : String) -> Bool {
+  let name = match t {
+    NInt => "Int"
+    NDouble => "Double"
+    NString => "String"
+    NBool => "Bool"
+    NChar => "Char"
+    NUnit => "Unit"
+    NInt64 => "Int64"
+    NUInt => "UInt"
+    NUInt64 => "UInt64"
+    NByte => "Byte"
+    NFloat => "Float"
+    NNat(d) => d
+    NForeign(d, _) => d
+    _ => return false
+  }
+  @tt.prelude_name(tr) is None ||
+  @tt.prelude_name(@tt.instance_name(tr, name)) is None
 }
 
 ///|

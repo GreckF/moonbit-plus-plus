@@ -667,6 +667,12 @@ fn hcomp_rule(ty0 : Val, phi : Val, u : Val, u0 : Val) -> Val? {
           }),
         ),
       )
+    // the result of a call that has effects
+    VRaises(a, _) =>
+      match force(u0) {
+        VPrim("%raise", _, ..) as r => Some(r)
+        x => Some(hcomp_v(a, [(phi, at)], x))
+      }
     VData("%PathP", [(a, _), (x, _), (y, _)]) =>
       Some(
         plam(a, x, y, j => {

@@ -605,6 +605,11 @@ fn infer_head(
       }
       (Global(n), g.vty, nparams_of(n))
     }
+    // (`Id(a)(b)` is `a === b`, not a function applied to `b`)
+    EApp(p, g, i, x) => {
+      let (t, ty) = elab_call(cxt.at(p), g, i, x, None)
+      (t, ty, 0)
+    }
     _ => {
       let (t, ty) = infer(cxt, f)
       (t, ty, 0)
@@ -613,7 +618,45 @@ fn infer_head(
 }
 
 ///|
+/// The relation `t : ty` made of `===`, as a function of the sides that it
+/// does not have yet (see `is_equation`).
+fn as_function(cxt : Cxt, t : Tm, ty : Val) -> Tm {
+  guard flatten_app(t) is (Global(n), args) &&
+    args.length() < 3 &&
+    is_equation(n) else {
+    return t
+  }
+  eta(cxt.lvl, t, ty)
+}
+
+///|
+fn eta(lvl : Int32, t : Tm, ty : Val) -> Tm {
+  match force(ty) {
+    VPi(x, i, g, _, cl) =>
+      Lam(
+        x,
+        i,
+        g,
+        eta(lvl + 1, App(shift_tm(t, 1, 0), Var(0), i), inst(cl, v_var(lvl))),
+      )
+    _ => t
+  }
+}
+
+///|
 fn elab_app(
+  cxt : Cxt,
+  f : @parser.Expr,
+  impl_args : Array[@parser.Expr]?,
+  expl_args : Array[@parser.Expr]?,
+  expected : Val?,
+) -> (Tm, Val) raise ElabError {
+  let (t, ty) = elab_call(cxt, f, impl_args, expl_args, expected)
+  (as_function(cxt, t, ty), ty)
+}
+
+///|
+fn elab_call(
   cxt : Cxt,
   f : @parser.Expr,
   impl_args : Array[@parser.Expr]?,
@@ -656,15 +699,12 @@ fn elab_app(
       st.cons_by_short.get(x).unwrap_or([]).length() > 1 => {
       let errs : Array[String] = []
       for c in st.cons_by_short.get(x).unwrap() {
-        let snap = snapshot_metas()
-        let pending = st.pending.copy()
+        let attempt = start_attempt()
         try {
           return elab_app(cxt, EVar(p, c), impl_args, expl_args, expected)
         } catch {
           ElabError(_, msg) => {
-            restore_metas(snap)
-            st.pending.clear()
-            st.pending.append(pending)
+            attempt.undo()
             errs.push(c + ": " + msg)
           }
         }

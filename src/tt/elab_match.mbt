@@ -130,6 +130,7 @@ fn check_pat(
             "cannot match constructor " + name + " against type " + cxt.show(ty),
           )
       }
+      check_type_args(cxt, d, sp)
       // the tuple struct `P(a, b)`
       let name = if name == d && tuple_structs.contains(d) {
         d + "::mk"
@@ -517,7 +518,7 @@ fn elab_match(
             } else {
               new_scrs[0]
             }
-            let snap = snapshot_metas()
+            let attempt = start_attempt()
             let res : Result[(Tm, Val), ElabError] = Ok(
               elab_match(
                 c2,
@@ -563,7 +564,7 @@ fn elab_match(
               }
               // without the abstraction
               Err(e) => {
-                restore_metas(snap)
+                attempt.undo()
                 return elab_match(
                   cxt,
                   scr,
@@ -889,7 +890,7 @@ fn split_var(cxt : Cxt, l : Int32) -> Array[Cxt]? raise ElabError {
       ])
     VData(d, sp) =>
       match data_info(d) {
-        Some(di) if !di.builtin => {
+        Some(di) if !di.builtin && raising_arg(cxt, d, sp) is None => {
           let out : Array[Cxt] = []
           known_cons(cxt, di)
           for c in di.cons {
@@ -992,9 +993,33 @@ fn cover(
       CUnknown => undecided = " (cannot decide)"
     }
   }
-  if !has_empty_var(cxt) {
+  if !has_empty_var(cxt) && !impossible(cxt, 3) {
     missing.push(show_problem() + undecided)
   }
+}
+
+///|
+/// Is there no value for each constructor of some variable whose type has
+/// indices, as they say something about the other variables? (Asked `depth`
+/// constructors deep.)
+fn impossible(cxt : Cxt, depth : Int32) -> Bool raise ElabError {
+  if depth == 0 {
+    return false
+  }
+  for l = 0; l < cxt.lvl; l = l + 1 {
+    guard cxt.bound[l] &&
+      force(cxt.subst(cxt.types[l])) is VData(d, _) &&
+      data_info(d) is Some(di) &&
+      di.nindices > 0 &&
+      split_var(cxt, l) is Some(cases) else {
+      continue
+    }
+    if !cases.is_empty() &&
+      cases.iter().all(c => has_empty_var(c) || impossible(c, depth - 1)) {
+      return true
+    }
+  }
+  false
 }
 
 ///|

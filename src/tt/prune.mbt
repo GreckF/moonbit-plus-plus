@@ -45,17 +45,25 @@ pub fn prelude_fn(n : String) -> String {
 }
 
 ///|
+/// The name in the Prelude of the global `n`, if it is the Prelude's: the
+/// package may have its own definition with a name of the Prelude, whose
+/// definition is then under another name (`kept_fns`), or removed. What is
+/// special about a definition of the Prelude must be asked with this.
+pub fn prelude_name(n : String) -> String? {
+  match n.strip_suffix(kept_suffix) {
+    Some(m) => Some(m.to_owned())
+    None => if is_user_def(n) { None } else { Some(n) }
+  }
+}
+
+///|
 /// The native operation of the Prelude's function `n` on `Nat`.
 pub fn nat_native(n : String) -> (String, Int32)? {
-  if !prelude_nat.val || kept_fns.contains(n) {
+  guard prelude_nat.val &&
+    nat_natives.contains(n.replace(old=kept_suffix, new="")) else {
     return None
   }
-  nat_natives.get(
-    match n.strip_suffix(kept_suffix) {
-      Some(m) => m.to_owned()
-      None => n
-    },
-  )
+  prelude_name(n).bind(m => nat_natives.get(m))
 }
 
 ///|

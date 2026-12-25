@@ -438,21 +438,25 @@ fn CallWalk::bind_pat(
 /// The patterns of `env` from the slot `from` on may say that variables are
 /// equal, as `Refl` does. In a type with path constructors, equal values can
 /// have different sizes: if `a` is a part of `x`, a path takes it to `x`
-/// itself. So what a path may move is not a part any more.
+/// itself. So what a path may move is not a part any more: the values of the
+/// type of what is equal, and of the types that it is made of. (The size of a
+/// list of them can be measured with the least size of what is equal to an
+/// element, so the tail of a list is still a part of it.)
 fn CallWalk::identify(
   self : CallWalk,
   env : Array[SlotInfo],
   from : Int32,
 ) -> Unit {
   guard cubical() && !hits.is_empty() else { return }
-  let moved = env.map(s => self.has_paths(s.ty))
   for k in from..<env.length() {
-    guard env[k].con is Some((c, _)) && self.says_equal(data_of(c), env[k].ty) else {
+    guard env[k].con is Some((c, _)) else { continue }
+    let moved = self.moved_by(data_of(c), env[k].ty)
+    if moved.is_empty() {
       continue
     }
     for l in 0..<env.length() {
       // (its own fields have the indices that it says)
-      if moved[l] && !(l >= k && l <= env[k].last) {
+      if !(l >= k && l <= env[k].last) && self.may_be_in(env[l].ty, moved) {
         env[l] = { ..env[l], part: None, con: None, }
       }
     }
@@ -460,11 +464,17 @@ fn CallWalk::identify(
 }
 
 ///|
-/// Does the datatype `d` have an index that may be moved by a path of a higher
-/// inductive type, in its instance `ty` (if known)?
-fn CallWalk::says_equal(self : CallWalk, d : String, ty : Val?) -> Bool {
+/// The datatypes whose values may be moved by a path between the indices of
+/// the datatype `d`, in its instance `ty` (if known). With `unknown_data`, any
+/// type with path constructors is meant too.
+fn CallWalk::moved_by(
+  self : CallWalk,
+  d : String,
+  ty : Val?,
+) -> Map[String, Bool] {
+  let out : Map[String, Bool] = Map([])
   guard (data_info(d), globals.get(d)) is (Some(di), Some(g)) else {
-    return false
+    return out
   }
   let params = match ty.map(force) {
     Some(VData(e, sp)) if k_base(e) == d => sp
@@ -473,10 +483,13 @@ fn CallWalk::says_equal(self : CallWalk, d : String, ty : Val?) -> Bool {
   let mut t = g.vty
   let mut k = 0
   while force(t) is VPi(_, _, _, a, cl) {
-    // (a type that depends on what is not known may be any)
-    if k >= di.nparams &&
-      (var_exists(quote(0, a), 0, _ => true) || self.has_paths(Some(a))) {
-      return true
+    if k >= di.nparams {
+      let used = self.all_made_of(a)
+      if used.keys().any(e => hits.contains(e) || e == unknown_data) {
+        for e in used.keys() {
+          out.set(e, true)
+        }
+      }
     }
     t = inst(
       cl,
@@ -488,19 +501,49 @@ fn CallWalk::says_equal(self : CallWalk, d : String, ty : Val?) -> Bool {
     )
     k = k + 1
   }
-  false
+  out
 }
 
 ///|
-/// Does a value of the type `ty` have a value of a type with path
-/// constructors in it? (`None`: not known.)
-fn CallWalk::has_paths(self : CallWalk, ty : Val?) -> Bool {
-  guard ty is Some(ty) else { return true }
+/// The datatypes that values of the type `ty` are made of, at any depth.
+fn CallWalk::all_made_of(self : CallWalk, ty : Val) -> Map[String, Bool] {
   let used : Map[String, Bool] = Map([])
   self.made_of(ty, used)
+  for d in used.keys().to_array() {
+    for e in self.reach(d).keys() {
+      used.set(e, true)
+    }
+  }
   used
-  .keys()
-  .any(d => hits.contains(d) || self.reach(d).keys().any(e => hits.contains(e)))
+}
+
+///|
+/// Is a value of the type `ty` (`None`: not known) one of the datatypes
+/// `moved`, or a function that gives them?
+fn CallWalk::may_be_in(
+  self : CallWalk,
+  ty : Val?,
+  moved : Map[String, Bool],
+) -> Bool {
+  guard ty is Some(ty) else { return true }
+  match force(ty) {
+    VPi(_, _, _, _, cl) => self.may_be_in(Some(inst(cl, self.unknown())), moved)
+    VRaises(a, _) => self.may_be_in(Some(a), moved)
+    VData("%PathP", [(line, _), ..]) =>
+      self.may_be_in(Some(ap(line, self.unknown())), moved)
+    VData(d, _) =>
+      moved.contains(k_base(d)) ||
+      (
+        moved.contains(unknown_data) &&
+        self
+        .all_made_of(ty)
+        .keys()
+        .any(e => hits.contains(e) || e == unknown_data)
+      )
+    VRigid(_, _) => is_unknown_type(ty)
+    VU(_) | VProp => false
+    _ => true
+  }
 }
 
 ///|

@@ -1,0 +1,112 @@
+#extension(safe, cubical)
+// What a program computes once: the arguments of path constructors, whose ends
+// only mention them, those after an error, and captured functions with effects.
+
+suberror Ez {
+  Ez(Int)
+}
+
+enum Iv(A : Type) {
+  Z0(a : A)
+  O1(a : A)
+  Sg(a : A) : Path(Iv::Z0(a), Iv::O1(a))
+}
+
+fn[T : Type] say(n : Int, x : T) -> T {
+  println("say \{n}")
+  x
+}
+
+fn[T : Type] rs(n : Int, x : T) -> T raise Ez {
+  println("rs \{n}")
+  if n > 6 {
+    raise Ez(n)
+  } else {
+    x
+  }
+}
+
+let st : Array[Bool] = [false]
+
+fn flip(_u : Bool) -> Bool {
+  st[0] = not(st[0])
+  st[0]
+}
+
+fn[A : Type, B : Type] ap(f : (A) -> B, x : A) -> B {
+  f(x)
+}
+
+fn[T : Type] idt(x : T) -> T {
+  x
+}
+
+enum W(n : Int) {
+  W(Bool)
+}
+
+fn mkw(n : Int) -> W(n) {
+  W::W(true)
+}
+
+fn show(v : Iv(Array[Bool])) -> Unit {
+  match v {
+    Z0(a) => println(a[0])
+    O1(a) => println(a[0])
+    Sg(a, _) => println(a[0])
+  }
+}
+
+fn ends() -> Unit raise Ez {
+  show(Iv::Sg([say(1, true)], i1))
+  show(Iv::Sg([rs(2, true)], i0))
+  let z = [rs(3, false)]
+  show(Iv::Sg(z, i1))
+}
+
+// a type mentions the value of `a`
+fn types() -> Unit {
+  let a = say(4, 1)
+  let _v = idt(mkw(a))
+  println("types")
+}
+
+// the call in `g` is made once, though its result is used twice
+fn captured() -> Unit {
+  let f = flip
+  let g = transp((_) => (Bool) -> (Bool) -> Bool, i0, (x : Bool) => {
+    let a = ap(f, x)
+    (_y : Bool) => a
+  })
+  let h = g(true)
+  println(h(true))
+  println(h(true))
+}
+
+// the arguments after an error are not computed
+fn stops() -> Unit raise Ez {
+  let f : (Bool) -> Bool raise Ez = transp(
+    (_) => (Bool) -> Bool raise Ez,
+    i0,
+    (_a : Bool) => ap(rs(7, (b : Bool) => b), say(5, true)),
+  )
+  println(f(true))
+}
+
+fn composed() -> Unit raise Ez {
+  let g : (Bool) -> Bool raise Ez = hcomp((_) => [], (x : Bool) => rs(4, x))
+  println("composed")
+  println(g(true))
+}
+
+fn main {
+  types()
+  captured()
+  try {
+    ends()
+    composed()
+    stops()
+  } catch {
+    Ez(n) => println("error \{n}")
+  }
+}

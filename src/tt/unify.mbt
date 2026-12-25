@@ -270,11 +270,54 @@ pub fn unify(ts : LTypes, t : Val, u : Val) -> Unit raise UnifyError {
         if !(xtt() && separated(ts, t, u)) {
           raise e
         }
-      } else if !(is_proof(ts, t) && is_proof(ts, u)) {
+      } else if !(is_proof(ts, t) && is_proof(ts, u)) ||
+        !(has_value(t) && has_value(u)) {
         raise e
       }
     }
   }
+}
+
+///|
+/// The calls of two functions that are being compared by their definitions,
+/// and under how many clauses of matches.
+let compared : Array[(String, String, Int32)] = @percheck.array()
+
+///|
+/// The number of clauses of matches around what is compared.
+let clause_depth : Ref[Int32] = @percheck.cell(0)
+
+///|
+/// Compare something under the clauses of a match.
+fn under_clause(th : () -> Unit raise UnifyError) -> Unit raise UnifyError {
+  clause_depth.val = clause_depth.val + 1
+  defer {
+    clause_depth.val = clause_depth.val - 1
+  }
+  th()
+}
+
+///|
+/// Compare `x`, a call of `a` that was unfolded, with `y` (that of `b`, if it
+/// is one). Under the clauses of a recursive function are its calls again: two
+/// different ones would be compared forever.
+fn compare_bodies(
+  ts : LTypes,
+  a : String,
+  x : Val,
+  b : String,
+  y : Val,
+) -> Unit raise UnifyError {
+  let again = compared
+    .iter()
+    .filter(p => p.0 == a && p.1 == b && p.2 < clause_depth.val)
+    .count()
+  if again >= 3 {
+    raise UnifyError("different calls of a recursive function")
+  }
+  compared.push((a, b, clause_depth.val))
+  defer ignore(compared.pop())
+  unify_struct(ts, x, y)
 }
 
 ///|
@@ -324,12 +367,14 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
   match (t, u) {
     (VLam(_, _, _, c1), VLam(_, _, _, c2)) =>
       unify(types_push(ts, None), inst(c1, v_var(lvl)), inst(c2, v_var(lvl)))
-    (VLam(_, i, _, c1), other) | (other, VLam(_, i, _, c1)) =>
+    (VLam(_, i, _, c1), other) | (other, VLam(_, i, _, c1)) => {
+      need_value(other)
       unify(
         types_push(ts, None),
         inst(c1, v_var(lvl)),
         app_val(other, v_var(lvl), i),
       )
+    }
     (VPi(_, i1, g1, a1, c1), VPi(_, i2, g2, a2, c2)) => {
       if i1 != i2 || (i1 == Expl && g1 != g2) {
         raise UnifyError("binder mismatch")
@@ -372,6 +417,9 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
     // written (staging.mbt)
     (VPrim(_, _, ..), VPrim(_, _, ..)) if spliced_code(t) is Some(c1) &&
       spliced_code(u) is Some(c2) => unify(ts, c1, c2)
+    // (a match on a higher inductive type: its clauses are arguments)
+    (VPrim(a, sp1, ..), VPrim(b, sp2, ..)) if a == b && case_infos.contains(a) =>
+      under_clause(() => unify_sp(ts, sp1, sp2))
     (VPrim(a, sp1, ..), VPrim(b, sp2, ..)) if a == b => unify_sp(ts, sp1, sp2)
     (VArrLit(xs), VArrLit(ys)) if xs.length() == ys.length() =>
       for k = 0; k < xs.length(); k = k + 1 {
@@ -390,7 +438,7 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
         }
       }
       match (unfold_any(a, sp1), unfold_any(b, sp2)) {
-        (Some(x), Some(y)) => unify_struct(ts, x, y)
+        (Some(x), Some(y)) => compare_bodies(ts, a, x, b, y)
         (Some(x), None) => unify_struct(ts, x, u)
         (None, Some(y)) => unify_struct(ts, t, y)
         (None, None) => raise UnifyError("different functions")
@@ -405,7 +453,7 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
           Some(x) =>
             match force(x) {
               VGlobal(b, sp, ..) => call = (b, sp)
-              x => return unify_struct(ts, x, other)
+              x => return compare_bodies(ts, a, x, "", other)
             }
           None => break
         }
@@ -415,6 +463,7 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
     // `code { e }` against other code `c`: `e` against `${ c }`
     (VPrim("%quote", [(a, _), (s, _), (f, _)], ..), other)
     | (other, VPrim("%quote", [(a, _), (s, _), (f, _)], ..)) => {
+      need_value(other)
       let zero = (VLit(LInt(0)), Expl)
       unify(
         ts,
@@ -447,11 +496,13 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
           (Some(g1), Some(g2)) => unify(ts2, g1, g2)
           _ => ()
         }
-        unify(
-          ts2,
-          clause_body_val(env1, lvl, cls1[k]),
-          clause_body_val(env2, lvl, cls2[k]),
-        )
+        under_clause(() => {
+          unify(
+            ts2,
+            clause_body_val(env1, lvl, cls1[k]),
+            clause_body_val(env2, lvl, cls2[k]),
+          )
+        })
       }
       unify_sp(ts, sp1, sp2)
     }

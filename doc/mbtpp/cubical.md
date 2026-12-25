@@ -161,6 +161,9 @@
 
 `node scripts/check-compiled.mjs` 比较两种运行方式的输出，`scripts/compiled/` 是为此写的程序。
 
+路径构造子的参数由程序计算一次，它的两端只是提到这些参数（`only_mentioned`），不再计算。规则造出的函数记住它会调用的函数，
+所以捕获了有副作用的函数的 lambda 也只在调用它时执行（`carries_effect`）。求参数时遇到错误，后面的参数就不求了（`raised_arg`）。
+
 ## 8. 隐式效应变量
 
 普通模式下，只被调用的函数参数自动获得效应变量（[effects.md](effects.md)）。立方模式的用户代码中关闭

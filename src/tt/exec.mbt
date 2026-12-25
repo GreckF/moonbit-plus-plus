@@ -119,12 +119,18 @@ fn carries_effect(v : Val, made~ : Bool = true) -> Bool {
     VLam(_, _, _, cl) => {
       let used : Map[String, Bool] = Map([])
       collect_globals(cl.body, used)
-      used.keys().any(reaches_effect) || applies_local(cl.body)
+      used.keys().any(reaches_effect) ||
+      applies_local(cl.body) ||
+      // what it captures, which it may give to another function
+      captures(cl, x => carries_effect(x, made~))
     }
     VGlobal(n, sp, ..) => reaches_effect(n) || spine_carries(sp)
     VCon(_, sp) => spine_carries(sp)
     VPrim(n, sp, ..) =>
       (!is_cubical_prim(n) && reaches_effect(n)) || spine_carries(sp)
+    VArrLit(vs) => vs.iter().any(x => carries_effect(x, made~))
+    // (what it does depends on what is not known)
+    VMatch(_, _, _, _, ..) | VStuck(_, _, _) => true
     _ => false
   }
 }
@@ -151,6 +157,44 @@ fn run_now(v : Val) -> Val {
       !only_mentioned.val &&
       carries_effect(v) => force(v)
     _ => v
+  }
+}
+
+///|
+/// The values of `ts`, from left to right, up to the first one that is an
+/// error, if a program runs: what comes after it is not computed.
+fn run_all(env : Env, ts : Array[Tm]) -> Array[Val] {
+  let out : Array[Val] = []
+  for t in ts {
+    let v = run_now(eval(env, t))
+    out.push(v)
+    if is_raised(v) {
+      break
+    }
+  }
+  out
+}
+
+///|
+/// Is `v` an error that a running program has raised?
+fn is_raised(v : Val) -> Bool {
+  unfold_everything.val && !only_mentioned.val && is_raise(v)
+}
+
+///|
+/// The error that an argument of the call `f` has raised, in a program that
+/// runs: the arguments after it are not computed.
+fn raised_arg(f : Val) -> Val? {
+  guard unfold_everything.val && !only_mentioned.val else { return None }
+  let args = match f {
+    VPrim("%raise", [_, ..], ..) => return Some(f)
+    VGlobal(_, sp, ..) => sp
+    VPrim(n, sp, ..) => computed_args(n, sp)
+    _ => return None
+  }
+  match args.iter().find_first(a => a.1 != Impl && is_raise(a.0)) {
+    Some((r, _)) => Some(r)
+    None => None
   }
 }
 
@@ -209,9 +253,9 @@ fn has_effect(v : Val, print_ok : Bool) -> Bool {
     // when called (`app_val` does in a program that runs)
     VLam(_, _, _, cl) =>
       !unfold_everything.val &&
-      (needs_run(cl.body) || cl.env.iter().any(x => has_effect(x, false)))
+      (needs_run(cl.body) || captures(cl, x => has_effect(x, false)))
     VPi(_, _, _, a, cl) =>
-      has_effect(a, false) || cl.env.iter().any(x => has_effect(x, false))
+      has_effect(a, false) || captures(cl, x => has_effect(x, false))
     VRaises(a, e) => has_effect(a, false) || has_effect(e, false)
     // an array is a value when a splice runs (staging.mbt)
     VArrLit(vs) if unfold_everything.val =>
@@ -219,6 +263,22 @@ fn has_effect(v : Val, print_ok : Bool) -> Bool {
     VStuck(_, _, _) | VArrLit(_) => true
     VU(_) | VProp | VLit(_) => false
   }
+}
+
+///|
+/// Does the function `cl` mention a variable outside it whose value satisfies
+/// `p`? (Each one is asked once.)
+fn captures(cl : Closure, p : (Val) -> Bool) -> Bool {
+  let n = cl.env.length()
+  let asked = Array::make(n, false)
+  var_exists(cl.body, 1, ix => {
+    let k = n - 1 - ix
+    if k < 0 || asked[k] {
+      return false
+    }
+    asked[k] = true
+    p(cl.env[k])
+  })
 }
 
 ///|
@@ -749,6 +809,7 @@ fn only_runs(v : Val) -> Bool {
       })
     VGlobal(_, sp, ..) | VPrim(_, sp, ..) | VRigid(_, sp) | VFlex(_, sp) =>
       go(sp)
+    VCon(_, sp) => go(sp)
     _ => false
   }
 }

@@ -14,7 +14,11 @@
 ///   would be `0`, but it raises when `xs` is empty.
 ///
 /// Implicit arguments are erased, so they are not evaluated at run time and
-/// do not propagate errors.
+/// do not propagate errors. The explicit arguments of types do, like those of
+/// the functions `(x) => D(x)`, except the sides of an equation (`raising_arg`).
+///
+/// What is said of every value of a type is not said of errors: they are
+/// neither proofs nor functions (`has_value`).
 
 ///|
 pub fn raise_val(e : Val) -> Val {
@@ -89,7 +93,7 @@ fn sp_may_raise(sp : Spine) -> Bool {
 pub fn may_raise(v : Val) -> Bool {
   // (nor do these compute without the values of their arguments)
   if v is VPrim(n, sp, ..) && is_cubical_prim(n) {
-    return sp_may_raise(sp)
+    return sp_may_raise(computed_args(n, sp))
   }
   // `a + b` raises what `a` and `b` do. (Forcing it would ask the same of
   // them first: twice for each `+` of a chain.)
@@ -176,13 +180,23 @@ fn tm_may_raise(t : Tm, env : Env, depth : Int32) -> Bool {
     }
     Let(_, _, v, b) | LetMut(_, _, v, b) => go(v) || under(b)
     Match(ss, cls) => ss.iter().any(go) || clauses_may_raise(cls, env, depth)
-    Try(b, cls) => go(b) || clauses_may_raise(cls, env, depth)
+    Try(b, cls) =>
+      (go(b) && !catches_all(cls)) || clauses_may_raise(cls, env, depth)
     Assign(_, v) | Return(v) => go(v)
     While(c, b, s) => go(c) || go(b) || go(s)
     Seq(a, b) | Defer(a, b) => go(a) || go(b)
     ArrayLit(es) => es.iter().any(go)
     _ => false
   }
+}
+
+///|
+/// Does `try { .. } catch { cls }` always have a value? (Not if it may perform
+/// an operation. A program that runs has to compute it to go on.)
+fn catches_all(cls : Array[Clause]) -> Bool {
+  !unfold_everything.val &&
+  effect_ops.is_empty() &&
+  cls.iter().any(cl => cl.cond is None && cl.pats is [CPVar(_) | CPWild])
 }
 
 ///|
@@ -210,6 +224,14 @@ pub fn strict(v : Val) -> Val? {
   if is_raise(w) || !may_raise(w) {
     return Some(w)
   }
+  // so it is with an array, whose elements are computed in order
+  if w is VArrLit(vs) {
+    return match strict_args(vs.map(x => (x, Expl))) {
+      ArgsOk => Some(w)
+      ArgsRaise(r) => Some(r)
+      ArgsUnknown => None
+    }
+  }
   // if only its arguments may raise, they may be known: `add(f(1))` is a value
   // when `f(1)` is
   guard w
@@ -217,10 +239,98 @@ pub fn strict(v : Val) -> Val? {
     !head_may_raise(w) else {
     return None
   }
-  match strict_args(sp) {
+  match
+    strict_args(if w is VPrim(n, _, ..) { computed_args(n, sp) } else { sp }) {
     ArgsOk => Some(w)
     ArgsRaise(r) => Some(r)
     ArgsUnknown => None
+  }
+}
+
+///|
+/// Is `v` known to have a value? The rules of conversion that say what the
+/// values of a type are hold only then: two proofs of a proposition are equal,
+/// and `f` is `(x) => f(x)`, but `raise e` is neither the proof `p` nor the
+/// function `(x) => raise e`.
+fn has_value(v : Val) -> Bool {
+  strict(v) is Some(w) && !is_raise(w)
+}
+
+///|
+/// The same for `unify`: an equation of `v` and a value by such a rule.
+fn need_value(v : Val) -> Unit raise UnifyError {
+  if !has_value(v) {
+    raise UnifyError("an error is not a value")
+  }
+}
+
+///|
+/// Is `v` known to raise an error?
+fn raises(v : Val) -> Bool {
+  strict(v) is Some(r) && is_raise(r)
+}
+
+///|
+/// An argument of the datatype `d` that may raise, if there is one. The type
+/// `D(raise e)` is `raise e`, as `F(raise e)` is for the function
+/// `F = (x) => D(x)`, which is equal to `D`: so nothing can be said of the
+/// values of the type `D(f(x))` if `f(x)` may raise, as they may be those of
+/// any other type `E(f(x))`. (An equation is about terms that may raise.)
+fn raising_arg(cxt : Cxt, d : String, sp : Spine) -> Val? {
+  if is_equation(d) {
+    return None
+  }
+  match
+    sp
+    .iter()
+    .find_first(a => a.1 != Impl && may_raise(a.0) && !is_known_value(cxt, a.0)) {
+    Some((x, _)) => Some(x)
+    None => None
+  }
+}
+
+///|
+/// Does `v`, which may raise, not do so where `cxt` is? What follows
+/// `let x = f(y)` is only run if `f(y)` has a value.
+fn is_known_value(cxt : Cxt, v : Val) -> Bool {
+  let known : Array[Tm] = []
+  for l in 0..<cxt.lvl {
+    if !cxt.bound[l] && may_raise(cxt.env[l]) {
+      known.push(cxt.quote(cxt.env[l]))
+    }
+  }
+  if known.is_empty() {
+    return false
+  }
+  letrec without = (t : Tm, d : Int32) => {
+    if known.iter().any(k => tm_eq(t, shift_tm(k, d, 0))) {
+      Lit(LUnit)
+    } else {
+      tm_map_d(t, d, without)
+    }
+  }
+  !tm_may_raise(without(cxt.quote(v), 0), cxt.env, 0)
+}
+
+///|
+/// Is `d` the datatype of `x === y`, which says that both have the same value,
+/// or raise the same error? As it does not raise what `x` does, it is not a
+/// function: it is only used with both sides.
+fn is_equation(d : String) -> Bool {
+  prelude_name(k_base(d)) is Some("Id")
+}
+
+///|
+/// The type `ty` of a scrutinee, whose arguments must be values.
+fn check_type_args(cxt : Cxt, d : String, sp : Spine) -> Unit raise ElabError {
+  if raising_arg(cxt, d, sp) is Some(x) {
+    cxt.fail(
+      "cannot match on a value of type " +
+      cxt.show(VData(d, sp)) +
+      ", as " +
+      cxt.show(x) +
+      " may raise an error\nhint: `let y = e` gives the value a name",
+    )
   }
 }
 

@@ -286,6 +286,43 @@ fn add_pending(cxt : Cxt, m : Tm, ty : Val) -> Unit raise ElabError {
 }
 
 ///|
+/// What an attempt of the elaborator must leave as it was if it fails.
+priv struct Attempt {
+  metas : Int32
+  pending : Array[PendingInst]
+  type_defaults : Int32
+  lifted : Int32
+  later_checks : Int32
+  run_effects : Int32
+  lambda_effects : Int32
+}
+
+///|
+fn start_attempt() -> Attempt {
+  {
+    metas: snapshot_metas(),
+    pending: st.pending.copy(),
+    type_defaults: st.type_defaults.length(),
+    lifted: lifted.length(),
+    later_checks: later_checks.length(),
+    run_effects: run_effects.length(),
+    lambda_effects: lambda_effects.length(),
+  }
+}
+
+///|
+fn Attempt::undo(self : Attempt) -> Unit {
+  restore_metas(self.metas)
+  st.pending.clear()
+  st.pending.append(self.pending)
+  st.type_defaults.truncate(self.type_defaults)
+  lifted.truncate(self.lifted)
+  later_checks.truncate(self.later_checks)
+  run_effects.truncate(self.run_effects)
+  lambda_effects.truncate(self.lambda_effects)
+}
+
+///|
 /// Lemmas of the Prelude that only match on their proof argument: they hold
 /// when the sides of the equation are errors.
 let lax_lemmas : Array[String] = [
@@ -303,7 +340,9 @@ fn takes_errors(head : Tm) -> Bool {
     Global(n) =>
       match con_info(n) {
         Some(ci) => args.length() < ci.nparams
-        None => data_info(n) is Some(_) || lax_lemmas.contains(k_base(n))
+        None =>
+          data_info(n) is Some(_) ||
+          (prelude_name(k_base(n)) is Some(m) && lax_lemmas.contains(m))
       }
     _ => false
   }
@@ -312,7 +351,8 @@ fn takes_errors(head : Tm) -> Bool {
 ///|
 /// The argument `t`, written or found, of `head`, which is implicit.
 fn check_implicit_value(cxt : Cxt, head : Tm, t : Tm) -> Unit raise ElabError {
-  if !takes_errors(head) && may_raise(cxt.eval(t)) {
+  // (a variable is a value: the program computes it before)
+  if !(t is Var(_)) && !takes_errors(head) && may_raise(cxt.eval(t)) {
     cxt.fail(
       "an implicit argument is a value, but " +
       show_tm(cxt.names, t) +
@@ -666,7 +706,7 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
       let (t, aty) = match e {
         EVar(_, _) => {
           let (t, aty, _) = infer_head(cxt, e, None)
-          (t, aty)
+          (as_function(cxt, t, aty), aty)
         }
         _ => infer(cxt, e)
       }
@@ -1094,7 +1134,7 @@ fn infer_expr(cxt0 : Cxt, e : @parser.Expr) -> (Tm, Val) raise ElabError {
   match e {
     EVar(_, _) => {
       let (t, ty, _) = infer_head(cxt, e, None)
-      (t, ty)
+      (as_function(cxt, t, ty), ty)
     }
     EHole(_) => {
       let a = cxt.fresh_meta()

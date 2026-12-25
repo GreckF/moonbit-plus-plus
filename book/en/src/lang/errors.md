@@ -137,8 +137,11 @@ The rules follow call-by-value evaluation at run time:
   unification does not infer its implicit arguments as terms that may raise, or a lemma about values
   could be applied to errors; the same goes for implicit arguments that are written. A constructor's own
   implicit arguments (other than the parameters of its datatype) are values too, as a match takes them
-  out. The arguments of types, the parameters of the datatype in a constructor, and the implicit arguments
+  out. The implicit arguments of types, the parameters of the datatype in a constructor, and the implicit arguments
   of `Id::sym`, `Id::trans`, `Id::cong` and `Id::subst` have no such restriction: these hold for every term.
+- The explicit arguments of a type propagate errors as those of a function do: `D(raise e)` is `raise e` for every
+  datatype `D`. So a value of the type `D(f(x))` cannot be matched on if `f(x)` may raise; after `let y = f(x)`, `y`
+  is a value. An equation is the exception: `x === y` says that both sides have the same value, or raise the same error.
 - A function that returns a proof (a type in `Prop`) cannot declare `raise`: proofs are erased at run
   time, and the error would be lost with them.
 - The argument of `raise` is the whole expression: `raise Empty === x` is `raise (Empty === x)`; write

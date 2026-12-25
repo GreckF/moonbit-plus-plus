@@ -100,6 +100,8 @@ pub fn infer(Cxt, @parser.Expr) -> (Tm, Val) raise ElabError
 
 pub fn inst(Closure, Val) -> Val
 
+pub fn instance_name(String, String) -> String
+
 pub fn instances_of(String) -> Array[String]
 
 pub fn is_async_global(String) -> Bool
@@ -191,6 +193,8 @@ pub fn path_con_faces(String) -> Array[(Tm, Tm)]?
 pub fn pats_slots(Array[CPat]) -> Int32
 
 pub fn prelude_fn(String) -> String
+
+pub fn prelude_name(String) -> String?
 
 pub let prelude_nat : @ref.Ref[Bool]
 

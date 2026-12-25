@@ -531,7 +531,6 @@ fn mbt_derived(
     args +
     ") }"
   derived_lines.push(p.line)
-  derived_externs.set(ext, true)
   let ds = @parser.parse_program(src, line0=p.line) catch {
     @parser.ParseError(_, msg) =>
       cx.fail("internal error in derive(" + tr + "): " + msg + "\n" + src)
@@ -540,6 +539,22 @@ fn mbt_derived(
     Some(f) => record_file(ds, f)
     None => ()
   }
+  // (under a name that a program cannot write)
+  let ext_name = ext + "$"
+  derived_externs.set(ext_name, true)
+  let ds = ds.map(d => {
+    match d {
+      DFn(fd) => @parser.DFn({ ..fd, name: ext_name, })
+      DImpl(im) => {
+        let args = im.params.map(b => @parser.EVar(im.pos, b.name))
+        DImpl({
+          ..im,
+          body: EApp(im.pos, EVar(im.pos, ext_name), None, Some(args)),
+        })
+      }
+      _ => d
+    }
+  })
   // MoonBit has the impl: the compiler does not generate it
   let key = instance_name(trait_name, name)
   if !external_instances.contains(key) {
