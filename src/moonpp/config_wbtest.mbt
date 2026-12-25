@@ -425,3 +425,26 @@ test "the directories above a relative path" {
   assert_eq(parent_dir("C:"), None)
   assert_eq(normalize_path("a/.."), ".")
 }
+
+///|
+/// Else the generated project would have two modules of the same name.
+test "the module of the program is not a member of the generated workspace" {
+  let dir = scratch("work-members")
+  let app = join_path(current_dir(), dir + "/app")
+  write_files(dir, [
+    ("moon.work", "members = [\n  \"\{app}\",\n  \"./geo\",\n]\n"),
+    ("app/moon.mod", "name = \"u/app\"\n"),
+    ("geo/moon.mod", "name = \"u/geo\"\n"),
+  ])
+  let (_, work) = output_module(Some(dir + "/app"), "main")
+  inspect(
+    work.replace_all(old=absolute_path(dir), new="<dir>"),
+    content=(
+      #|members = [
+      #|  ".",
+      #|  "<dir>/geo",
+      #|]
+      #|
+    ),
+  )
+}
