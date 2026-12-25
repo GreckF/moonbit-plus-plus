@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e647aa42.js";
+            window.path_to_searchindex_js = "../searchindex-f901beaa.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -295,7 +295,7 @@ fn main {
 <ul>
 <li>A <code>match</code> on <code>raise e</code>, passing it as an explicit argument to a function or a constructor, and
 <code>let x = raise e</code> are all <code>raise e</code>. A function body does not run before the call, so <code>(x) =&gt; raise e</code>
-is a value. Implicit arguments are erased at run time and do not propagate errors.</li>
+is a value. Implicit arguments are values and do not propagate errors.</li>
 <li>A function is only unfolded when its arguments are known not to raise. In <code>const0(head(xs))</code>, <code>xs</code>
 is a variable, so whether <code>head(xs)</code> raises is unknown: the call is not unfolded, and
 <code>const0(head(xs)) === 0</code> cannot be proved by <code>Refl</code>. Variables always stand for values, so

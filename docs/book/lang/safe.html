@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-eb749abc.js";
+            window.path_to_searchindex_js = "../searchindex-8bf14bdb.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-2f7a5de3.js"></script>
@@ -246,7 +246,8 @@ size-change 原理，所以 Ackermann 函数和归并都能通过。局部递归
 <p>一个命题的证明都相等，所以证明的一部分通常不比整个证明小。只有声明的类型就是正在递归的命题（或者由它构成，如
 <code>(Nat) -&gt; Acc(..)</code>、<code>And(Tr, Tr)</code>）的参数，才算证明的“一部分”。</p>
 <p>在 <code>cubical</code> 中，“一部分”的类型还必须在函数签名中就是数据类型，不能是类型变量：类型之间的路径可以说明一部分的
-类型就是整体的类型。如果数据类型的定义改变自己的参数（<code>K[A]</code> 的字段的类型是 <code>K[(A) -&gt; A]</code>），这个参数也当作类型变量。</p>
+类型就是整体的类型。如果数据类型的定义改变自己的参数（<code>K[A]</code> 的字段的类型是 <code>K[(A) -&gt; A]</code>），这个参数也当作类型变量。
+在有路径构造子的类型中，<code>match</code> 得知两个值相等之后（<code>Refl</code>），它们不再算“一部分”：相等的值大小可以不同。</p>
 <p>在数上递归（<code>f(n - 1)</code>，<code>n : Int</code>）不会被接受，因为 <code>Int</code> 没有“部分”。可以改用 <code>Nat</code> 或循环，或者写
 <code>#partial</code>：</p>
 <pre><code class="language-moonbit">#extension(safe)

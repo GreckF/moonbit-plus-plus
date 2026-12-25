@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-eb749abc.js";
+            window.path_to_searchindex_js = "../searchindex-8bf14bdb.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-2f7a5de3.js"></script>
@@ -292,7 +292,7 @@ fn main {
 <p>规则与运行时的按值求值一致：</p>
 <ul>
 <li>对 <code>raise e</code> 做 <code>match</code>、把它作为显式参数传给函数或构造子、<code>let x = raise e</code>，结果都是 <code>raise e</code>。
-函数体在调用之前不运行，所以 <code>(x) =&gt; raise e</code> 是一个值。隐式参数在运行时被擦除，不传播错误。</li>
+函数体在调用之前不运行，所以 <code>(x) =&gt; raise e</code> 是一个值。隐式参数是值，不传播错误。</li>
 <li>函数只在参数已知不抛出时展开。<code>const0(head(xs))</code> 中 <code>xs</code> 是变量，无法确定 <code>head(xs)</code> 是否
 抛出，所以这个调用不展开，<code>const0(head(xs)) === 0</code> 不能用 <code>Refl</code> 证明。变量总是代表值，
 <code>const0(x) === 0</code> 可以。</li>

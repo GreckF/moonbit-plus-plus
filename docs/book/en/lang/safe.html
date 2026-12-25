@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e647aa42.js";
+            window.path_to_searchindex_js = "../searchindex-f901beaa.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -252,7 +252,9 @@ argument whose declared type is the proposition of the recursion, or is made of 
 <code>And(Tr, Tr)</code>), is a part of a proof.</p>
 <p>With <code>cubical</code>, a part must also have a type that is a datatype in the signature of the function, not a type
 variable: a path between types may say that the type of a part is the type of the whole. A parameter that the
-definition of a datatype changes (<code>K[A]</code> has a field of type <code>K[(A) -&gt; A]</code>) counts as a type variable.</p>
+definition of a datatype changes (<code>K[A]</code> has a field of type <code>K[(A) -&gt; A]</code>) counts as a type variable. In a type
+with path constructors, values stop being parts once a <code>match</code> says that they are equal to something (<code>Refl</code>),
+as equal values can have different sizes.</p>
 <p>Recursion on numbers (<code>f(n - 1)</code> with <code>n : Int</code>) is not accepted, as an <code>Int</code> has no “parts”. Use <code>Nat</code> or a
 loop, or write <code>#partial</code>:</p>
 <pre><code class="language-moonbit">#extension(safe)

@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e647aa42.js";
+            window.path_to_searchindex_js = "searchindex-f901beaa.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-57fce5d9.js"></script>
@@ -368,6 +368,7 @@ fn main {
 <li><code>[T]</code> means <code>[T : Type]</code>. For an implicit parameter without a type, the type is inferred from its uses, defaulting to <code>Type</code> if it cannot be inferred.</li>
 <li>At call sites they are usually inferred by unification. You can also give them positionally with <code>f[a, b](x)</code>: you may give only a prefix, and you may write <code>_</code>.</li>
 <li>Implicit parameters can only be written after <code>fn</code>; <code>fn f[T](...)</code> is not supported.</li>
+<li>An implicit argument cannot have effects, even if it is inferred: with <code>get[x : Int](p : V(x))</code>, <code>get(V(read()))</code> would call <code>read()</code> once more, so it is an error. Write <code>let a = read()</code> first, then <code>get(V(a))</code>.</li>
 </ul>
 <h2 id="other-forms"><a class="header" href="#other-forms">Other forms</a></h2>
 <ul>
@@ -1675,7 +1676,9 @@ argument whose declared type is the proposition of the recursion, or is made of 
 <code>And(Tr, Tr)</code>), is a part of a proof.</p>
 <p>With <code>cubical</code>, a part must also have a type that is a datatype in the signature of the function, not a type
 variable: a path between types may say that the type of a part is the type of the whole. A parameter that the
-definition of a datatype changes (<code>K[A]</code> has a field of type <code>K[(A) -&gt; A]</code>) counts as a type variable.</p>
+definition of a datatype changes (<code>K[A]</code> has a field of type <code>K[(A) -&gt; A]</code>) counts as a type variable. In a type
+with path constructors, values stop being parts once a <code>match</code> says that they are equal to something (<code>Refl</code>),
+as equal values can have different sizes.</p>
 <p>Recursion on numbers (<code>f(n - 1)</code> with <code>n : Int</code>) is not accepted, as an <code>Int</code> has no “parts”. Use <code>Nat</code> or a
 loop, or write <code>#partial</code>:</p>
 <pre><code class="language-moonbit">#extension(safe)
@@ -2320,7 +2323,7 @@ fn main {
 <ul>
 <li>A <code>match</code> on <code>raise e</code>, passing it as an explicit argument to a function or a constructor, and
 <code>let x = raise e</code> are all <code>raise e</code>. A function body does not run before the call, so <code>(x) =&gt; raise e</code>
-is a value. Implicit arguments are erased at run time and do not propagate errors.</li>
+is a value. Implicit arguments are values and do not propagate errors.</li>
 <li>A function is only unfolded when its arguments are known not to raise. In <code>const0(head(xs))</code>, <code>xs</code>
 is a variable, so whether <code>head(xs)</code> raises is unknown: the call is not unfolded, and
 <code>const0(head(xs)) === 0</code> cannot be proved by <code>Refl</code>. Variables always stand for values, so
@@ -4404,6 +4407,8 @@ as a string, or run a transported lambda that captures a <code>let mut</code> va
 of these limitations). <code>#mbt</code> functions cannot use them. A match that has effects does not work on an element
 transported along its indices. <code>derive</code> does not support path constructors, and matches on higher inductive types must be
 pure.</li>
+<li>In <code>set-level-cubical</code>, an expression under a hypothesis such as “equivalent propositions are equal” may take
+forever to compute, even without recursion; the time limit then stops the check.</li>
 <li>Time limits are measured in wall-clock time, so a file may time out on a slower machine (see <a href="#time-limits">Time limits</a>).</li>
 </ul>
 <h2 id="imports-1"><a class="header" href="#imports-1">Imports</a></h2>
