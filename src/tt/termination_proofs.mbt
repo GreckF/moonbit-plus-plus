@@ -19,6 +19,7 @@
 /// type that is not known may be a proposition, also if it is in `Type`.
 fn CallWalk::is_proof(self : CallWalk, ty : Val) -> Bool {
   match force(ty) {
+    VData("%PathP", [(line, _), ..]) => self.is_proof(ap(line, self.unknown()))
     VData(d, _) => data_info(d) is Some({ is_prop: true, .. })
     VPi(_, _, _, _, cl) => self.is_proof(inst(cl, self.unknown()))
     VRaises(a, _) => self.is_proof(a)
@@ -36,6 +37,8 @@ fn CallWalk::made_of(
   out : Map[String, Bool],
 ) -> Unit {
   match force(ty) {
+    VData("%PathP", [(line, _), ..]) =>
+      self.made_of(ap(line, self.unknown()), out)
     VData(d, sp) => {
       out.set(k_base(d), true)
       let np = data_info(d).map(di => di.nparams).unwrap_or(sp.length())

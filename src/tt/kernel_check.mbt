@@ -387,9 +387,8 @@ fn k_let(
   })
   let value = k_value(c, v, ty, run)
   // (as the elaborator does, a match on it says what it is)
-  let c2 = if value is VGlobal(n, [], ..) &&
-    kunknown.contains(n) &&
-    !kloose.contains(n) {
+  let c2 = if only_runs(value) ||
+    (value is VGlobal(n, [], ..) && kunknown.contains(n) && !kloose.contains(n)) {
     c.bind_loose(x, ty)
   } else {
     c.define_local(x, ty, value)
@@ -1003,7 +1002,7 @@ fn k_match(
   for i = 0; i < ss.length(); i = i + 1 {
     match force(c.subst(svals[i])) {
       VRigid(x, []) if c.bound[x] => problem.push(svals[i])
-      VLit(_) | VCon(_, _) as w => problem.push(w)
+      VLit(_) | VCon(_, _) | VPrim("%raise", _, ..) as w => problem.push(w)
       _ => {
         problem.push(v_var(cc.lvl))
         cc = cc.bind("_", sts[i].1)

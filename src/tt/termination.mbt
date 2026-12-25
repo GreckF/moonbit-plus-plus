@@ -79,6 +79,8 @@ priv struct CallWalk {
   fresh : Ref[Int32]
   /// What `reach` found.
   reached : Map[String, Map[String, Bool]]
+  /// The parameters of datatypes that their definitions do not change.
+  fixed : Map[String, Array[Bool]]
 }
 
 ///|
@@ -150,7 +152,15 @@ fn fun_field(c : String, k : Int32) -> Bool {
   let mut t = force(a)
   // the arguments that are plain data: of a closed type without propositions
   let plain : Array[Int32] = []
-  while t is VPi(_, _, _, a, cl) {
+  while true {
+    // (a path is a function of the interval)
+    if t is VData("%PathP", [(line, _), ..]) {
+      plain.push(lvl)
+      t = force(ap(line, v_var(lvl)))
+      lvl = lvl + 1
+      continue
+    }
+    guard t is VPi(_, _, _, a, cl) else { break }
     if large.iter().any(l => occurs(lvl, l, a)) {
       return false
     }
@@ -222,6 +232,9 @@ fn CallWalk::part(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Part? {
           }
           best
         }
+        // a point of a path that is a part
+        Global("%papp") if args.length() >= 5 =>
+          self.result(self.part(env, args[3].0), args[4:].to_owned())
         // a field of a struct
         Global(f) => {
           let (d, k) = match struct_field(f) {
@@ -253,23 +266,30 @@ fn CallWalk::part(self : CallWalk, env : Array[SlotInfo], t : Tm) -> Part? {
           }
         }
         // the result of a function that is a part
-        Var(_) | App(_, _, _) =>
-          match self.part(env, h) {
-            Some(p) if p.fun && p.smaller => {
-              let mut ty = p.ty
-              for _ in args {
-                ty = self.result_type(ty)
-              }
-              self.typed({ ..p, fun: false, }, ty)
-            }
-            _ => None
-          }
+        Var(_) | App(_, _, _) => self.result(self.part(env, h), args)
         _ => None
       }
     }
     Let(_, _, v, b) => self.part(push1(env, slot_info(self.part(env, v))), b)
     _ => None
   }
+}
+
+///|
+/// The part `p`, a function, applied to `args`.
+fn CallWalk::result(
+  self : CallWalk,
+  p : Part?,
+  args : Array[(Tm, Icit)],
+) -> Part? {
+  guard p is Some(p) && p.fun && p.smaller else { return None }
+  let mut ty = p.ty
+  for _ in args {
+    ty = self.result_type(ty)
+  }
+  // (a path of paths is still to be applied)
+  let fun = ty is Some(t) && force(t) is VData("%PathP", _)
+  self.typed({ ..p, fun, }, ty)
 }
 
 ///|
@@ -653,7 +673,13 @@ fn calls_of(node : String, body : Tm) -> (Int32, Array[CallSite]) {
     n = n + 1
     b = b2
   }
-  let w : CallWalk = { nparams: n, out: [], fresh: Ref(0), reached: Map([]), }
+  let w : CallWalk = {
+    nparams: n,
+    out: [],
+    fresh: Ref(0),
+    reached: Map([]),
+    fixed: Map([]),
+  }
   let types = w.param_types(node, n)
   let env = types.mapi((k, ty) => {
     let follow = match ty {

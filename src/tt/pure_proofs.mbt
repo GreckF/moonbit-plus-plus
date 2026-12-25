@@ -136,17 +136,38 @@ fn is_run_effect(cxt : Cxt, e : RunEffect) -> Bool {
 
 ///|
 /// `t : ty`, elaborated since `run_effects` had `before` elements: an error
-/// if it is a proof and has effects.
+/// if it is a proof and has effects. If the type is not known yet, this is
+/// asked again when the definition is checked.
 fn check_pure_proof(
   cxt : Cxt,
   ty : Val,
   before : Int32,
 ) -> Unit raise ElabError {
-  if has_run_effects(cxt, before) && is_prop_type(cxt.ltypes(), ty) {
-    cxt.fail(
-      "a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs\nhint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof",
-    )
+  if !has_run_effects(cxt, before) {
+    return
   }
+  let check = () => if is_prop_type(cxt.ltypes(), ty) { proof_has_effects(cxt) }
+  check()
+  if has_metas(zonk(cxt.lvl, cxt.quote(ty))) {
+    later_checks.push(check)
+  }
+}
+
+///|
+/// The value of `e`, to be given to a function (`check_arg` for one whose type
+/// says which function it is).
+fn infer_arg(cxt : Cxt, e : @parser.Expr) -> (Tm, Val) raise ElabError {
+  let effects = run_effects.length()
+  let (t, ty) = infer_ins(cxt, e)
+  check_pure_proof(cxt, ty, effects)
+  (t, ty)
+}
+
+///|
+fn[T] proof_has_effects(cxt : Cxt) -> T raise ElabError {
+  cxt.fail(
+    "a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs\nhint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof",
+  )
 }
 
 ///|

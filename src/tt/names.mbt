@@ -87,6 +87,8 @@ fn with_paths(n : String, path : String, own : (String) -> Bool) -> String {
       None => x
     }
     match imported_from.get(x) {
+      // (one of the Prelude, that a package defines too: `takes_name`)
+      Some("") if !unusable.contains(x) => x
       Some(p) => "@" + p + "." + x
       None => if own(base) || own(x) { "@" + path + "." + x } else { x }
     }

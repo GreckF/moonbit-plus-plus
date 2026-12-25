@@ -2729,3 +2729,1106 @@ test "safe: levels, names and types of interfaces" {
     ),
   )
 }
+
+///|
+test "safe packages, attack: parameters of functions with effects" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(open) trait Tr { m(Self) -> Nat }
+            #|
+            #|pub fn[A : Tr] twice(x : A, f : (Nat) -> Nat) -> Nat
+            #|
+            #|pub impl Tr for Nat
+          ),
+          (
+            #|pub(open) trait Tr { m(Self) -> Nat }
+            #|pub impl Tr for Nat with m(x) { x }
+            #|pub fn[A : Tr] twice(x : A, f : (Nat) -> Nat) -> Nat { f(f(x.m())) }
+          ),
+        ),
+      ],
+      (
+        #|let x : Nat = @geo.twice((1 : Nat), n => S(n))
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub trait Absurd {
+            #|  no(Self) -> False
+            #|}
+            #|
+            #|pub struct W {
+            #|  p : False
+            #|}
+            #|
+            #|pub fn[A] f(x : A, g : Nat) -> W
+          ),
+          (
+            #|pub trait Absurd { no(Self) -> False }
+            #|pub struct W { p : False }
+            #|pub fn[A : Absurd] f(x : A, g : Nat) -> W { { p: Absurd::no(x) } }
+          ),
+        ),
+      ],
+      (
+        #|let w : @geo.W = @geo.f((0 : Nat), 0)
+        #|lemma bad() -> False { w.p }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:18: error: @geo.f cannot be imported: the interface (.mbti) of its package does not say what it is (in its source, its type is [A : Type, _inst_A : @geo.Absurd(A)](x : A, g : Nat) -> @geo.W)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub trait Absurd {
+            #|  no(Self) -> False
+            #|}
+            #|
+            #|pub struct W {
+            #|  p : False
+            #|}
+            #|
+            #|pub fn[A, e] f(x : A, g : () -> Nat!e) -> W!e
+          ),
+          (
+            #|pub trait Absurd { no(Self) -> False }
+            #|pub struct W { p : False }
+            #|pub fn[A : Absurd] f(x : A, g : () -> Nat) -> W { let n = g()
+            #| { p: Absurd::no(x) } }
+          ),
+        ),
+      ],
+      (
+        #|let w : @geo.W = @geo.f((0 : Nat), () => 0)
+        #|lemma bad() -> False { w.p }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:18: error: @geo.f cannot be imported: the interface (.mbti) of its package does not say what it is (in its source, its type is [A : Type, _inst_A : @geo.Absurd(A)](x : A, g : (Unit) -> Nat) -> @geo.W)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+test "safe packages, attack: types of the Prelude that the package replaces" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub enum T[A] { K(List[Nat], (A) -> False) }
+            #|
+            #|pub fn[A] elim(x : T[A], a : A) -> False
+            #|
+            #|pub fn[A] mk(f : (A) -> False) -> T[A]
+          ),
+          (
+            #|pub enum T[A] { K(List[Nat], (A) -> False) }
+            #|pub lemma elim[A](x : T[A], a : A) -> False { match x { K(_, f) => f(a) } }
+            #|pub fn[A] mk(f : (A) -> False) -> T[A] { K(Nil, f) }
+          ),
+        ),
+      ],
+      (
+        #|enum List2 { X }
+        #|enum Bad { C(@geo.T[Bad]) }
+        #|lemma no(b : Bad) -> False { match b { C(t) => @geo.elim(t, b) } }
+        #|lemma bad() -> False { no(C(@geo.mk(b => no(b)))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:12: error: Bad is not strictly positive: the constructor C takes Bad as an argument of @geo.T, which does not use it strictly positively
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub enum T[A] { K(List[Nat], (A) -> False) }
+            #|
+            #|pub fn[A] elim(x : T[A], a : A) -> False
+            #|
+            #|pub fn[A] mk(f : (A) -> False) -> T[A]
+          ),
+          (
+            #|pub enum T[A] { K(List[Nat], (A) -> False) }
+            #|pub lemma elim[A](x : T[A], a : A) -> False { match x { K(_, f) => f(a) } }
+            #|pub fn[A] mk(f : (A) -> False) -> T[A] { K(Nil, f) }
+          ),
+        ),
+      ],
+      (
+        #|enum List { X }
+        #|enum Bad { C(@geo.T[Bad]) }
+        #|lemma no(b : Bad) -> False { match b { C(t) => @geo.elim(t, b) } }
+        #|lemma bad() -> False { no(C(@geo.mk(b => no(b)))) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:14: error: @geo.T cannot be used here: it needs a type of the Prelude that this package replaces
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct Big { l : List[Nat]; A : Type }
+            #|
+            #|pub fn mk(A : Type) -> Big
+            #|
+            #|pub fn el(b : Big) -> Type
+          ),
+          (
+            #|pub struct Big { l : List[Nat]; A : Type }
+            #|pub fn mk(A : Type) -> Big { { l: Nil, A } }
+            #|pub fn el(b : Big) -> Type { b.A }
+          ),
+        ),
+      ],
+      (
+        #|let t : Type = @geo.Big
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: in t: type mismatch
+      #|  expected: Type
+      #|  actual:   Type(1)
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct Big { l : List[Nat]; A : Type }
+            #|
+            #|pub fn mk(A : Type) -> Big
+            #|
+            #|pub fn el(b : Big) -> Type
+          ),
+          (
+            #|pub struct Big { l : List[Nat]; A : Type }
+            #|pub fn mk(A : Type) -> Big { { l: Nil, A } }
+            #|pub fn el(b : Big) -> Type { b.A }
+          ),
+        ),
+      ],
+      (
+        #|enum List { X }
+        #|let t : Type = @geo.Big
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:16: error: @geo.Big cannot be used here: it needs a type of the Prelude that this package replaces
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct S { f : () -> Nat; l : List[Nat] }
+            #|
+            #|pub fn mk(f : () -> Nat) -> S
+            #|
+            #|pub fn S::call(self : S) -> Nat
+          ),
+          (
+            #|pub struct S { f : () -> Nat; l : List[Nat] }
+            #|pub fn mk(f : () -> Nat) -> S { { f, l: Nil } }
+            #|pub fn S::call(self : S) -> Nat { (self.f)() }
+          ),
+        ),
+      ],
+      (
+        #|fn main { let mut x = (0 : Nat)
+        #| let s = @geo.mk(() => x)
+        #| let a = s.call()
+        #| x = 1
+        #| let b = s.call()
+        #| need(a, b, Refl) }
+        #|fn need(x : Nat, y : Nat, p : x === y) -> Unit { () }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:13: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?863(x, s, a, b) === ?863(x, s, a, b)
+      #|hint: `s`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct S { f : () -> Nat; l : List[Nat] }
+            #|
+            #|pub fn mk(f : () -> Nat) -> S
+            #|
+            #|pub fn S::call(self : S) -> Nat
+          ),
+          (
+            #|pub struct S { f : () -> Nat; l : List[Nat] }
+            #|pub fn mk(f : () -> Nat) -> S { { f, l: Nil } }
+            #|pub fn S::call(self : S) -> Nat { (self.f)() }
+          ),
+        ),
+      ],
+      (
+        #|enum List { X }
+        #|fn main { let mut x = (0 : Nat)
+        #| let s = @geo.mk(() => x)
+        #| let a = s.call()
+        #| x = 1
+        #| let b = s.call()
+        #| need(a, b, Refl) }
+        #|fn need(x : Nat, y : Nat, p : x === y) -> Unit { () }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:10: error: @geo.mk cannot be used here: it needs a type of the Prelude that this package replaces
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub fn mk() -> Nat
+          ),
+          (
+            #|pub fn mk() -> Nat { 0 }
+          ),
+        ),
+      ],
+      (
+        #|trait Show { no(Self) -> Nat }
+        #|impl Show for Nat with no(x) { x }
+        #|let x : &Show = (1 : Nat)
+        #|lemma l() -> x.no() === 1 { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub fn mk() -> &Show
+          ),
+          (
+            #|pub fn mk() -> &Show { (0 : Int) }
+          ),
+        ),
+      ],
+      (
+        #|trait Show { no(Self) -> Nat }
+        #|impl Show for Nat with no(x) { x }
+        #|let x : &Show = (1 : Nat)
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe packages, attack: declarations with errors in other packages" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) enum E { A(Nat); B }
+            #|
+            #|pub fn k0() -> Nat
+            #|
+            #|pub(all) struct Fin(n : Nat) { v : Nat }
+            #|
+            #|pub(all) struct P(m : Fin(k0())) { x : Nat }
+            #|
+            #|pub impl Eq for E
+            #|
+            #|pub impl Compare for E
+            #|
+            #|pub impl[m : Fin(k0())] Eq for P(m)
+          ),
+          (
+            #|pub(all) enum E { A(Nat); B } derive(Eq, Compare)
+            #|pub fn k0() -> Nat { 0 }
+            #|pub(all) struct Fin(n : Nat) { v : Nat }
+            #|pub(all) struct P(m : Fin(k0())) { x : Nat }
+            #|pub impl[m : Fin(k0())] Eq for P(m) with op_equal(a, b) { true }
+          ),
+        ),
+      ],
+      (
+        #|fn u(a : @geo.E, b : @geo.E) -> Bool { a == b }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) enum E { A(Nat); B }
+            #|
+            #|pub(all) struct Fin(n : Nat) { v : Nat }
+            #|
+            #|pub(all) struct P(m : Fin(k0())) { x : Nat }
+            #|
+            #|pub impl Eq for E
+            #|
+            #|pub impl Compare for E
+            #|
+            #|pub impl[m : Fin(k0())] Eq for P(m)
+          ),
+          (
+            #|pub(all) enum E { A(Nat); B } derive(Eq, Compare)
+            #|fn k0() -> Nat { 0 }
+            #|pub(all) struct Fin(n : Nat) { v : Nat }
+            #|pub(all) struct P(m : Fin(k0())) { x : Nat }
+            #|pub impl[m : Fin(k0())] Eq for P(m) with op_equal(a, b) { true }
+          ),
+        ),
+      ],
+      (
+        #|fn u(a : @geo.E, b : @geo.E) -> Bool { a == b }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "c",
+          (
+            #|package "u/geo/c"
+            #|
+            #|pub(all) enum T { A; B }
+          ),
+          (
+            #|pub(all) enum T { A; B }
+          ),
+        ),
+        (
+          "d",
+          (
+            #|package "u/geo/d"
+            #|
+            #|import {
+            #|  "u/geo/c" @c,
+            #|}
+            #|
+            #|pub struct V(n : @c.T) { x : Nat }
+            #|
+            #|pub fn[n : @c.T] f(v : V(n)) -> Nat
+            #|
+            #|pub fn mk(n : @c.T) -> V(n)
+            #|
+            #|pub fn t() -> @c.T
+          ),
+          (
+            #|pub struct V(n : @c.T) { x : Nat }
+            #|pub fn[n : @c.T] f(v : V(n)) -> Nat { v.x }
+            #|pub fn mk(n : @c.T) -> V(n) { { x: 1 } }
+            #|pub fn t() -> @c.T { @c.T::A }
+          ),
+        ),
+      ],
+      (
+        #|let x : @d.V(@d.t()) = @d.mk(@d.t())
+        #|let y : Nat = @d.f(@d.mk(@d.t()))
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "c",
+          (
+            #|package "u/geo/c"
+            #|
+            #|pub(all) enum T { A; B }
+          ),
+          (
+            #|pub(all) enum T { A; B }
+          ),
+        ),
+        (
+          "d",
+          (
+            #|package "u/geo/d"
+            #|
+            #|import {
+            #|  "u/geo/c" @c,
+            #|}
+            #|
+            #|pub struct V(n : @c.T) { x : Nat }
+            #|
+            #|pub fn f(n : @c.T, v : V(n)) -> Nat
+            #|
+            #|pub fn mk(n : @c.T) -> V(n)
+            #|
+            #|pub fn t() -> @c.T
+          ),
+          (
+            #|pub struct V(n : @c.T) { x : Nat }
+            #|pub fn f(n : @c.T, v : V(n)) -> Nat { v.x }
+            #|pub fn mk(n : @c.T) -> V(n) { { x: 1 } }
+            #|pub fn t() -> @c.T { @c.T::A }
+          ),
+        ),
+      ],
+      (
+        #|let x : @d.V(@d.t()) = @d.mk(@d.t())
+        #|let y : Nat = @d.f(@d.t(), @d.mk(@d.t()))
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub fn[A, x : A] k(p : x === x) -> Nat
+          ),
+          (
+            #|pub fn[A, x : A] k(p : x === x) -> Nat { 0 }
+          ),
+        ),
+      ],
+      (
+        #|let x : Nat = @geo.k((Refl : (1 : Int) === 1))
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub fn[A : Type] k(x : A, p : x === x) -> Nat
+          ),
+          (
+            #|pub fn[A : Type] k(x : A, p : x === x) -> Nat { 0 }
+          ),
+        ),
+      ],
+      (
+        #|let x : Nat = @geo.k(1, (Refl : (1 : Int) === 1))
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub fn[A] k(x : A, p : x === x) -> Nat
+          ),
+          (
+            #|pub fn[A] k(x : A, p : x === x) -> Nat { 0 }
+          ),
+        ),
+      ],
+      (
+        #|fn[A, x : A] f(p : x === x) -> A { x }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub fn[A, x : A] k(p : x === x) -> Nat
+          ),
+          (
+            #|pub fn[A, x : A] k(p : x === x) -> Nat { 0 }
+          ),
+        ),
+      ],
+      (
+        #|fn[A, x : A] f(p : x === x) -> A { x }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) suberror Er { Er(Int) }
+            #|
+            #|pub fn f(x : Int) -> Int raise Er
+          ),
+          (
+            #|pub(all) suberror Er { Er(Int) }
+            #|pub fn f(x : Int) -> Int raise Er { if x > 1 { raise Er(x) } else { x } }
+          ),
+        ),
+      ],
+      (
+        #|fn g(x : Int) -> Int { try { @geo.f(x) } catch { @geo.Er(n) => n } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe packages: names of the Prelude, and of constructors" {
+  inspect(
+    imports(
+      [
+        (
+          "c",
+          (
+            #|package "u/geo/c"
+            #|
+            #|pub fn u() -> Nat
+          ),
+          (
+            #|pub fn u() -> Nat { 0 }
+          ),
+        ),
+        (
+          "d",
+          (
+            #|package "u/geo/d"
+            #|
+            #|import {
+            #|  "u/geo/c" @c,
+            #|}
+            #|
+            #|pub fn f(l : List[Nat]) -> Nat
+            #|
+            #|pub fn m(xs : List[Nat]) -> xs.map(x => x) === xs.map(x => x)
+          ),
+          (
+            #|pub fn f(l : List[Nat]) -> Nat { 0 }
+            #|pub lemma m(xs : List[Nat]) -> xs.map(x => x) === xs.map(x => x) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma q2(l : List[Nat]) -> l.map(x => x) === l.map(x => x) { @d.m(l) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "c",
+          (
+            #|package "u/geo/c"
+            #|
+            #|pub fn List::map(self : List[Nat]) -> Nat
+            #|
+            #|pub fn u() -> Nat
+          ),
+          (
+            #|pub fn List::map(self : List[Nat]) -> Nat { 0 }
+            #|pub fn u() -> Nat { 0 }
+          ),
+        ),
+        (
+          "d",
+          (
+            #|package "u/geo/d"
+            #|
+            #|import {
+            #|  "u/geo/c" @c,
+            #|}
+            #|
+            #|pub fn f(l : List[Nat]) -> Nat
+            #|
+            #|pub fn m(xs : List[Nat]) -> xs.map(x => x) === xs.map(x => x)
+          ),
+          (
+            #|pub fn f(l : List[Nat]) -> Nat { 0 }
+            #|pub lemma m(xs : List[Nat]) -> xs.map(x => x) === xs.map(x => x) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma q2(l : List[Nat]) -> l.map(x => x) === l.map(x => x) { @d.m(l) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) enum W { Wc(Nat) }
+          ),
+          (
+            #|pub(all) enum W { Wc(Nat) }
+          ),
+        ),
+      ],
+      (
+        #|let x : @geo.W = @geo.Wc(1)
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) enum W { W(Nat) }
+          ),
+          (
+            #|pub(all) enum W { W(Nat) }
+          ),
+        ),
+      ],
+      (
+        #|let x : @geo.W = @geo.W(1)
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe packages: read-only constructors in types" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) enum N { Z; S(N) }
+            #|
+            #|pub enum V : N -> Type { Nil2 : V(N::Z); Cons2[n : N](Nat, V(n)) : V(N::S(n)) }
+            #|
+            #|pub fn e() -> V(N::Z)
+          ),
+          (
+            #|pub(all) enum N { Z; S(N) }
+            #|pub enum V : N -> Type { Nil2 : V(N::Z); Cons2[n : N](Nat, V(n)) : V(N::S(n)) }
+            #|pub fn e() -> V(N::Z) { Nil2 }
+          ),
+        ),
+      ],
+      (
+        #|fn[n : @geo.N] g(v : @geo.V(n)) -> Nat { match v { Nil2 => 0; Cons2(x, _) => x } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub enum N { Z; S(N) }
+            #|
+            #|pub enum V : N -> Type { Nil2 : V(N::Z); Cons2[n : N](Nat, V(n)) : V(N::S(n)) }
+            #|
+            #|pub fn e() -> V(N::Z)
+          ),
+          (
+            #|pub enum N { Z; S(N) }
+            #|pub enum V : N -> Type { Nil2 : V(N::Z); Cons2[n : N](Nat, V(n)) : V(N::S(n)) }
+            #|pub fn e() -> V(N::Z) { Nil2 }
+          ),
+        ),
+      ],
+      (
+        #|fn[n : @geo.N] g(v : @geo.V(n)) -> Nat { match v { Nil2 => 0; Cons2(x, _) => x } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub enum N { Z; S(N) }
+            #|
+            #|pub struct P { n : N; p : n === N::Z }
+          ),
+          (
+            #|pub enum N { Z; S(N) }
+            #|pub struct P { n : N; p : n === N::Z }
+          ),
+        ),
+      ],
+      (
+        #|fn g(v : @geo.P) -> @geo.N { v.n }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub enum N { Z; S(N) }
+            #|
+            #|pub fn f(n : N) -> Nat
+            #|
+            #|pub fn l() -> f(N::Z) === f(N::Z)
+          ),
+          (
+            #|pub enum N { Z; S(N) }
+            #|pub fn f(n : N) -> Nat { match n { Z => 0; S(_) => 1 } }
+            #|pub lemma l() -> f(N::Z) === f(N::Z) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma m() -> 0 === 0 { let _ = @geo.l()
+        #| Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe packages: cubical interfaces" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub fn sq(i : I, j : I) -> Int
+          ),
+          (
+            #|pub fn sq(i : I, j : I) -> Int { 1 }
+          ),
+        ),
+      ],
+      exts=_ => ["safe", "cubical"],
+      (
+        #|let x : Int = @geo.sq(i0, i1)
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) enum Torus { Pt; P : Path(Torus::Pt, Torus::Pt); Q : Path(Torus::Pt, Torus::Pt) }
+          ),
+          (
+            #|pub(all) enum Torus { Pt; P : Path(Torus::Pt, Torus::Pt); Q : Path(Torus::Pt, Torus::Pt) }
+          ),
+        ),
+      ],
+      exts=_ => ["safe", "cubical"],
+      (
+        #|fn f(t : @geo.Torus) -> Nat { match t { Pt => 0; P(i) => 0; Q(i) => 0 } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) enum Torus { Pt; P : Path(Torus::Pt, Torus::Pt); Q : Path(Torus::Pt, Torus::Pt); Sq : PathP((i) => Path(Torus::P(i), Torus::P(i)), Torus::Q, Torus::Q) }
+          ),
+          (
+            #|pub(all) enum Torus { Pt; P : Path(Torus::Pt, Torus::Pt); Q : Path(Torus::Pt, Torus::Pt); Sq : PathP((i) => Path(Torus::P(i), Torus::P(i)), Torus::Q, Torus::Q) }
+          ),
+        ),
+      ],
+      exts=_ => ["safe", "cubical"],
+      (
+        #|fn f(t : @geo.Torus) -> Nat { match t { Pt => 0; P(i) => 0; Q(i) => 0; Sq(i, j) => 0 } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe packages: impls and large types" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) enum Shape {
+            #|  Ci(Int)
+            #|  Sq(Int)
+            #|}
+            #|pub impl Eq for Shape
+            #|pub impl DecEq for Shape
+          ),
+          (
+            #|pub(all) enum Shape { Ci(Int); Sq(Int) } derive(DecEq)
+          ),
+        ),
+      ],
+      (
+        #|fn f(x : @geo.Shape, y : @geo.Shape) -> Bool { match DecEq::deq(x, y) { Yes(_) => true; No(_) => false } }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) enum Oq[A] {
+            #|  No
+            #|  So(A)
+            #|}
+            #|pub(open) trait Mo(Self : [T] -> Type) {
+            #|  fn[T] pu(T) -> Self[T]
+            #|}
+            #|pub impl Mo for Oq
+          ),
+          (
+            #|pub(open) trait Mo(Self : [T] -> Type) { fn[T] pu(T) -> Self[T] }
+            #|pub(all) enum Oq[A] { No; So(A) }
+            #|pub impl Mo for Oq with pu(x) { So(x) }
+          ),
+        ),
+      ],
+      (
+        #|fn[M : @geo.Mo] g(x : M[Nat]) -> M[Nat] { x }
+        #|fn f(x : @geo.Oq[Nat]) -> @geo.Oq[Nat] { g(x) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) enum Oq[A] {
+            #|  No
+            #|  So(A)
+            #|}
+            #|pub impl Monad for Oq
+            #|pub fn[A] mk(A) -> Oq[A]
+          ),
+          (
+            #|pub(all) enum Oq[A] { No; So(A) }
+            #|pub impl Monad for Oq with pure(x) { So(x) }
+            #|pub impl Monad for Oq with bind(m, f) { match m { No => No; So(x) => f(x) } }
+            #|pub fn[A] mk(x : A) -> Oq[A] { So(x) }
+          ),
+        ),
+      ],
+      (
+        #|fn[M : Monad] g(x : M[Nat]) -> M[Nat] { x }
+        #|fn f(x : @geo.Oq[Nat]) -> @geo.Oq[Nat] { g(x) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(all) enum Nest[A] { L(A); N(Nest[(A, A)]) }
+          ),
+          (
+            #|pub(all) enum Nest[A] { L(A); N(Nest[(A, A)]) }
+          ),
+        ),
+      ],
+      (
+        #|fn u() -> Nat { 0 }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}

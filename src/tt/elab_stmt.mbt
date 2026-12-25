@@ -552,11 +552,12 @@ fn check_let(
     None => infer_ins(c, e)
   }
   check_pure_proof(c, a, effects)
-  let unknown = runs_unknown(c, t)
+  let value = c.eval(t)
+  let unknown = runs_unknown(c, t) || only_runs(value)
   let c2 = if unknown {
     c.bind_loose(x, a)
   } else {
-    c.define_local(x, a, c.eval(t))
+    c.define_local(x, a, value)
   }
   let c2 = if holds_closure(a) && acts_silently(c, effects, lambdas) {
     { ..c2, acting: push1(c.acting, c.lvl), }

@@ -30,6 +30,7 @@ fn CallWalk::unknown(self : CallWalk) -> Val {
 /// Is `ty` a datatype, or a type of functions to one?
 fn ends_in_data(ty : Val, w : CallWalk) -> Bool {
   match force(ty) {
+    VData("%PathP", [(line, _), ..]) => ends_in_data(ap(line, w.unknown()), w)
     VData(d, _) => !d.has_prefix("%")
     VPi(_, _, _, _, cl) => ends_in_data(inst(cl, w.unknown()), w)
     VRaises(a, _) => ends_in_data(a, w)
@@ -41,7 +42,10 @@ fn ends_in_data(ty : Val, w : CallWalk) -> Bool {
 /// The type of the argument `k` (after the parameters of the type) of the
 /// constructor `c`, for a value of the type `ty`. (If it is not known to be a
 /// type of `c`, as `x : A` after a `match` that says what `A` is: for some
-/// type of `c`, but in `cubical`.)
+/// type of `c`, but in `cubical`.) Where the datatype changes a parameter in
+/// its own constructors, that is not known in it: with
+/// `Mk((Q : Prop) -> (Q) -> D[Q])` in `D[P]`, `Leaf(x : P)` in `Mk(f)` may
+/// have `Mk(f)` itself.
 fn CallWalk::field_type(
   self : CallWalk,
   ty : Val?,
@@ -60,7 +64,9 @@ fn CallWalk::field_type(
     guard force(t) is VPi(_, _, _, _, cl) else { return None }
     t = inst(
       cl,
-      if i < ci.nparams && i < sp.length() {
+      if i < ci.nparams &&
+        i < sp.length() &&
+        self.fixed_params(k_base(ci.data))[i] {
         sp[i].0
       } else {
         self.unknown()
@@ -75,8 +81,125 @@ fn CallWalk::field_type(
 }
 
 ///|
+/// Which parameters of the datatype `d` are the same wherever its definition
+/// (with those of the datatypes defined with it) uses it.
+fn CallWalk::fixed_params(self : CallWalk, d : String) -> Array[Bool] {
+  if self.fixed.get(d) is Some(f) {
+    return f
+  }
+  let group : Map[String, Bool] = Map([(d, true)])
+  for e in self.reach(d).keys() {
+    if self.reach(e).contains(d) {
+      group.set(e, true)
+    }
+  }
+  for e in group.keys() {
+    self.fixed.set(
+      e,
+      Array::make(data_info(e).map(di => di.nparams).unwrap_or(0), true),
+    )
+  }
+  let change = (e : String, i : Int32) => {
+    let f = self.fixed[e]
+    let was = i < f.length() && f[i]
+    if was {
+      f[i] = false
+    }
+    was
+  }
+  let mut again = true
+  // the parameters of `e` are the first variables of `t`, under `lvl` ones
+  letrec walk = (e : String, t : Tm, lvl : Int32) => {
+    let (h, args) = flatten_app(t)
+    match h {
+      Global(g) if group.contains(k_base(g)) => {
+        let g = k_base(g)
+        for i in 0..<self.fixed[g].length() {
+          let same = i < args.length() &&
+            args[i].0 is Var(ix) &&
+            lvl - 1 - ix == i &&
+            i < self.fixed[e].length() &&
+            self.fixed[e][i]
+          if !same && change(g, i) {
+            again = true
+          }
+        }
+      }
+      // a function that gives a type of the group
+      Global(g) if globals.get(g) is Some({ kind: GFunc(Some(b), _, _), .. }) &&
+        mentions_through(b, group) =>
+        for g in group.keys() {
+          for i in 0..<self.fixed[g].length() {
+            if change(g, i) {
+              again = true
+            }
+          }
+        }
+      _ => ()
+    }
+    if t is App(_, _, _) {
+      for a in args {
+        walk(e, a.0, lvl)
+      }
+      if !(h is Global(_)) {
+        walk(e, h, lvl)
+      }
+    } else {
+      ignore(
+        tm_map_d(t, lvl, (x, lvl) => {
+          walk(e, x, lvl)
+          x
+        }),
+      )
+    }
+  }
+  while again {
+    again = false
+    for e in group.keys() {
+      for c in data_info(e).map(di => di.cons).unwrap_or([]) {
+        guard globals.get(c) is Some(g) else { continue }
+        let mut t = g.ty
+        let mut lvl = 0
+        while t is Pi(_, _, _, a, b) {
+          walk(e, a, lvl)
+          t = b
+          lvl = lvl + 1
+        }
+      }
+    }
+  }
+  self.fixed[d]
+}
+
+///|
+/// Does `t`, or a function that it uses, mention one of `names`?
+fn mentions_through(t : Tm, names : Map[String, Bool]) -> Bool {
+  let seen : Map[String, Bool] = Map([])
+  let todo = [t]
+  while todo.pop() is Some(t) {
+    let used : Map[String, Bool] = Map([])
+    collect_globals(t, used)
+    for n in used.keys() {
+      if names.contains(k_base(n)) {
+        return true
+      }
+      if !seen.contains(n) {
+        seen.set(n, true)
+        if globals.get(n) is Some({ kind: GFunc(Some(b), _, _), .. }) {
+          todo.push(b)
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
 /// The type of the result of a function of the type `ty`.
 fn CallWalk::result_type(self : CallWalk, ty : Val?) -> Val? {
+  if ty is Some(p) && force(p) is VData("%PathP", [(line, _), ..]) {
+    return Some(force(ap(line, self.unknown())))
+  }
   guard ty is Some(ty) && force(ty) is VPi(_, _, _, _, cl) else { return None }
   match force(inst(cl, self.unknown())) {
     VRaises(a, _) => Some(a)

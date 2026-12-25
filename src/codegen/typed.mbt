@@ -676,6 +676,13 @@ fn Gen::typed_pat(
       names.push(TVar(n, ty))
       var_marker + n + end_marker
     }
+    // a proof, which is erased
+    CPCon(c, _) if @tt.is_proof_global(c) => {
+      for _ in 0..<@tt.pats_slots([p]) {
+        names.push(TNone)
+      }
+      "_"
+    }
     CPCon(c, ps) => {
       let (d, targs) = match ty {
         NEnum(d, targs) => (d, targs)

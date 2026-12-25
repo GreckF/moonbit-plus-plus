@@ -87,9 +87,9 @@ fn sp_may_raise(sp : Spine) -> Bool {
 /// applications never are: a constructor applied to such an argument is a
 /// `%app`.
 pub fn may_raise(v : Val) -> Bool {
-  // (the primitives of cubical type theory do not raise)
-  if v is VPrim(n, _, ..) && is_cubical_prim(n) {
-    return false
+  // (nor do these compute without the values of their arguments)
+  if v is VPrim(n, sp, ..) && is_cubical_prim(n) {
+    return sp_may_raise(sp)
   }
   // `a + b` raises what `a` and `b` do. (Forcing it would ask the same of
   // them first: twice for each `+` of a chain.)
@@ -106,6 +106,8 @@ pub fn may_raise(v : Val) -> Bool {
         (global_raises(n) || call_raises(n, sp))
       ) ||
       is_performed(n, sp.length()) ||
+      // (a call of the function that `n` gives has no mark when a program runs)
+      (unfold_everything.val && result_raises(n, sp)) ||
       sp_may_raise(sp)
     // code that is not known yet may raise when it is run (staging.mbt)
     VPrim(n, sp, ..) if splice_may_raise(n, sp) => true
@@ -262,6 +264,23 @@ fn no_clause_applies(vs : Array[Val], cls : Array[Clause]) -> Bool {
     }
     failed
   })
+}
+
+///|
+/// May the function that `n` gives raise, when it is applied to the other
+/// arguments of `sp`?
+fn result_raises(n : String, sp : Spine) -> Bool {
+  let arity = global_arity(n)
+  guard sp.length() > arity && globals.get(n) is Some(g) else { return false }
+  let mut t = g.vty
+  for k, a in sp {
+    guard force(t) is VPi(_, _, _, _, cl) else { return true }
+    t = inst(cl, a.0)
+    if k >= arity && row_may_raise(codomain_row(t)) {
+      return true
+    }
+  }
+  false
 }
 
 ///|

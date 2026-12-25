@@ -88,7 +88,11 @@ pub fn has_checks(Array[String]) -> Bool
 
 pub fn has_ctl_effect(Tm) -> Bool
 
+pub fn has_equivalences() -> Bool
+
 pub fn head_tm(Int32, Tm) -> Tm
+
+pub fn hidden_fields(String) -> Array[Bool]
 
 pub let import_skipped : Array[String]
 

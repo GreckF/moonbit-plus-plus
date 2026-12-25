@@ -438,7 +438,9 @@ fn import_impls(
   let (out, skipped) = @parser.external_impls(impls, traits, impl_name, (tr, m) => {
     if mbt_builtin_traits.contains(tr) {
       Some((tr, mbt_method_name(tr, m)))
-    } else if tr.has_prefix("@") {
+    } else if tr.has_prefix("@") || checks.val.any() {
+      // (a package in `safe` mode is one of MoonBit++, and may implement
+      // `DecEq`)
       Some((tr, m))
     } else {
       None
@@ -454,7 +456,10 @@ fn import_impls(
 /// and a trait used as a bound an opaque trait. Safe packages can only use
 /// these types if they are so in their packages (see `compare_item`), and not
 /// the traits, which every type implements.
-fn undefined_types(decls : Array[@parser.Decl]) -> Array[@parser.Decl] {
+fn undefined_types(
+  decls : Array[@parser.Decl],
+  imports : Array[Import],
+) -> Array[@parser.Decl] {
   let nowhere : Pos = { line: 0, col: 0, }
   let declared : Map[String, Bool] = Map([])
   for d in decls {
@@ -473,6 +478,13 @@ fn undefined_types(decls : Array[@parser.Decl]) -> Array[@parser.Decl] {
   for d in decls {
     for n in @parser.decl_bound_names(d) {
       if !declared.contains(n) && !globals.contains(n) {
+        // (`[n : T]`, for a type `T` of a package that is not imported)
+        if undefined_meaning(n, imports)
+          is Some({ abstract_arity: Some(k), .. }) {
+          declared.set(n, true)
+          out.push(DOpaque(nowhere, n, k))
+          continue
+        }
         declared.set(n, true)
         st.opaque_traits.push(n)
         out.push(
@@ -494,6 +506,7 @@ fn undefined_types(decls : Array[@parser.Decl]) -> Array[@parser.Decl] {
       if is_type_like(n) &&
         !declared.contains(n) &&
         !globals.contains(n) &&
+        !(cubical() && cubical_names.contains(n)) &&
         !is_con(n) {
         let k0 = needed.get(n).unwrap_or(0)
         needed.set(n, if k > k0 { k } else { k0 })
@@ -551,7 +564,7 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
   reexports(usings, decls)
   let ext_decls = import_impls(impls, decls)
   decls.append(ext_decls)
-  let stubs = undefined_types(decls)
+  let stubs = undefined_types(decls, imports)
   if checks.val.any() {
     for d in stubs {
       if decl_global_names(d) is [n, ..] {
@@ -560,10 +573,12 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
     }
   }
   note_foreign(items, ext_decls)
+  in_interface.val = true
   check_decls(concat(stubs, decls), lenient=true, skipped=import_skipped) catch {
     ElabError(p, msg) =>
       raise CheckError("<import>:" + p.to_string() + ": error: " + msg)
   }
+  in_interface.val = false
   for d in ext_decls {
     if d is DImpl(id) {
       let key = impl_key(id)

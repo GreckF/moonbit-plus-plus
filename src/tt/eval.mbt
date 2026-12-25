@@ -52,8 +52,15 @@ pub fn eval(env : Env, t : Tm) -> Val {
     | Break
     | Continue
     | Return(_)
-    | Raise(_)
     | Defer(_, _) => VStuck(env, t, [])
+    Raise(v) => {
+      let e = eval(env, v)
+      match strict(e) {
+        Some(r) if is_raise(r) => r
+        Some(_) => raise_val(e)
+        None => VStuck(env, t, [])
+      }
+    }
     // `a; b` where `a` only matters by its errors
     Seq(a, b) =>
       match strict(run_now(eval(env, a))) {
@@ -126,6 +133,8 @@ pub fn app_val(f : Val, a : Val, i : Icit) -> Val {
     // the marks of calls (ctl.mbt) say nothing about the value; the checks of
     // boundaries evaluate terms that still have them
     VGlobal("%mcall" | "%mbody", [_], ..) if cubical() && i == Expl => a
+    // a call of a function that was not known (calls.mbt)
+    VGlobal("%call", [_, (VLam(_, _, _, _) as f, _)], ..) => app_val(f, a, i)
     VGlobal("%levels" | "%ann" | "%with" | "%motive" | "%match", [_], ..) if i ==
       Expl => a
     VGlobal(n, sp, ..) => v_global(n, sp_push(sp, a, i))
@@ -392,8 +401,14 @@ pub fn unfold(n : String, sp : Spine) -> Val? {
 ///|
 /// Before unfolding the function `n`: `Some(Some(raise e))` if an argument
 /// is an error, `Some(None)` if an argument may still raise (the call stays
-/// folded), `None` to go on. Also performs the delayed applications `%app`.
+/// folded), `None` to go on. Also performs the delayed applications `%app`,
+/// and leaves out the marks of calls and bodies (ctl.mbt), which say nothing
+/// about the value.
 fn strict_call(n : String, sp : Spine) -> Val?? {
+  if n is ("%mcall" | "%mbody") {
+    guard sp is [_, (x, _), .. rest] else { return Some(None) }
+    return Some(Some(app_spine(x, rest.to_owned())))
+  }
   if n == "%app" {
     return Some(
       match strict_args(sp) {
@@ -421,10 +436,6 @@ fn strict_call(n : String, sp : Spine) -> Val?? {
 ///|
 /// Unfold regardless of the number of arguments (used by conversion).
 pub fn unfold_any(n : String, sp : Spine) -> Val? {
-  // the marks of calls and bodies (ctl.mbt) say nothing about the value
-  if n is ("%mcall" | "%mbody") && sp is [_, (x, _), .. rest] {
-    return Some(app_spine(x, rest.to_owned()))
-  }
   match strict_call(n, sp) {
     Some(r) => return r
     None => ()

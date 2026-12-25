@@ -98,6 +98,9 @@ fn OccWalk::walk(self : OccWalk, lvl : Int32, v : Val, why : String) -> Unit {
     }
     // the parameters of a constructor are not part of a value
     VCon(c, sp) => all(sp[nparams_of(c):].to_owned(), "in a term")
+    // nor are the type and the ends of a path part of it
+    VPrim("%papp" | "%plam", [_, _, _, .. sp], ..) =>
+      all(sp.to_owned(), "in a term")
     VPrim(n, sp, ..) => all(sp, "as an argument of " + short_name(n))
     VGlobal(f, sp, ..) => {
       all(sp, "as an argument of " + short_name(f) + ", which is not computed")
@@ -241,35 +244,69 @@ fn occurrences(d : String, later : Ref[Bool]) -> Array[Occurrence] {
   if di.builtin && is_foreign(d) && hides_error(d) {
     out.push(hidden_error(d))
   }
-  for c in di.cons {
-    guard (globals.get(c), con_info(c)) is (Some(g), Some(ci)) else { continue }
+  let walk = (con : String, f : (OccWalk) -> Unit) => {
     let w : OccWalk = {
-      con: c,
+      con,
       nparams: di.nparams,
       bad_params: bad,
       occs: out,
       seen: Map([]),
       unknown: false,
     }
-    let mut ty = g.vty
-    for k = 0; k < ci.nparams + ci.nargs; k = k + 1 {
-      guard force(ty) is VPi(_, _, _, a, cl) else { break }
-      if k >= ci.nparams {
-        w.walk(k, a, "")
-      }
-      ty = inst(cl, v_var(k))
-    }
-    // the indices of the result
-    match force(ty) {
-      VData(_, sp) =>
-        for i = di.nparams; i < sp.length(); i = i + 1 {
-          w.walk(ci.nparams + ci.nargs, sp[i].0, "in an index of its result")
-        }
-      _ => ()
-    }
+    f(w)
     if w.unknown {
       later.val = true
     }
+  }
+  // the types of the indices: an equation between elements of these is part of
+  // what a value says
+  if globals.get(d) is Some(g) {
+    walk(d, w => {
+      let mut ty = g.vty
+      for k = 0; force(ty) is VPi(_, _, _, a, cl); k = k + 1 {
+        if k >= di.nparams {
+          w.walk(k, a, "")
+        }
+        ty = inst(cl, v_var(k))
+      }
+    })
+  }
+  for c in di.cons {
+    guard (globals.get(c), con_info(c)) is (Some(g), Some(ci)) else { continue }
+    walk(c, w => {
+      let mut ty = g.vty
+      for k = 0; k < ci.nparams + ci.nargs; k = k + 1 {
+        guard force(ty) is VPi(_, _, _, a, cl) else { break }
+        if k >= ci.nparams {
+          w.walk(k, a, "")
+        }
+        ty = inst(cl, v_var(k))
+      }
+      // the indices of the result
+      match force(ty) {
+        VData(_, sp) =>
+          for i = di.nparams; i < sp.length(); i = i + 1 {
+            w.walk(ci.nparams + ci.nargs, sp[i].0, "in an index of its result")
+          }
+        _ => ()
+      }
+      // a path constructor makes its ends equal
+      if globals.get(path_wrapper(c)) is Some(g) {
+        let mut ty = g.vty
+        let mut lvl = 0
+        while force(ty) is VPi(_, _, _, _, cl) {
+          ty = inst(cl, v_var(lvl))
+          lvl = lvl + 1
+        }
+        while force(ty) is VData("%PathP", [(line, _), (x, _), (y, _)]) {
+          let why = "in an end of its paths"
+          w.walk(lvl, x, why)
+          w.walk(lvl, y, why)
+          ty = ap(line, v_var(lvl))
+          lvl = lvl + 1
+        }
+      }
+    })
   }
   let pol = positive_params_of(d)
   for i = 0; i < bad.length(); i = i + 1 {

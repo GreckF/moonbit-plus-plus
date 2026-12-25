@@ -29,6 +29,23 @@ pub fn proof_fields(c : String) -> Array[Bool] {
 }
 
 ///|
+/// Which of the fields of constructor `c` (after its parameters) are not
+/// written: the implicit ones, and the proofs.
+pub fn hidden_fields(c : String) -> Array[Bool] {
+  let out = proof_fields(c)
+  guard (globals.get(c), con_info(c)) is (Some(g), Some(ci)) else { return out }
+  let mut t = g.ty
+  for k in 0..<(ci.nparams + ci.nargs) {
+    guard t is Pi(_, i, _, _, b) else { break }
+    if k >= ci.nparams && i != Expl {
+      out[k - ci.nparams] = true
+    }
+    t = b
+  }
+  out
+}
+
+///|
 fn proof_binders(ty : Val, n : Int32) -> Array[Bool] {
   let out : Array[Bool] = []
   let mut t = ty
@@ -100,6 +117,67 @@ fn without_proofs(t : Tm) -> Tm {
       )
     }
     _ => tm_map(t, without_proofs)
+  }
+}
+
+///|
+/// Does running `t` leave the code around it: by `return`, by an error, by
+/// `break`? What is erased must not (the elaborator says so where it is
+/// written, see pure_proofs.mbt).
+fn leaves(t : Tm) -> Bool {
+  tm_has(t, types=false, x => {
+    match x {
+      Return(_) | Raise(_) | Break | Continue => Some(true)
+      Lam(_, _, _, _) | Pi(_, _, _, _, _) => Some(false)
+      // (it handles what its body does)
+      Try(_, _) | While(_, _, _) => Some(false)
+      _ => None
+    }
+  })
+}
+
+///|
+/// Does `without_proofs` erase code of `t` that `leaves`?
+fn erases_exit(t : Tm) -> Bool {
+  tm_has(t, x => {
+    match x {
+      Pi(_, _, _, _, _) | Raises(_, _) => Some(false)
+      Let(_, ty, v, _) if is_prop_head(ty) && leaves(v) => Some(true)
+      App(_, _, _) => {
+        let (h, args) = flatten_app(x)
+        guard h is Global(n) else { return None }
+        if is_proof_global(n) {
+          return Some(args.iter().any(a => leaves(a.0)))
+        }
+        let proofs = proof_params(n, args.length())
+        Some(
+          args
+          .mapi((k, a) => if proofs[k] { leaves(a.0) } else { erases_exit(a.0) })
+          .contains(true),
+        )
+      }
+      _ => None
+    }
+  })
+}
+
+///|
+/// The proofs in the definitions of the package do not leave the code around
+/// them.
+fn check_erased() -> Unit raise ElabError {
+  for n, g in globals {
+    if g.kind is GFunc(Some(b), _, _) &&
+      is_user_def(n) &&
+      leaves(b) &&
+      !is_proof_global(n) &&
+      erases_exit(b) {
+      raise ElabError(
+        def_pos(n),
+        "in " +
+        show_def(n) +
+        ": a proof leaves the function or a loop, or raises an error, but it is erased from the program that runs",
+      )
+    }
   }
 }
 

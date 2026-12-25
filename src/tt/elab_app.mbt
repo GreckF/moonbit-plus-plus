@@ -560,6 +560,9 @@ fn infer_head(
   expected : Val?,
 ) -> (Tm, Val, Int32) raise ElabError {
   match f {
+    // (an instance of `[A : Tr]` has no name in the program)
+    EVar(p, x) if x.has_prefix(instance_prefix) =>
+      cxt.at(p).fail("unknown name " + x)
     EVar(p, x) if !x.contains("::") && cxt.lookup(x) is Some(l) => {
       check_stage(cxt.at(p), x, l)
       if cxt.acting.contains(l) {
@@ -670,7 +673,9 @@ fn elab_app(
     }
     _ => ()
   }
+  let effects = run_effects.length()
   let (ht, hty, np) = infer_head(cxt, f, expected)
+  check_pure_proof(cxt, hty, effects)
   let row = f is EVar(_, "%Row")
   let cxt = if cxt.in_row == row { cxt } else { { ..cxt, in_row: row, } }
   // `xs[i]` is indexing unless `xs` takes implicit arguments; `fs[i](x)`
@@ -871,7 +876,7 @@ fn infer_bin(
       (if_tm(t, Lit(LBool(false)), Lit(LBool(true))), bool_ty())
     }
     "<" | "<=" | ">" | ">=" => {
-      let (ta, aty) = infer_ins(cxt, a)
+      let (ta, aty) = infer_arg(cxt, a)
       match resolve_method(cxt, aty, op_method(op)) {
         Some(_) => elab_method(cxt, ta, aty, op_method(op), None, [AE(b)])
         None => {
@@ -884,7 +889,7 @@ fn infer_bin(
       }
     }
     _ => {
-      let (ta, aty) = infer_ins(cxt, a)
+      let (ta, aty) = infer_arg(cxt, a)
       elab_method(cxt, ta, aty, op_method(op), None, [AE(b)])
     }
   }

@@ -80,6 +80,7 @@ fn Gen::value_ext(self : Gen, file : String) -> String {
   let decl = StringBuilder()
   let dec = StringBuilder()
   let mk = StringBuilder()
+  let hidden = StringBuilder()
   decl.write_string("\n///|\nextenum Value += {\n")
   dec.write_string("\n///|\nfn init {\n  con_decoders.push(v => match v {\n")
   mk.write_string("  con_makers.push((c, xs) => match c {\n")
@@ -101,6 +102,27 @@ fn Gen::value_ext(self : Gen, file : String) -> String {
     dec.write_string(
       "    " + pat + " => Some((" + c.escape() + ", [" + xs.join(", ") + "]))\n",
     )
+    // the fields that are written (an implicit one may be kept)
+    let shown : Array[Int32] = []
+    let mut at = 0
+    for k, h in @tt.hidden_fields(c) {
+      if self.er.con_erased(c, k) {
+        continue
+      }
+      if !h {
+        shown.push(at)
+      }
+      at = at + 1
+    }
+    if shown.length() < n {
+      hidden.write_string(
+        "  con_shown[" +
+        c.escape() +
+        "] = [" +
+        shown.map(k => k.to_string()).join(", ") +
+        "]\n",
+      )
+    }
     let make = if n == 0 {
       id
     } else {
@@ -121,7 +143,7 @@ fn Gen::value_ext(self : Gen, file : String) -> String {
   }
   decl.write_string("}\n")
   dec.write_string("    _ => None\n  })\n")
-  mk.write_string("    _ => None\n  })\n}\n")
+  mk.write_string("    _ => None\n  })\n" + hidden.to_string() + "}\n")
   decl.to_string() + dec.to_string() + mk.to_string()
 }
 

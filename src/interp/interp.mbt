@@ -84,10 +84,18 @@ pub fn show_rval(v : RVal) -> String {
         Some(i) => c.unsafe_substring(start=i + 2, end=c.length())
         None => c
       }
-      if args.length() == 0 {
+      // (not what is erased from the compiled program)
+      let hidden = @tt.hidden_fields(c)
+      let shown : Array[String] = []
+      for k, a in args {
+        if !hidden[k] {
+          shown.push(show_rval(a))
+        }
+      }
+      if shown.is_empty() {
         short
       } else {
-        short + "(" + args.map(show_rval).join(", ") + ")"
+        short + "(" + shown.join(", ") + ")"
       }
     }
     RArr(xs) => "[" + xs.map(show_rval).join(", ") + "]"

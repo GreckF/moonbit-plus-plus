@@ -33,8 +33,8 @@ fn contains_imperative(t : Tm) -> Bool {
 }
 
 ///|
-/// Does `t` have constructs that are run? `a; b` and `try` can also be
-/// evaluated: they count if not `evaluated`.
+/// Does `t` have constructs that are run? `a; b`, `try` and `raise` can also
+/// be evaluated: they count if not `evaluated`.
 fn has_statements(t : Tm, evaluated~ : Bool) -> Bool {
   tm_has(t, x => {
     match x {
@@ -44,10 +44,9 @@ fn has_statements(t : Tm, evaluated~ : Bool) -> Bool {
       | Break
       | Continue
       | Return(_)
-      | Raise(_)
       | ArrayLit(_)
       | Defer(_, _) => Some(true)
-      Try(_, _) | Seq(_, _) if !evaluated => Some(true)
+      Try(_, _) | Seq(_, _) | Raise(_) if !evaluated => Some(true)
       // a fresh marker of a handler of `ctl` operations (run, see exec.mbt)
       App(Global("%effect_marker"), _, _) => Some(true)
       // quoted code is not run where it is written; its splices are
@@ -216,8 +215,9 @@ fn elab_fn_sig_of(
     Some(p) if ret_prop => return elab_fn_sig_of(p, None)
     _ => ()
   }
-  if plain is Some(p) {
-    auto_effect_vars.set(fd.name, p.impl_params.length())
+  if plain is Some(_) {
+    // (a bounded parameter comes with instances)
+    auto_effect_vars.set(fd.name, bs1.length() - caps.length() - 1)
   }
   let ret = raising_cod(c2, ret, ret_prop, fd.raises)
   let bs = concat(bs1, bs2)
@@ -783,6 +783,17 @@ fn impl_head(e : @parser.Expr) -> String {
 
 ///|
 fn elab_impl_sig(name : String, d : @parser.ImplDecl) -> Unit raise ElabError {
+  let (ity, arity) = impl_type(name, d)
+  register(name, ity, GFunc(None, false, arity))
+  map_push(st.instances, d.trait_name, name)
+}
+
+///|
+/// The type of the instance `name` that `d` defines, and its arity.
+fn impl_type(
+  name : String,
+  d : @parser.ImplDecl,
+) -> (Tm, Int32) raise ElabError {
   let cxt = empty_cxt(d.pos)
   ensure(cxt, d.trait_name)
   if !st.traits.contains(d.trait_name) {
@@ -792,8 +803,7 @@ fn elab_impl_sig(name : String, d : @parser.ImplDecl) -> Unit raise ElabError {
   let kind = st.traits.get(d.trait_name).unwrap().kind
   let ty = check(c1.at(d.for_ty.pos()), d.for_ty, eval([], kind))
   let ity = finish(cxt, name, [pis(bs, App(Global(d.trait_name), ty, Expl))])[0]
-  register(name, ity, GFunc(None, false, bs.length()))
-  map_push(st.instances, d.trait_name, name)
+  (ity, bs.length())
 }
 
 ///|
@@ -821,6 +831,20 @@ fn elab_impl_body(
     _ => ()
   }
   let args : Array[(Tm, Icit)] = [(cxt.quote(self_v), Impl)]
+  // the impls of the other methods are for the same type
+  for d in ds[1:] {
+    let ty = impl_type(name, d).0
+    if !same_type(eval([], ty), g.vty) {
+      cxt
+      .at(d.pos)
+      .fail(
+        "this impl is for another type than the one of " +
+        d0.meth +
+        ", for " +
+        cxt.show(self_v),
+      )
+    }
+  }
   for d in ds {
     if d.meth != "" && !info.methods.contains(d.meth) {
       cxt.at(d.pos).fail(d.meth + " is not a method of " + tr)
@@ -1024,8 +1048,11 @@ pub fn check_decls(
       }
       DEnum(ed) => {
         let names = ed.cons.map(c => ed.name + "::" + c.name)
-        for k = 0; k < names.length(); k = k + 1 {
-          map_push(st.cons_by_short, ed.cons[k].name, names[k])
+        // (the programs do not see the types of the checker)
+        if !ed.name.has_prefix("%") {
+          for k in 0..<names.length() {
+            map_push(st.cons_by_short, ed.cons[k].name, names[k])
+          }
         }
         add_thunk(ed.name, () => elab_enum(ed))
         shared_thunk(names, () => {
@@ -1105,6 +1132,10 @@ pub fn check_decls(
             add_thunk(key, () => elab_impl_sig(key, id))
             steps.push(() => {
               ensure(nowhere, key)
+              // (its signature failed, when another impl needed it)
+              if !globals.contains(key) {
+                nowhere.fail(show_def(key) + " has an error in its types")
+              }
               with_time_limit(key, () => {
                 with_unfolding(key, () => {
                   elab_impl_body(key, impl_groups.get(key).unwrap())
@@ -1164,6 +1195,9 @@ pub fn check_decls(
   check_mbt_impls(mbt_impls, lenient)
   check_mbt_fns(mbt_fn_decls)
   if !checking_prelude.val {
+    if !lenient {
+      check_erased()
+    }
     run_kernel()
   }
   // the splices of stage 0 are run now (staging.mbt)

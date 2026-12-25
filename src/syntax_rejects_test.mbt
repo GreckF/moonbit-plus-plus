@@ -350,8 +350,8 @@ test "the keys of a map literal have one type" {
     check("fn f() -> Unit { let m = { \"a\": 1, 2: 3 }; () }"),
     content=(
       #|t.mbtpp:1:36: error: type mismatch
-      #|  expected: (String, Int)
-      #|  actual:   (Int, Int)
+      #|  expected: String
+      #|  actual:   Int
     ),
   )
 }

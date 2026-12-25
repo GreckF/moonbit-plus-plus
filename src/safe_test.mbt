@@ -631,8 +631,8 @@ test "safe: types do not depend on what a program reads" {
     content=(
       #|t.mbtpp:9:14: error: type mismatch
       #|  expected: a === b
-      #|  actual:   ?864(_, x, a, b) === ?864(_, x, a, b)
-      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|  actual:   ?864(_, x, f, a, b) === ?864(_, x, f, a, b)
+      #|hint: `f`, `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   inspect(

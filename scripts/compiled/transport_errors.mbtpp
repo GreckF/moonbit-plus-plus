@@ -1,0 +1,48 @@
+#extension(safe, cubical)
+// Errors and output of functions that were transported.
+
+suberror E1 {
+  A1
+}
+
+fn t(f : (Bool) -> Nat raise E1) -> ((Bool) -> Nat raise E1) {
+  transp((_) => (Bool) -> Nat raise E1, i0, f)
+}
+
+fn tn(x : Nat) -> Nat {
+  transp((_) => Nat, i0, x)
+}
+
+fn g(b : Bool) -> Nat raise E1 {
+  if b {
+    raise A1
+  } else {
+    3
+  }
+}
+
+fn h(b : Bool) -> Nat {
+  try t(g)(b) catch {
+    A1 => 5
+  }
+}
+
+fn pr(n : Nat) -> Nat {
+  println(n)
+  n
+}
+
+fn main {
+  println(h(false))
+  println(h(true))
+  println(tn(1) + h(true))
+  println(try tn(g(true)) catch {
+    A1 => 6
+  })
+  println(try t(g)(false) catch {
+    A1 => tn(5)
+  })
+  let f : (Nat) -> Nat = transp((_) => (Nat) -> Nat, i0, pr)
+  ignore(f(7))
+  println(f(8))
+}

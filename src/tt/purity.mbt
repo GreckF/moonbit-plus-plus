@@ -23,13 +23,13 @@ fn type_holds(ty : Val, fun : (Val) -> Bool, data : (String) -> Bool) -> Bool {
         if data(d) || hides_closure(d) {
           return true
         }
+        // (a type whose parameters grow)
+        if seen.length() > 60 || type_size(t, lvl, 0) > 1000 {
+          return true
+        }
         let key = show_tm([], quote(lvl, t))
         if seen.contains(key) {
           return false
-        }
-        // (a type whose parameters grow)
-        if seen.length() > 60 {
-          return true
         }
         seen.set(key, true)
         if sp.iter().any(a => go(a.0)) {
@@ -63,6 +63,31 @@ fn type_holds(ty : Val, fun : (Val) -> Bool, data : (String) -> Bool) -> Bool {
     }
   }
   go(ty)
+}
+
+///|
+/// `n` and the size of the type `ty`, as it would be printed; no more is
+/// counted when it is over 1000.
+fn type_size(ty : Val, lvl : Int32, n : Int32) -> Int32 {
+  if n > 1000 {
+    return n
+  }
+  let all = (sp : Spine) => {
+    sp.iter().fold(init=n + 1, (n, a) => type_size(a.0, lvl, n))
+  }
+  match force(ty) {
+    VPi(_, _, _, a, cl) =>
+      type_size(inst(cl, v_var(lvl)), lvl + 1, type_size(a, lvl, n + 1))
+    VLam(_, _, _, cl) => type_size(inst(cl, v_var(lvl)), lvl + 1, n + 1)
+    VRaises(a, e) => type_size(e, lvl, type_size(a, lvl, n + 1))
+    VData(_, sp)
+    | VCon(_, sp)
+    | VRigid(_, sp)
+    | VFlex(_, sp)
+    | VGlobal(_, sp, ..)
+    | VPrim(_, sp, ..) => all(sp)
+    _ => n + 1
+  }
 }
 
 ///|
@@ -459,6 +484,9 @@ fn runs_unknown(cxt : Cxt, t : Tm) -> Bool {
       App(_, _, _) => {
         let (h, args) = flatten_app(t)
         let head = match h {
+          // a call of a function that is not known (calls.mbt)
+          Global("%call") if args.length() >= 3 =>
+            row_may_raise(under(d)(args[0].0))
           Global(n) =>
             args.length() >= run_arity(n) &&
             (
@@ -487,7 +515,20 @@ fn runs_unknown(cxt : Cxt, t : Tm) -> Bool {
       _ => tm_any(t, d, types=false, go)
     }
   }
-  go(t, 0)
+  go(with_given(t, cxt.lvl), 0)
+}
+
+///|
+/// `t`, under `lvl` binders, with the terms of its tactics (`given_terms`).
+fn with_given(t : Tm, lvl : Int32) -> Tm {
+  if given_terms.is_empty() {
+    return t
+  }
+  match t {
+    InsertedMeta(m, _) if given_terms.get(m) is Some((l, g)) && l == lvl =>
+      with_given(g, lvl)
+    _ => tm_map_d(t, lvl, with_given)
+  }
 }
 
 ///|
@@ -517,12 +558,16 @@ fn loose_term(cxt : Cxt, t : Tm, d : Int32) -> Bool {
       }
       Assign(ix, _) if ix >= d => true
       Global(n) => con_info(n) is None && (reads_state(n) || makes_loose(n))
+      // (a metavariable is given all the variables; it does not use them)
+      App(_, _, _) if flatten_app(t).0 is (Meta(_) | InsertedMeta(_, _)) =>
+        false
       _ => tm_any(t, d, types=false, stateful)
     }
   }
   letrec go = (t : Tm, d : Int32) => {
     match t {
       Var(ix) => ix >= d && level(cxt.lvl - 1 - (ix - d))
+      Lam(_, _, _, _) => stateful(t, d)
       _ => tm_any(t, d, types=false, go)
     }
   }

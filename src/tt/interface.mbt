@@ -486,7 +486,8 @@ fn explicit_levels(t : Tm) -> Tm {
 }
 
 ///|
-/// The converse, with the definitions of the kernel here.
+/// The converse, with the definitions of the kernel here. (The primitives of
+/// cubical type theory have no levels in its terms.)
 fn implicit_levels(t : Tm) -> Tm {
   let ls : Array[Level] = []
   let mut f = t
@@ -497,7 +498,7 @@ fn implicit_levels(t : Tm) -> Tm {
   match f {
     Global(n) =>
       match kentries.get(n) {
-        Some(e) if !e.plain =>
+        Some(e) if !e.plain && !is_cubical_prim(n) =>
           // (where its package does not say its levels, any will do)
           Global(
             k_instance(

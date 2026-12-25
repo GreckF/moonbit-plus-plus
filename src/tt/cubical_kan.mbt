@@ -299,7 +299,12 @@ fn transp_rule(l : Val, phi : Val, x : Val) -> Val? {
                 transp_v(j => dom_at(imax(i, ineg(j))), imax(phi, i), b)
               }
             }
-            transp_v(i => cod_at(i, back(i)), phi, app_val(x, back(i0()), icit))
+            let x0 = back(i0())
+            transp_v(
+              i => cod_at(i, back(i)),
+              phi,
+              call_val(cod_at(i0(), x0), x, x0, icit),
+            )
           }),
         ),
       )
@@ -627,6 +632,8 @@ fn comp_x(q : Val, tube : Array[(Val, (Val) -> Val)], base : Val) -> Val {
 fn hcomp_rule(ty0 : Val, phi : Val, u : Val, u0 : Val) -> Val? {
   let at = (i : Val) => pel(ap(u, i))
   match force(ty0) {
+    // (without the equivalences of the Prelude, it is not computed)
+    VU(_) | VProp if !has_equivalences() => None
     VU(_) | VProp =>
       Some(
         vp("%Glue", [
@@ -647,10 +654,11 @@ fn hcomp_rule(ty0 : Val, phi : Val, u : Val, u0 : Val) -> Val? {
           icit,
           g,
           native(a => {
+            let r = inst(cl, a)
             hcomp_v(
-              inst(cl, a),
-              [(phi, i => app_val(at(i), a, icit))],
-              app_val(u0, a, icit),
+              r,
+              [(phi, i => call_val(r, at(i), a, icit))],
+              call_val(r, u0, a, icit),
             )
           }),
         ),

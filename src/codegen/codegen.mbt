@@ -349,6 +349,8 @@ fn Gen::pat_code(self : Gen, p : @tt.CPat) -> String {
       })
       "PNat(\{k}, \{exact}, [" + slots.join(", ") + "])"
     }
+    CPCon(c, _) if !kan.val && @tt.is_proof_global(c) =>
+      "PProof(\{@tt.pats_slots([p])})"
     CPCon(c, ps) => {
       let subs = ps.mapi((j, q) => {
         if self.er.con_erased(c, j) {
@@ -413,6 +415,14 @@ fn Gen::native_pat(
       let n = self.name("w")
       names.push(LVar(n))
       var_marker + n + end_marker
+    }
+    // a proof in a field of a type that a parameter gives (`Some(Refl)`): it is
+    // erased as well
+    CPCon(c, _) if !kan.val && @tt.is_proof_global(c) => {
+      for _ in 0..<@tt.pats_slots([p]) {
+        names.push(LErased)
+      }
+      "_"
     }
     CPCon(c, ps) => {
       let n = self.name(short_con(c))

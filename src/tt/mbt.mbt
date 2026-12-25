@@ -341,8 +341,16 @@ pub fn instances_of(tr : String) -> Array[String] {
 }
 
 ///|
+/// Are the interfaces of the imported packages being read?
+let in_interface : Ref[Bool] = @percheck.cell(false)
+
+///|
 /// Constructing a value of a read-only MoonBit type is not allowed.
+/// (Types may mention one: they do not run, and an interface does.)
 fn check_constructible(cxt : Cxt, name : String) -> Unit raise ElabError {
+  if cxt.in_type || in_interface.val {
+    return
+  }
   match con_info(name) {
     Some(ci) =>
       match mbt_types.get(ci.data) {

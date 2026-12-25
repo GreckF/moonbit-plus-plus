@@ -159,6 +159,15 @@ fn[T] unknown_name(cxt : Cxt, x : String) -> T raise ElabError {
       " is not available in cubical type theory: its definition needs the K rule or proof irrelevance",
     )
   }
+  if unusable.get(x) is Some(why) {
+    cxt.fail(x + cannot_import(why))
+  }
+  if replaced_types.contains(x) {
+    cxt.fail(
+      x +
+      " cannot be used here: it needs a type of the Prelude that this package replaces",
+    )
+  }
   if x.has_prefix("@") {
     match x.find(".") {
       Some(k) => {
@@ -218,26 +227,18 @@ fn resolve_name(
       }
     _ => x
   }
-  // `@pkg.Ctor` is a constructor of a type of package `pkg`
-  if x.has_prefix("@") && !x.contains("::") && !globals.contains(x) {
-    match x.rev_find(".") {
-      Some(k) => {
-        let pkg = x.unsafe_substring(start=0, end=k + 1)
-        let short = x.unsafe_substring(start=k + 1, end=x.length())
-        let cs = st.cons_by_short
-          .get(short)
-          .unwrap_or([])
-          .filter(c => c.has_prefix(pkg))
-        if cs.length() == 1 {
-          return cs[0]
-        }
-      }
-      None => ()
-    }
-  }
   ensure(cxt, x)
   let exact = globals.contains(x)
-  let cands = st.cons_by_short.get(x).unwrap_or([])
+  let cands = if x.has_prefix("@") && x.rev_find(".") is Some(k) {
+    // `@pkg.Ctor` is a constructor of a type of package `pkg`
+    let pkg = x.unsafe_substring(start=0, end=k + 1)
+    st.cons_by_short
+    .get(x.unsafe_substring(start=k + 1, end=x.length()))
+    .unwrap_or([])
+    .filter(c => c.has_prefix(pkg))
+  } else {
+    st.cons_by_short.get(x).unwrap_or([])
+  }
   if cands.length() == 0 || (exact && prefer_type) {
     if exact {
       return x
@@ -425,8 +426,8 @@ fn elab_impl_binders(
         c = c.bind(b.name, c.eval(info.kind))
         for k = 0; k < trs.length(); k = k + 1 {
           let inst_ty = App(Global(trs[k]), Var(k), Expl)
-          out.push(("_inst_" + b.name, Inst, inst_ty))
-          c = c.bind("_inst_" + b.name, c.eval(inst_ty))
+          out.push((instance_prefix + b.name, Inst, inst_ty))
+          c = c.bind(instance_prefix + b.name, c.eval(inst_ty))
         }
       }
       Some(t) => {
@@ -445,10 +446,21 @@ fn elab_impl_binders(
 }
 
 ///|
+/// How the names of the instances that `[A : Tr]` takes begin. Constant (never
+/// changed).
+let instance_prefix : String = "_inst_"
+
+///|
 /// `Tr` or `Tr1 + Tr2 + ...` where every `Tr` is a trait.
 fn trait_bounds(cxt : Cxt, e : @parser.Expr) -> Array[String]? raise ElabError {
   match e {
-    EVar(_, tr) => if is_trait(cxt, tr) { Some([tr]) } else { None }
+    // (a local name comes first)
+    EVar(_, tr) =>
+      if cxt.lookup(tr) is None && is_trait(cxt, tr) {
+        Some([tr])
+      } else {
+        None
+      }
     EBin(_, "+", a, b) =>
       match (trait_bounds(cxt, a), trait_bounds(cxt, b)) {
         (Some(x), Some(y)) => Some(concat(x, y))
@@ -586,7 +598,12 @@ fn raising_cod(
           " (proofs are erased at run time)",
         )
       }
-      Raises(ct, check_type(cxt, r))
+      match check_type(cxt, r) {
+        // `!pure` says nothing more
+        App(App(Global("%Effs"), Global("%RowNil"), _), Global("%NoRaise"), _) =>
+          ct
+        r => Raises(ct, r)
+      }
     }
     None => ct
   }
@@ -676,7 +693,7 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
     }
     (_, VPi(x, i, _, a, cl)) if i != Expl => {
       let v = v_var(cxt.lvl)
-      let name = if i == Inst { "_inst_" + x } else { "?" + x }
+      let name = if i == Inst { instance_prefix + x } else { "?" + x }
       let c2 = cxt.bind(name, a)
       Lam(x, i, false, check(c2, e, inst(cl, v)))
     }
@@ -705,6 +722,16 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
       if n < 0 {
         cxt.fail("negative natural number")
       } else {
+        for c in ["Nat::Z", "Nat::S"] {
+          ensure(cxt, c)
+          if !globals.contains(c) {
+            cxt.fail(
+              "the number " +
+              n.to_string() +
+              " is made of the constructors Z and S, which the type Nat of this package does not have",
+            )
+          }
+        }
         nat_tm(n)
       }
     (EStruct(_, fields), _) => elab_struct(cxt, fields, Some(ty)).0
@@ -857,7 +884,7 @@ fn check_lam(
   let mut k = 0
   while ty is VPi(x, i, _, a, cl) && i != Expl {
     let name = if i == Inst {
-      "_inst_" + x
+      instance_prefix + x
     } else if k < impls.length() {
       let b = impls[k]
       k = k + 1
@@ -1134,11 +1161,11 @@ fn infer_expr(cxt0 : Cxt, e : @parser.Expr) -> (Tm, Val) raise ElabError {
       (check(cxt, x, a), a)
     }
     EField(p, x, f) => {
-      let (t, ty) = infer_ins(cxt, x)
+      let (t, ty) = infer_arg(cxt, x)
       elab_field(cxt, t, ty, f, at=p)
     }
     EMethod(p, x, m, i, args) => {
-      let (t, ty) = infer_ins(cxt, x)
+      let (t, ty) = infer_arg(cxt, x)
       elab_method(cxt, t, ty, m, i, args.map(x => AE(x)), at=p)
     }
     EBin(_, op, a, b) => infer_bin(cxt, op, a, b)
@@ -1152,7 +1179,7 @@ fn infer_expr(cxt0 : Cxt, e : @parser.Expr) -> (Tm, Val) raise ElabError {
       (Global(dyn_name(tr)), VU(LAny))
     }
     EUn(_, "-", x) => {
-      let (t, ty) = infer_ins(cxt, x)
+      let (t, ty) = infer_arg(cxt, x)
       elab_method(cxt, t, ty, "op_neg", None, [])
     }
     EUn(_, "!", x) if cubical() => {
@@ -1340,16 +1367,8 @@ fn elab_tuple(
   if !globals.contains(name) && !st.thunks.contains(name) {
     cxt.fail("tuples of size " + es.length().to_string() + " are not supported")
   }
-  let con = name + "::mk"
-  let g = global_entry(cxt, con)
-  let (t, ty) = app_core(
-    cxt,
-    Global(con),
-    g.vty,
-    es.length(),
-    None,
-    Some(es.map(x => AE(x))),
-  )
+  let (t, ty) = con_for(cxt, name + "::mk", expected)
+  let (t, ty) = app_core(cxt, t, ty, 0, None, Some(es.map(x => AE(x))))
   match expected {
     Some(e) => cxt.unify(e, ty)
     None => ()
@@ -1427,9 +1446,34 @@ fn elab_struct(
   }
   let con = d + "::mk"
   check_constructible(cxt, con)
+  let (t, ty) = con_for(cxt, con, expected)
+  // (the fields are computed as they are written)
+  let order : Array[Int32] = []
+  for f in names {
+    match fs.search(f) {
+      Some(k) if !order.contains(k) => order.push(k)
+      _ => ()
+    }
+  }
+  let (t, ty) = app_core(cxt, t, ty, 0, None, Some(args), order~)
+  match expected {
+    Some(e) => cxt.unify(e, ty)
+    None => ()
+  }
+  (t, ty)
+}
+
+///|
+/// The constructor `con`, applied to parameters (new metavariables), and its
+/// type. The result type is unified with the expected type first, so that the
+/// fields see the parameters.
+fn con_for(
+  cxt : Cxt,
+  con : String,
+  expected : Val?,
+) -> (Tm, Val) raise ElabError {
   let g = global_entry(cxt, con)
   let np = nparams_of(con)
-  // unify the result type first so that later fields see the parameters
   let mut t = Global(con)
   let mut ty = g.vty
   for _ in 0..<np {
@@ -1443,6 +1487,8 @@ fn elab_struct(
     }
   }
   match expected {
+    // (nothing is known of it; an instance would be looked for too early)
+    Some(e) if force(e) is VFlex(_, _) => ()
     Some(e) => {
       let mut res = ty
       let mut l = cxt.lvl
@@ -1455,19 +1501,6 @@ fn elab_struct(
         ignore(cxt.try_unify(e, res))
       }
     }
-    None => ()
-  }
-  // (the fields are computed as they are written)
-  let order : Array[Int32] = []
-  for f in names {
-    match fs.search(f) {
-      Some(k) if !order.contains(k) => order.push(k)
-      _ => ()
-    }
-  }
-  let (t, ty) = app_core(cxt, t, ty, 0, None, Some(args), order~)
-  match expected {
-    Some(e) => cxt.unify(e, ty)
     None => ()
   }
   (t, ty)

@@ -84,7 +84,7 @@ pub fn run_with_evaluator(name : String, write : (String) -> Unit) -> String? {
           None =>
             "cannot run " +
             name +
-            ": it uses transport or composition, so it is run by the type checker, which cannot run this"
+            ": it uses transport or composition, so it is run by the type checker, which cannot run this (`moonpp run --compiled` can)"
         },
       )
     _ => None

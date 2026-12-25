@@ -96,7 +96,7 @@ fn is_known_call(t : Tm) -> Bool {
     Global(n) =>
       match globals.get(n) {
         Some({ kind: GFunc(_, _, arity), .. }) => args.length() == arity
-        _ => is_splice_prim(n) || is_cubical_prim(n) || n == "%raise"
+        _ => is_splice_prim(n) || n == "%raise"
       }
     _ => false
   }
@@ -114,9 +114,7 @@ fn known_call(row : Val, f : Val, a : Val) -> Val? {
     // (a primitive gives a value when a program runs)
     VPrim(n, _, ..) as f => {
       let r = app_val(f, a, Expl)
-      if r is VPrim(m, _, ..) &&
-        m == n &&
-        !(is_cubical_prim(n) || is_splice_prim(n)) {
+      if r is VPrim(m, _, ..) && m == n && !is_splice_prim(n) {
         None
       } else {
         Some(r)
@@ -130,6 +128,20 @@ fn known_call(row : Val, f : Val, a : Val) -> Val? {
         _ => None
       }
     _ => None
+  }
+}
+
+///|
+/// `f(a)`, of the type `r`: marked as a call that may raise, while `f` is not
+/// known.
+fn call_val(r : Val, f : Val, a : Val, i : Icit) -> Val {
+  if i == Expl && force(r) is (VRaises(_, _) as r) {
+    let row = codomain_row(r)
+    known_call(row, f, a).unwrap_or(
+      v_global("%call", [(row, Impl), (f, Expl), (a, Expl)]),
+    )
+  } else {
+    app_val(f, a, i)
   }
 }
 

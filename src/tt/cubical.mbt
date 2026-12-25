@@ -576,7 +576,7 @@ fn cub_step(n : String, sp : Spine, lazily : Bool) -> Val? {
   }
   match cub_arity.get(n) {
     Some(k) if k > 0 && sp.length() >= k =>
-      match cub_rule(n, sp, lazily) {
+      match cub_strict(n, sp, lazily) {
         Some(v) =>
           Some(
             if sp.length() > k {
@@ -604,6 +604,23 @@ fn cub_step(n : String, sp : Spine, lazily : Bool) -> Val? {
           }
         _ => None
       }
+  }
+}
+
+///|
+/// `cub_rule`, when the arguments are values: a program computes them first,
+/// and they may raise.
+fn cub_strict(n : String, sp : Spine, lazily : Bool) -> Val? {
+  if !sp_may_raise(sp) {
+    return cub_rule(n, sp, lazily)
+  }
+  if lazily {
+    return None
+  }
+  match strict_args(sp) {
+    ArgsOk => cub_rule(n, sp, lazily)
+    ArgsRaise(r) => Some(r)
+    ArgsUnknown => None
   }
 }
 
@@ -734,7 +751,7 @@ fn cub_rule(n : String, sp : Spine, lazily : Bool) -> Val? {
 ///|
 /// The function of an equivalence, applied.
 fn equiv_fun(t : Val, a : Val, e : Val, x : Val) -> Val {
-  ap(v_global("Equiv::f", [(t, Impl), (a, Impl), (e, Expl)]), x)
+  ap(v_global(prelude_fn("Equiv::f"), [(t, Impl), (a, Impl), (e, Expl)]), x)
 }
 
 ///|

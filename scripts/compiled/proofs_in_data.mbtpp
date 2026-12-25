@@ -1,0 +1,96 @@
+#extension(safe)
+// Proofs inside other values are erased, and so are the patterns for them; what
+// is not written in the program is not shown.
+
+fn in_option(o : Option[Int], n : Int) -> Int {
+  let q = match Int::deq(n, 5) {
+    Yes(e) => Some(e)
+    No(_) => None
+  }
+  match q {
+    Some(Refl) => 5 + n
+    None => 0
+  }
+}
+
+enum W[A] {
+  W(A, Int)
+  V
+}
+
+fn in_enum(n : Int) -> Int {
+  match Int::deq(n, 5) {
+    Yes(e) =>
+      match W(e, 2) {
+        W(Refl, k) => k + n
+        V => 0
+      }
+    No(_) => 0
+  }
+}
+
+struct S[A] {
+  a : A
+  b : Int
+}
+
+fn[A] mk(a : A) -> S[A] {
+  { a, b: 3 }
+}
+
+fn in_struct(n : Int) -> Int {
+  match Int::deq(n, 5) {
+    Yes(e) =>
+      match mk(e) {
+        { a: Refl, b } => b + n
+      }
+    No(_) => 0
+  }
+}
+
+fn in_array(n : Int) -> Int {
+  let q = []
+  match Int::deq(n, 5) {
+    Yes(e) => q.push(e)
+    No(_) => ()
+  }
+  match q.get(0) {
+    Some(Refl) => 5 + n
+    None => 0
+  }
+}
+
+fn in_list(n : Int) -> Int {
+  match Int::deq(n, 5) {
+    Yes(e) =>
+      match Cons(e, Nil) {
+        Cons(Refl, _) => 1 + n
+        Nil => 0
+      }
+    No(_) => 0
+  }
+}
+
+suberror E {
+  P(1 === 1, Int)
+}
+
+enum Tag {
+  MkTag[n : Nat]
+}
+
+suberror F {
+  Q(Tag)
+}
+
+fn main {
+  println(in_option(None, 5))
+  println(in_option(None, 6))
+  println(in_enum(5))
+  println(in_struct(5))
+  println(in_array(5))
+  println(in_array(6))
+  println(in_list(5))
+  println(try { raise P(Refl, 4) } catch { e => e.to_string() })
+  println(try { raise Q(MkTag[4]) } catch { e => e.to_string() })
+}

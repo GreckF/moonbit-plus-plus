@@ -636,7 +636,9 @@ fn elab_match(
           VRigid(x, []) if cxt.bound[x] && !unknown[i] => problem.push(svals[i])
           // a known value (a refined variable): its clauses that cannot
           // match were dropped
-          VLit(_) | VCon(_, _) as w if !unknown[i] => problem.push(w)
+          // (and all those of an error)
+          VLit(_) | VCon(_, _) | VPrim("%raise", _, ..) as w if !unknown[i] =>
+            problem.push(w)
           _ => {
             problem.push(v_var(cc.lvl))
             cc = cc.bind("_", sts[i].1)
@@ -1094,6 +1096,10 @@ fn coverage(
   problem : Array[Val],
   clauses : Array[Clause],
 ) -> Unit raise ElabError {
+  // a match on an error is that error
+  if problem.iter().any(v => is_raise(force(v))) {
+    return
+  }
   let missing : Array[String] = []
   cover(cxt, problem, clauses, missing, 0)
   if missing.length() > 0 {

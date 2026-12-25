@@ -42,6 +42,9 @@ let runtime_src : String =
   #|/// if the program has it (used by the driver of the splices).
   #|let con_makers : Array[(String, Array[Value]) -> Value?] = []
   #|
+  #|/// The fields that `show_value` writes, of the constructors that have others.
+  #|let con_shown : Map[String, Array[Int]] = {}
+  #|
   #|fn con_decode(v : Value) -> (String, Array[Value])? {
   #|  match v {
   #|    VDyn(c, xs) => return Some((c, xs))
@@ -83,6 +86,8 @@ let runtime_src : String =
   #|  PLit(Value)
   #|  /// An erased field: matches without a value.
   #|  PErased
+  #|  /// A proof, which matches: the pattern binds this many variables.
+  #|  PProof(Int)
   #|  /// `S(…S(p))` of a Nat-like datatype: `n >= k` (`n == k` when exact);
   #|  /// its slots are `n - j`, or erased (-1).
   #|  PNat(Int, Bool, Array[Int])
@@ -273,11 +278,17 @@ let runtime_src : String =
   #|        }
   #|        _ => return false
   #|      }
+  #|    PProof(n) => {
+  #|      for _ in 0..<n {
+  #|        out.push(VType)
+  #|      }
+  #|      return true
+  #|    }
   #|    _ => ()
   #|  }
   #|  out.push(v)
   #|  match p {
-  #|    PAny | PErased | PNat(_, _, _) => true
+  #|    PAny | PErased | PNat(_, _, _) | PProof(_) => true
   #|    PCon(c, ps) =>
   #|      match con_name(v) {
   #|        Some(c2) if c2 == c => {
@@ -346,9 +357,17 @@ let runtime_src : String =
   #|    VForeign(_) => "<foreign>"
   #|    _ =>
   #|      match (con_name(v), con_fields(v)) {
-  #|        (Some(c), []) => short_name(c)
-  #|        (Some(c), args) =>
-  #|          short_name(c) + "(" + args.map(show_value).join(", ") + ")"
+  #|        (Some(c), args) => {
+  #|          let args = match con_shown.get(c) {
+  #|            Some(ks) => ks.map(k => args[k])
+  #|            None => args
+  #|          }
+  #|          if args.is_empty() {
+  #|            short_name(c)
+  #|          } else {
+  #|            short_name(c) + "(" + args.map(show_value).join(", ") + ")"
+  #|          }
+  #|        }
   #|        (None, _) => "<value>"
   #|      }
   #|  }

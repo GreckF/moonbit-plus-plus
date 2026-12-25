@@ -55,7 +55,7 @@ of a package share the switches.
 
 A datatype cannot occur to the left of an arrow in the arguments of its constructors, nor as an argument of a
 type that does not use it strictly positively. The same holds for `struct`, `suberror` and the operations of
-effects.
+effects. What the types of the indices and the ends of path constructors mention counts too.
 
 ```text
 enum Bad {
@@ -81,7 +81,8 @@ argument whose declared type is the proposition of the recursion, or is made of 
 `And(Tr, Tr)`), is a part of a proof.
 
 With `cubical`, a part must also have a type that is a datatype in the signature of the function, not a type
-variable: a path between types may say that the type of a part is the type of the whole.
+variable: a path between types may say that the type of a part is the type of the whole. A parameter that the
+definition of a datatype changes (`K[A]` has a field of type `K[(A) -> A]`) counts as a type variable.
 
 Recursion on numbers (`f(n - 1)` with `n : Int`) is not accepted, as an `Int` has no "parts". Use `Nat` or a
 loop, or write `#partial`:

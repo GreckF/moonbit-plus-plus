@@ -432,9 +432,16 @@ fn kan_scrutinee(code : String, k : Int32, cls : Array[@tt.Clause]) -> String {
 ///|
 /// The runtime of cubical type theory with what it uses of the Prelude.
 fn Gen::kan_runtime(self : Gen) -> String {
-  let fiber = self.kan_desc("Fiber")
-  let mk = self.con_code("Fiber::mk", ["p", "q"])
-  let line = self.gid(@tt.prelude_fn("Equiv::from_line"))
+  let (fiber, mk, line) = if @tt.has_equivalences() {
+    (
+      "KData(\{self.kan_desc("Fiber")}, [a, b, f, y])",
+      self.con_code("Fiber::mk", ["p", "q"]),
+      self.gid(@tt.prelude_fn("Equiv::from_line")) + "(l)",
+    )
+  } else {
+    let no = "abort(\"the composition of types needs the equivalences of the Prelude, which this package replaces\")"
+    (no, no, no)
+  }
   (
     $|\{kan_src}
     $|
@@ -442,7 +449,7 @@ fn Gen::kan_runtime(self : Gen) -> String {
     $|
     $|///|
     $|fn kan_fiber(a : Value, b : Value, f : Value, y : Value) -> Value {
-    $|  KData(\{fiber}, [a, b, f, y])
+    $|  \{fiber}
     $|}
     $|
     $|///|
@@ -452,7 +459,7 @@ fn Gen::kan_runtime(self : Gen) -> String {
     $|
     $|///|
     $|fn kan_from_line(l : Value) -> Value raise {
-    $|  \{line}(l)
+    $|  \{line}
     $|}
     $|
   )

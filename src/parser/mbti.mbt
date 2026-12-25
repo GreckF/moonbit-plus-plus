@@ -377,11 +377,15 @@ pub fn decl_bound_names(d : Decl) -> Array[String] {
     | DLimit(_, _, _)
     | DUnfoldAttr(_, _, _) => []
   }
+  // (not the parameters before: `[A, x : A]`)
+  let bound : Array[String] = []
   for b in bs {
     match b.ty {
+      Some(EVar(_, n)) if bound.contains(n) => ()
       Some(t) => add(t, out)
       None => ()
     }
+    bound.push(b.name)
   }
   out
 }

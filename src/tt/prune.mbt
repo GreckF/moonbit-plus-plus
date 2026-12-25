@@ -256,6 +256,13 @@ fn prelude_part(n : String) -> String? {
 let replaced_types : Map[String, Bool] = @percheck.map()
 
 ///|
+/// Does the package keep the equivalences of the Prelude? The composition of
+/// types is made of them.
+pub fn has_equivalences() -> Bool {
+  ["Contr", "Fiber", "Equiv"].iter().all(n => !replaced_types.contains(n))
+}
+
+///|
 /// `what` is about the Prelude's type `n`: not if the package has another.
 fn needs_prelude_type(
   cxt : Cxt,
@@ -270,8 +277,22 @@ fn needs_prelude_type(
 }
 
 ///|
+/// The type or trait whose definition says what `g` is: a constructor, a
+/// field, the access to a supertrait.
+fn part_of(g : String) -> String? {
+  if con_info(g) is Some(ci) {
+    Some(ci.data)
+  } else if g.find("::super$") is Some(k) {
+    Some(g.unsafe_substring(start=0, end=k))
+  } else {
+    struct_field(g).map(x => x.0)
+  }
+}
+
+///|
 /// Remove the globals `removed` and those that mention them, which are added
-/// to it.
+/// to it. A type (or a trait) goes with its constructors and fields: what is
+/// left would not say what it is.
 fn remove_globals(removed : Map[String, Bool]) -> Unit {
   let names : Array[String] = globals.keys().collect()
   // what mentions a removed global, until nothing changes
@@ -280,6 +301,10 @@ fn remove_globals(removed : Map[String, Bool]) -> Unit {
     changed = false
     for g in names {
       if removed.contains(g) {
+        if part_of(g) is Some(d) && !removed.contains(d) {
+          removed.set(d, true)
+          changed = true
+        }
         continue
       }
       let e = globals.get(g).unwrap()

@@ -111,6 +111,8 @@ fn reaches_prim(
 /// effects?
 fn carries_effect(v : Val) -> Bool {
   match v {
+    // (one that the rules of transport made is not looked into)
+    VLam(_, _, _, { body: Native(_), .. }) => true
     VLam(_, _, _, cl) => {
       let used : Map[String, Bool] = Map([])
       collect_globals(cl.body, used)
@@ -118,7 +120,8 @@ fn carries_effect(v : Val) -> Bool {
     }
     VGlobal(n, sp, ..) => reaches_effect(n) || spine_carries(sp)
     VCon(_, sp) => spine_carries(sp)
-    VPrim(n, _, ..) => !is_cubical_prim(n) && reaches_effect(n)
+    VPrim(n, sp, ..) =>
+      (!is_cubical_prim(n) && reaches_effect(n)) || spine_carries(sp)
     _ => false
   }
 }
@@ -330,10 +333,13 @@ fn exec_term(xe : XEnv, t : Tm) -> Val raise ExecStop {
       let row = eval(xe.snapshot(), row)
       let f = exec(xe, f)
       let a = exec(xe, a)
-      if xclo_index(f) is None && known_call(row, f, a) is None {
+      if xclo_index(f) is Some(_) {
+        return xapply(f, a, i)
+      }
+      if known_call(row, f, a) is None {
         raise XStuck
       }
-      xapply(f, a, i)
+      xapply(force(f), a, i)
     }
     LetMut(_, _, v, b) => exec(xe.push(exec(xe, v), true), b)
     Let(_, _, v, b) => {
@@ -709,9 +715,43 @@ fn xapply(fv : Val, av : Val, i : Icit) -> Val raise ExecStop {
 
 ///|
 /// Does `t` have constructs that evaluation cannot handle, only a run (like
-/// `contains_imperative`, but `a; b` and `try` are evaluated)?
+/// `contains_imperative`, but `a; b`, `try` and `raise` are evaluated)?
 fn needs_run(t : Tm) -> Bool {
   has_statements(t, evaluated=true)
+}
+
+///|
+/// Is `v` the value of code that the type checker cannot compute, as it has a
+/// `let mut`, a loop or a `return`? Nothing is known of it, not even that it is
+/// equal to itself: a variable for it stands for itself.
+fn only_runs(v : Val) -> Bool {
+  let go = (sp : Spine) => sp.iter().any(a => only_runs(a.0))
+  match v {
+    VStuck(_, _, _) => true
+    VMatch(_, vs, cls, sp, ..) =>
+      vs.iter().any(only_runs) ||
+      go(sp) ||
+      cls
+      .iter()
+      .any(cl => {
+        tm_has(cl.body, types=false, x => {
+          match x {
+            LetMut(_, _, _, _)
+            | Assign(_, _)
+            | While(_, _, _)
+            | Break
+            | Continue
+            | Return(_)
+            | Defer(_, _) => Some(true)
+            Lam(_, _, _, _) => Some(false)
+            _ => None
+          }
+        })
+      })
+    VGlobal(_, sp, ..) | VPrim(_, sp, ..) | VRigid(_, sp) | VFlex(_, sp) =>
+      go(sp)
+    _ => false
+  }
 }
 
 ///|
