@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-f901beaa.js";
+            window.path_to_searchindex_js = "../searchindex-96e3e325.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -311,8 +311,11 @@ function, so no error can be built in a proof, and errors do not make the logic 
 unification does not infer its implicit arguments as terms that may raise, or a lemma about values
 could be applied to errors; the same goes for implicit arguments that are written. A constructor’s own
 implicit arguments (other than the parameters of its datatype) are values too, as a match takes them
-out. The arguments of types, the parameters of the datatype in a constructor, and the implicit arguments
+out. The implicit arguments of types, the parameters of the datatype in a constructor, and the implicit arguments
 of <code>Id::sym</code>, <code>Id::trans</code>, <code>Id::cong</code> and <code>Id::subst</code> have no such restriction: these hold for every term.</li>
+<li>The explicit arguments of a type propagate errors as those of a function do: <code>D(raise e)</code> is <code>raise e</code> for every
+datatype <code>D</code>. So a value of the type <code>D(f(x))</code> cannot be matched on if <code>f(x)</code> may raise; after <code>let y = f(x)</code>, <code>y</code>
+is a value. An equation is the exception: <code>x === y</code> says that both sides have the same value, or raise the same error.</li>
 <li>A function that returns a proof (a type in <code>Prop</code>) cannot declare <code>raise</code>: proofs are erased at run
 time, and the error would be lost with them.</li>
 <li>The argument of <code>raise</code> is the whole expression: <code>raise Empty === x</code> is <code>raise (Empty === x)</code>; write
