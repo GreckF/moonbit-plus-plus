@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5908ae8e.js";
+            window.path_to_searchindex_js = "../searchindex-c404a5d4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -411,8 +411,8 @@ of the function.</li>
 <li>A <code>try</code> cannot handle errors and <code>ctl</code> operations together; a <code>try … catch</code> (catching errors) and
 <code>defer</code> cannot enclose code that performs <code>ctl</code> operations.</li>
 <li>Functions returning propositions (such as <code>lemma</code>s) have no effects. Nor do the arguments of proofs:
-proofs are erased from the compiled program, and the assignments, errors and operations in them, and
-the calls of functions that write arrays or fields, print or return <code>Unit</code>, would not run. Give the value a name with <code>let</code> first, and pass that to the proof.</li>
+proofs do not run, and the assignments, errors and operations in them, and
+the calls of functions that write arrays or fields, print or return <code>Unit</code>, would be lost. Give the value a name with <code>let</code> first, and pass that to the proof.</li>
 <li>Types cannot perform operations that they do not handle.</li>
 <li>Async functions cannot declare other effects.</li>
 <li>Effects cannot be used across packages.</li>

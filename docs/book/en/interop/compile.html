@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5908ae8e.js";
+            window.path_to_searchindex_js = "../searchindex-c404a5d4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -309,7 +309,7 @@ erased, and the type stays an ordinary enum.</li>
 <li>Propositions, error types, <code>#mbt</code> types and imported types keep their representations.</li>
 <li>Instances for such types (other than <code>Nat</code>) do not become MoonBit <code>impl</code>s, since they are all
 <code>BigInt</code> in MoonBit; code using those instances uses the uniform representation.</li>
-<li>The interpreter does this for <code>Nat</code> only (it does not erase).</li>
+<li>The interpreter does this for <code>Nat</code> only (it erases only proofs).</li>
 </ul>
 <h2 id="uniform-representation"><a class="header" href="#uniform-representation">Uniform representation</a></h2>
 <p>Everything else (type-level computation, GADT refinement, non-<code>#mbt</code> traits, etc.) uses the uniform representation <code>Value</code>. It is

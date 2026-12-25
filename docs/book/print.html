@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-61aa0021.js";
+            window.path_to_searchindex_js = "searchindex-c32da1c5.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-2f7a5de3.js"></script>
@@ -1167,9 +1167,9 @@ lemma and_comm[A : Prop, B : Prop](p : And[A, B]) -&gt; And[B, A] {
 <p>默认没有终止检查和严格正性检查：递归函数和递归证明都直接接受，因此可以“证明”假命题。<a href="#安全模式">安全模式</a>
 打开这些检查。</p>
 <p>命题是证明无关的：同一命题的两个证明相等，证明只能消去到命题，或者在命题是子单例（至多一个
-构造子、字段都是证明，如 <code>===</code>）时消去到任意类型。所以没有值依赖于证明，编译时所有证明都被
-擦除（见<a href="#编译到-moonbit">编译到 MoonBit</a>）。用假证明做的转换（<code>Id::subst</code>）在编译后的
-程序中不会因无限递归而停住，而会在类型不符处报运行时错误。</p>
+构造子、字段都是证明，如 <code>===</code>）时消去到任意类型。所以没有值依赖于证明，所有证明都被擦除：无论用
+<code>moonpp run</code> 还是编译，它们都不运行（见<a href="#编译到-moonbit">编译到 MoonBit</a>）。用假证明做的转换
+（<code>Id::subst</code>）不会因无限递归而停住，而会在类型不符处报运行时错误。</p>
 </blockquote>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="命题相等"><a class="header" href="#命题相等">命题相等</a></h1>
@@ -1704,7 +1704,8 @@ moonbitlang/core/math is a MoonBit package, which has no such checks
 </code></pre>
 <p>常见的原因有三种：接口是旧的，重新生成即可；它提到包的私有类型、函数或 <code>impl</code>，把它们改成公开的；它少了一个是证明的
 参数，因为编译器生成的接口里证明已经擦除，带有这种参数的函数目前不能被其他安全的包使用。提到另一个包的类型时，要
-一起导入那个包，除非那个类型在 <code>Type</code> 中，这时它是抽象类型。</p>
+一起导入那个包，除非那个类型在 <code>Type</code> 中，这时它是抽象类型。两个导入的包给 Prelude 的同一个类型定义了同名的方法时，名字
+不能说明是哪一个，所以也不能使用。</p>
 <p>打开了 <code>cubical</code> 的包与没有打开的包不能互相导入，因为泛等公理与 K 规则矛盾。一起检查的包，用到同一个包时必须是
 同一个版本（目录）。</p>
 <p>需要用到 MoonBit 包时，把证明和算法放在安全的包里，由另一个不安全的包导入它。</p>
@@ -1723,7 +1724,7 @@ moonbitlang/core/math is a MoonBit package, which has no such checks
 <tr><td><a href="#受控展开">受控展开</a></td><td>不影响可靠性。这些检查会看不透明函数的定义</td></tr>
 <tr><td><a href="#trait">trait</a></td><td>允许；<code>impl</code> 之间的递归也要终止。trait 对象在 <code>Type(1)</code> 中</td></tr>
 <tr><td><code>derive</code></td><td>允许；生成的方法若不是结构递归，就当作 <code>#partial</code></td></tr>
-<tr><td><a href="#立方类型论">立方类型论</a></td><td>泛等公理、高阶归纳类型都可用；命题的索引类型必须在 <code>Type</code> 中，<code>Prop</code> 在 <code>Type(1)</code> 中，<a href="#立方类型论"><code>PreType</code></a> 中的类型不能传输，也不能作数据类型的索引</td></tr>
+<tr><td><a href="#立方类型论">立方类型论</a></td><td>泛等公理、高阶归纳类型都可用；数据类型必须在它的索引类型的宇宙中，命题的索引类型必须在 <code>Type</code> 中，<code>Prop</code> 在 <code>Type(1)</code> 中，<a href="#立方类型论"><code>PreType</code></a> 中的类型不能传输，也不能作数据类型的索引</td></tr>
 <tr><td><a href="#集合层面的立方类型论">集合层面</a></td><td>允许；K 规则与没有 <code>Glue</code> 是一致的</td></tr>
 </tbody>
 </table>
@@ -2533,7 +2534,7 @@ lemma all_counts_ok() -&gt; all_counts() === Cons(2, Cons(1, Cons(1, Cons(0, Nil
 处理器。应该把 <code>!E</code> 写进这个函数的类型。</li>
 <li>一个 <code>try</code> 不能同时处理错误和 <code>ctl</code> 操作；<code>try … catch</code>（捕获错误的）和 <code>defer</code> 不能包住执行
 <code>ctl</code> 操作的代码。</li>
-<li>返回命题的函数（如 <code>lemma</code>）不能有效应。证明的参数也不能：证明在编译后被擦除，其中的赋值、错误、操作，以及
+<li>返回命题的函数（如 <code>lemma</code>）不能有效应。证明的参数也不能：证明不运行，其中的赋值、错误、操作，以及
 对写数组或字段、输出、返回 <code>Unit</code> 的函数的调用都不会执行。先用 <code>let</code> 给这个值一个名字，再把名字传给证明。</li>
 <li>类型中不能执行没有处理的操作。</li>
 <li>async 函数不能再声明其他效应。</li>
@@ -3882,7 +3883,7 @@ enum。</li>
 <li>命题、错误类型、<code>#mbt</code> 类型和导入的类型保持原来的表示。</li>
 <li>这样的类型（<code>Nat</code> 除外）的实例不会成为 MoonBit 的 <code>impl</code>，因为它们在 MoonBit 中都是 <code>BigInt</code>；
 用到这些实例的代码使用统一表示。</li>
-<li>解释器只对 <code>Nat</code> 这样做（解释器不做擦除）。</li>
+<li>解释器只对 <code>Nat</code> 这样做（解释器只擦除证明）。</li>
 </ul>
 <h2 id="统一表示"><a class="header" href="#统一表示">统一表示</a></h2>
 <p>其余部分（类型层计算、GADT 细化、非 <code>#mbt</code> 的 trait 等）使用统一值表示 <code>Value</code>。它是运行时

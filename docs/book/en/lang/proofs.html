@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5908ae8e.js";
+            window.path_to_searchindex_js = "../searchindex-c404a5d4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -209,9 +209,9 @@ and recursive proofs are accepted as they are, so false propositions can be “p
 <p>Propositions are proof irrelevant: two proofs of a proposition are equal, and a proof is
 eliminated only into a proposition, or into any type when the proposition is a subsingleton (at
 most one constructor, whose fields are proofs, like <code>===</code>). So no value depends on a proof, and
-all proofs are erased at compile time (see <a href="../interop/compile.html">Compiling to MoonBit</a>). A cast
-with a false proof (<code>Id::subst</code>) does not hang in a compiled program on the infinite recursion;
-it fails at run time where the types do not match.</p>
+all proofs are erased: they do not run, in <code>moonpp run</code> or in a compiled program (see
+<a href="../interop/compile.html">Compiling to MoonBit</a>). A cast with a false proof (<code>Id::subst</code>) does not
+hang on the infinite recursion; it fails at run time where the types do not match.</p>
 </blockquote>
 
                     </main>
