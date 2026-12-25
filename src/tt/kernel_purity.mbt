@@ -156,6 +156,13 @@ let kunknown : Map[String, String] = @percheck.kernel.map()
 let kloose : Map[String, Bool] = @percheck.kernel.map()
 
 ///|
+/// Is `v` an unknown constant for a value without closures? A variable with
+/// this value is like any other.
+fn is_unknown_value(v : Val) -> Bool {
+  v is VGlobal(n, [], ..) && kunknown.contains(n) && !kloose.contains(n)
+}
+
+///|
 /// Does the value of `t` mention a closure whose calls may give different
 /// values?
 fn k_loose(c : Cxt, t : Tm) -> Bool {

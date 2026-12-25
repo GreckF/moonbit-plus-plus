@@ -29,6 +29,9 @@ pub(all) struct Cxt {
   loose : Array[Int32]
   /// The variables that have the values of calls that may raise.
   known : Array[KnownCall]
+  /// The variables that may be errors: those for the indices of the type of
+  /// what a `match` with a `return` clause looks at. (Others have values.)
+  maybe : Array[Int32]
   /// The variables whose values have lambdas that do what their types do not
   /// say (see pure_proofs.mbt).
   acting : Array[Int32]
@@ -82,6 +85,7 @@ pub fn empty_cxt(pos : Pos) -> Cxt {
     names: [],
     loose: [],
     known: [],
+    maybe: [],
     acting: [],
     types: [],
     bound: [],
@@ -144,6 +148,24 @@ fn Cxt::loose_from(self : Cxt, l : Int32) -> Cxt {
 }
 
 ///|
+/// Bind `x`, a variable for the index `v` of a type.
+fn Cxt::bind_index(self : Cxt, x : String, ty : Val, v : Val) -> Cxt {
+  let c = self.bind(x, ty)
+  if may_raise(v) {
+    { ..c, maybe: push1(self.maybe, self.lvl), }
+  } else {
+    c
+  }
+}
+
+///|
+/// Could `v` be an error because of a variable that may be one?
+fn Cxt::maybe_error(self : Cxt, v : Val) -> Bool {
+  !self.maybe.is_empty() &&
+  tm_uses(self.quote(v), self.lvl, l => self.maybe.contains(l))
+}
+
+///|
 /// Bind `x` to a value that is only known when the program runs.
 fn Cxt::bind_loose(self : Cxt, x : String, ty : Val) -> Cxt {
   { ..self.bind(x, ty), loose: push1(self.loose, self.lvl), }
@@ -164,9 +186,18 @@ pub fn Cxt::define_local(self : Cxt, x : String, ty : Val, v : Val) -> Cxt {
 
 ///|
 /// `let x : ty = v`. If `v` is a call that may raise, or that cannot be computed
-/// yet, `x` is a variable; see `KnownCall`.
+/// yet, or an expression with a large value or one that reads an array, `x` is
+/// a variable; see `KnownCall`.
 fn Cxt::define_value(self : Cxt, x : String, ty : Val, v : Val) -> Cxt {
-  if may_raise(v) || (is_stuck_call(v) && !(force(ty) is (VU(_) | VProp))) {
+  if may_raise(v) ||
+    (
+      (
+        is_stuck_call(v) ||
+        is_large(v, self.lvl) ||
+        (v is (VPrim(_, _, ..) | VArrLit(_)) && tm_reads(self.quote(v)))
+      ) &&
+      !(force(ty) is (VU(_) | VProp))
+    ) {
     self.bind(x, ty).know(self.lvl, v)
   } else {
     self.define_local(x, ty, v)
@@ -174,10 +205,24 @@ fn Cxt::define_value(self : Cxt, x : String, ty : Val, v : Val) -> Cxt {
 }
 
 ///|
-/// Is `v` a call whose value depends on what is not known?
+/// Is `v` a call (or a match) whose value depends on what is not known?
 fn is_stuck_call(v : Val) -> Bool {
-  force(v) is (VRigid(_, sp) | VGlobal(_, sp, ..) | VMatch(_, _, _, sp, ..)) &&
-  sp.iter().any(a => a.1 == Expl)
+  match force(v) {
+    v if is_unknown_value(v) => true
+    VRigid(_, sp) | VGlobal(_, sp, ..) => sp.iter().any(a => a.1 == Expl)
+    VPrim(n, sp, ..) if !is_cubical_prim(n) => sp.iter().any(a => a.1 == Expl)
+    VMatch(_, _, _, _, ..) => true
+    _ => false
+  }
+}
+
+///|
+/// Is `v`, under `lvl` variables, the value of an expression that would double
+/// with each `let x2 = x1 * x1 + 1`?
+fn is_large(v : Val, lvl : Int32) -> Bool {
+  v is (VPrim(_, _, ..) | VGlobal(_, _, ..) | VCon(_, _)) &&
+  type_size(v, lvl, 0) > 1000 &&
+  tm_uses(quote(lvl, v), lvl, l => l < lvl)
 }
 
 ///|
@@ -189,26 +234,48 @@ fn Cxt::know(self : Cxt, lvl : Int32, v : Val) -> Cxt {
 
 ///|
 /// `v`, with the variables of `self.known` for the calls that have their
-/// values; `None` if there are none in it.
-fn Cxt::name_known(self : Cxt, v : Val) -> Val? {
+/// values; `None` if there are none in it. With `open`, the calls are looked for
+/// in the definitions of the functions of `v` too.
+fn Cxt::name_known(self : Cxt, v : Val, open~ : Bool = false) -> Val? {
+  let t = if open { quote_open(self.lvl, v, 1) } else { self.quote(v) }
+  if !has_named_call(t) {
+    return None
+  }
   let names : Array[(Tm, Tm)] = []
   let mut found = false
   letrec go = (t : Tm, d : Int32) => {
     let t = tm_map_d(t, d, go)
+    let head = tm_head(t)
     for p in names {
-      if tm_eq(t, shift_tm(p.0, d, 0)) {
+      let other = tm_head(p.0)
+      if !(head is Global(x) && other is Global(y) && x != y) &&
+        !(head is Var(_) && other is Global(_)) &&
+        tm_eq(t, shift_tm(p.0, d, 0)) {
         found = true
         return shift_tm(p.1, d, 0)
       }
     }
     t
   }
-  for k in self.known {
+  // (a call may be part of another one: with and without its name)
+  let calls = self.known.map(k => {
     let call = self.quote(self.eval(shift_tm(k.call, self.lvl - k.at, 0)))
-    names.push((go(call, 0), self.quote(self.env[k.lvl])))
+    (call, self.quote(self.env[k.lvl]))
+  })
+  for p in calls {
+    names.push((go(p.0, 0), p.1))
+  }
+  for k, p in calls {
+    let own = names[k]
+    names[k] = (Global("?"), own.1)
+    let call = go(p.0, 0)
+    names[k] = own
+    if !tm_eq(call, own.0) {
+      names.push((call, p.1))
+    }
   }
   found = false
-  let t = go(self.quote(v), 0)
+  let t = go(t, 0)
   if found {
     Some(self.eval(t))
   } else {
@@ -217,23 +284,75 @@ fn Cxt::name_known(self : Cxt, v : Val) -> Val? {
 }
 
 ///|
+/// What is applied in `t`.
+fn tm_head(t : Tm) -> Tm {
+  match t {
+    App(f, _, _) => tm_head(f)
+    _ => t
+  }
+}
+
+///|
+fn is_data(n : String) -> Bool {
+  globals.get(n) is Some({ kind: GData(_), .. })
+}
+
+///|
+/// Could a part of `t` be a call of `Cxt::known`?
+fn has_named_call(t : Tm) -> Bool {
+  tm_has(t, x => {
+    match x {
+      // (the arguments of `Array[A]`, and of what is not known yet, are
+      // looked at)
+      App(_, _, Expl) if (match tm_head(x) {
+          Global(n) => is_data(n)
+          Meta(_) => true
+          _ => false
+        }) => None
+      App(_, _, Expl) | Match(_, _) => Some(true)
+      Global(n) if kunknown.contains(n) => Some(true)
+      _ => None
+    }
+  })
+}
+
+///|
 /// `v`, with the calls of `self.known` for the variables that have their
 /// values; `None` if there are none in it.
 fn Cxt::expand_known(self : Cxt, v : Val) -> Val? {
   let t = self.quote(v)
-  let env = self.env.copy()
-  let mut found = false
+  if !self.known
+    .iter()
+    .any(k => {
+      self.env[k.lvl] is VRigid(l, []) &&
+      l == k.lvl &&
+      var_exists(t, 0, ix => ix == self.lvl - 1 - k.lvl)
+    }) {
+    return None
+  }
+  let mut env = self.env
   for k in self.known {
     // (not those that a match has given another value)
     if self.env[k.lvl] is VRigid(l, []) && l == k.lvl {
-      env[k.lvl] = eval(env, shift_tm(k.call, self.lvl - k.at, 0))
-      found = found || var_exists(t, 0, ix => ix == self.lvl - 1 - k.lvl)
+      let call = eval(env, shift_tm(k.call, self.lvl - k.at, 0))
+      // (values keep the environments that they were made in)
+      env = env.copy()
+      env[k.lvl] = call
     }
   }
-  if found {
-    Some(eval(env, t))
+  Some(eval(env, t))
+}
+
+///|
+/// `v`, or its constructor, if it is a call whose variable has one now.
+fn Cxt::known_value(self : Cxt, v : Val) -> Val {
+  if !self.known.is_empty() &&
+    is_stuck_call(v) &&
+    self.name_known(v) is Some(w) &&
+    force(w) is (VCon(_, _) | VLit(_) as w) {
+    w
   } else {
-    None
+    v
   }
 }
 
@@ -247,7 +366,12 @@ fn Cxt::unify_known(self : Cxt, a : Val, b : Val) -> Unit raise UnifyError {
     _ => return
   }
   if !self.known.is_empty() {
-    for change in [Cxt::name_known, Cxt::expand_known] {
+    let changes : Array[(Cxt, Val) -> Val?] = [
+      (c, v) => c.name_known(v),
+      Cxt::expand_known,
+      (c, v) => c.name_known(v, open=true),
+    ]
+    for change in changes {
       restore_metas(snap)
       let (a2, b2) = (change(self, a), change(self, b))
       if a2 is None && b2 is None {
@@ -508,6 +632,8 @@ pub(all) enum Refined {
 pub fn Cxt::refine(self : Cxt, eqs0 : Array[(Val, Val)]) -> Refined {
   let eqs = eqs0.copy()
   let mut cur = self
+  // (a value may mention the call that it is the value of)
+  let mut fuel = 100
   while eqs.length() > 0 {
     let (a0, b0) = eqs.remove(0)
     let a = force(cur.subst(a0))
@@ -515,10 +641,23 @@ pub fn Cxt::refine(self : Cxt, eqs0 : Array[(Val, Val)]) -> Refined {
     match (a, b) {
       (VRigid(x, []), VRigid(y, [])) if x == y => continue
       (VRigid(x, []), VRigid(y, [])) if cur.bound[x] && cur.bound[y] =>
-        cur = if x > y { cur.define_var(x, b) } else { cur.define_var(y, a) }
+        // (what is said of a value is not said of an error)
+        cur = if cur.maybe.contains(x) == cur.maybe.contains(y) {
+          if x > y {
+            cur.define_var(x, b)
+          } else {
+            cur.define_var(y, a)
+          }
+        } else if cur.maybe.contains(x) {
+          cur.define_var(x, b)
+        } else {
+          cur.define_var(y, a)
+        }
       (VRigid(x, []), other) | (other, VRigid(x, [])) if cur.bound[x] =>
         if occurs(cur.lvl, x, other) {
-          if other is VCon(_, _) && rigid_below(x, other) {
+          if other is VCon(_, _) &&
+            rigid_below(x, other) &&
+            !cur.maybe.contains(x) {
             return RConflict
           }
           // (proofs are equal, whatever they are)
@@ -526,10 +665,11 @@ pub fn Cxt::refine(self : Cxt, eqs0 : Array[(Val, Val)]) -> Refined {
             continue
           }
           return RStuck("cyclic equation")
-        } else if is_raise(other) {
+        } else if is_raise(other) && !cur.maybe.contains(x) {
           // a variable has a value
           return RConflict
-        } else if !cubical() && may_raise(other) {
+        } else if is_unknown_value(other) ||
+          (!cubical() && may_raise(other) && !is_raise(other)) {
           cur = cur.know(x, other)
         } else if cur.type_mentions(x, other) {
           // the types of the variables of `other` would mention what they
@@ -583,10 +723,22 @@ pub fn Cxt::refine(self : Cxt, eqs0 : Array[(Val, Val)]) -> Refined {
       (VPrim("%raise", [(e1, _), ..], ..), VPrim("%raise", [(e2, _), ..], ..)) =>
         eqs.push((e1, e2))
       (VPrim("%raise", _, ..), VLit(_) | VCon(_, _))
-      | (VLit(_) | VCon(_, _), VPrim("%raise", _, ..)) => return RConflict
+      | (VLit(_) | VCon(_, _), VPrim("%raise", _, ..)) =>
+        if cur.maybe_error(a) || cur.maybe_error(b) {
+          return RStuck(cur.show(a) + " = " + cur.show(b))
+        } else {
+          return RConflict
+        }
       _ =>
         if !cur.try_unify(a, b) {
-          return RStuck(cur.show(a) + " = " + cur.show(b))
+          // a variable for one of the calls may have a value now
+          match (cur.name_known(a), cur.name_known(b)) {
+            (a2, b2) if fuel > 0 && (a2 is Some(_) || b2 is Some(_)) => {
+              fuel = fuel - 1
+              eqs.push((a2.unwrap_or(a), b2.unwrap_or(b)))
+            }
+            _ => return RStuck(cur.show(a) + " = " + cur.show(b))
+          }
         }
     }
   }

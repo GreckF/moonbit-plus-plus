@@ -1,0 +1,43 @@
+// Implicit arguments whose values were read from an array or a field: the
+// value is the one that was read.
+
+enum W(n : Int) {
+  W(Bool)
+}
+
+struct Box {
+  mut c : Int
+}
+
+fn mkw(n : Int) -> W(n) {
+  W::W(true)
+}
+
+fn[n : Int] ix(w : W(n)) -> Int {
+  n
+}
+
+fn first(xs : Array[Int]) -> Int {
+  xs[0]
+}
+
+fn main {
+  let xs = [1]
+  let a = xs[0] + 1
+  xs[0] = 5
+  let b = xs[0] + 1
+  println(ix(mkw(a)))
+  println(ix(mkw(b)))
+  let c = first(xs)
+  let v = mkw(c)
+  xs[0] = 7
+  println(ix(mkw(c)))
+  println(ix(v))
+  println(ix(mkw(first(xs))))
+  let o : Box = { c: 1 }
+  let d = o.c + 1
+  o.c = 5
+  let e = o.c + 1
+  println(ix(mkw(d)))
+  println(ix(mkw(e)))
+}

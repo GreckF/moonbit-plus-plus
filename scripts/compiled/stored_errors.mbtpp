@@ -1,0 +1,45 @@
+#extension(safe, cubical)
+// An error of a transported function is thrown, not stored.
+
+suberror Ez {
+  Ez(Int)
+}
+
+struct Box {
+  mut c : Int
+}
+
+fn rs(x : Int) -> Int raise Ez {
+  if x > 2 {
+    raise Ez(x)
+  } else {
+    x
+  }
+}
+
+fn tr(f : (Int) -> Int raise Ez) -> ((Int) -> Int raise Ez) {
+  transp((_) => (Int) -> Int raise Ez, i0, f)
+}
+
+fn attempt(body : () -> Unit raise Ez) -> Unit {
+  try {
+    body()
+    println("done")
+  } catch {
+    Ez(k) => println("error \{k}")
+  }
+}
+
+fn main {
+  let xs = [0]
+  attempt(() => { xs[0] = tr(rs)(1) })
+  attempt(() => { xs[0] = tr(rs)(3) })
+  attempt(() => xs.push(tr(rs)(4)))
+  attempt(() => ignore(Array::make(2, tr(rs)(5))))
+  attempt(() => ignore([1, tr(rs)(6)]))
+  println(xs[0])
+  println(xs.length())
+  let o : Box = { c: 0 }
+  attempt(() => { o.c = tr(rs)(7) })
+  println(o.c)
+}

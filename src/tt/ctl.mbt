@@ -846,6 +846,7 @@ fn m_tr(t : Tm, vars : Bool, muts : Array[Int32]) -> Tm {
         Match(vs, cls2)
       })
     App(_, _, _) => seq_call(t, vars, muts, h => h, pure_tm)
+    ArrayLit(es) => seq_tr(es, vars, muts, (vs, _) => pure_tm(ArrayLit(vs)))
     Raise(v) =>
       bind_tm(m_tr(v, vars, muts), Lam("v", Expl, true, Raise(Var(0))), muts)
     Try(_, _) | Defer(_, _) => {
@@ -854,7 +855,13 @@ fn m_tr(t : Tm, vars : Bool, muts : Array[Int32]) -> Tm {
       )
       pure_tm(lower(t, vars))
     }
-    _ => pure_tm(lower(t, vars))
+    // (the others are direct)
+    _ => {
+      ctl_error.val = Some(
+        "internal error: a `ctl` operation is not translated",
+      )
+      pure_tm(lower(t, vars))
+    }
   }
 }
 

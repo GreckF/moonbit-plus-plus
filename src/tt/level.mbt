@@ -279,7 +279,7 @@ fn note_levels(
     Some(i) => {
       let d = what.unsafe_substring(start=0, end=i)
       if globals.get(d) is Some({ kind: GData(_), .. }) &&
-        !(globals.get(what) is Some({ kind: GFunc(_, _, _), .. })) {
+        !(globals.get(what) is Some({ kind: GFunc(_, _, _) | GPrim(_, _), .. })) {
         d
       } else {
         what

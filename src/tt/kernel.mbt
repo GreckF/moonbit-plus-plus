@@ -97,7 +97,7 @@ fn level_free(n : String, visiting : Map[String, Bool]) -> Bool {
     }
   }
   match elab_globals.get(n) {
-    Some({ kind: GFunc(_, _, _), .. } as g) =>
+    Some({ kind: GFunc(_, _, _) | GPrim(_, _), .. } as g) =>
       match raw_body(n) {
         Some(b) => scan(b)
         // (of another package: the types that it gives may be universes)

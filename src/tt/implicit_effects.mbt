@@ -10,11 +10,18 @@
 
 ///|
 /// A variable whose value is computed by calls: its level and its value, a
-/// term over the variables before it. `stage`: see staging.mbt.
+/// term over the variables before it (also with its first function unfolded).
+/// `stage`: see staging.mbt.
 priv struct NamedValue {
   lvl : Int32
-  value : Tm
+  values : Array[Tm]
   stage : Int32
+}
+
+///|
+/// Is `t`, under `lvl` variables, the value of this variable?
+fn NamedValue::has_value(self : NamedValue, t : Tm, lvl : Int32) -> Bool {
+  self.values.iter().any(v => tm_eq(t, shift_tm(v, lvl - self.lvl, 0)))
 }
 
 ///|
@@ -23,6 +30,9 @@ priv struct Names {
   /// Their values, as far as they are known.
   env : Env
   named : Array[NamedValue]
+  /// What was computed before, and the number of variables there (in safe
+  /// mode).
+  done : Array[(Int32, Tm)]
   /// The levels of the `let mut` variables.
   muts : Array[Int32]
   stage : Int32
@@ -65,13 +75,21 @@ fn Names::with_values(
 ) -> Names {
   let env = self.env.copy()
   let named = self.named.copy()
+  let done = self.done.copy()
   for v in vs {
     let lvl = env.length()
+    if is_large(v, lvl) {
+      env.push(v_var(lvl))
+      continue
+    }
     let value = quote(lvl, v)
     if var_exists(value, 0, ix => self.muts.contains(lvl - 1 - ix)) {
       // (the variable keeps the value that this has now)
       env.push(v_var(lvl))
       continue
+    }
+    if checks.val.purity && has_call(value) {
+      done.push((lvl, value))
     }
     // (an error is not the value of a variable, nor has another name for a
     // variable a value of its own)
@@ -79,16 +97,19 @@ fn Names::with_values(
       has_call(value) &&
       !named
       .iter()
-      .any(x => {
-        x.stage == self.stage &&
-        renames &&
-        tm_eq(value, shift_tm(x.value, lvl - x.lvl, 0))
-      }) {
-      named.push({ lvl, value, stage: self.stage, })
+      .any(x => x.stage == self.stage && renames && x.has_value(value, lvl)) {
+      let values = [value]
+      if v is VGlobal(_, _, ..) {
+        let open = quote(lvl, force(v))
+        if has_call(open) && !tm_eq(open, value) {
+          values.push(open)
+        }
+      }
+      named.push({ lvl, values, stage: self.stage, })
     }
     env.push(v)
   }
-  { ..self, env, named, }
+  { ..self, env, named, done, }
 }
 
 ///|
@@ -102,9 +123,12 @@ fn Names::name_calls(
   d~ : Int32 = 0,
 ) -> Tm {
   let lvl = self.lvl() + d
-  let same = self.named.filter(x => {
-    x.stage == self.stage && tm_eq(t, shift_tm(x.value, lvl - x.lvl, 0))
-  })
+  // (what an array has may have changed since the variable got its value)
+  let same = if !checks.val.purity && !self.named.is_empty() && tm_reads(t) {
+    []
+  } else {
+    self.named.filter(x => x.stage == self.stage && x.has_value(t, lvl))
+  }
   match same {
     [] => tm_map_d(t, d, (x, d) => self.name_calls(x, written, d~))
     // (which one it was is not known: if the call does something, that is an
@@ -188,7 +212,7 @@ fn name_implicits(t : Tm, names : Names, left : Array[Tm]) -> Tm {
     App(_, _, _) => {
       let (h, args) = flatten_app(t)
       // what the explicit arguments compute, with the names of the program
-      let nothing = Names::{ env: [], named: [], muts: [], stage: 0, }.bind(
+      let nothing = Names::{ env: [], named: [], done: [], muts: [], stage: 0, }.bind(
         names.lvl(),
       )
       let written = if args.iter().any(a => a.1 == Impl && has_call(a.0)) {
@@ -215,7 +239,19 @@ fn name_implicits(t : Tm, names : Names, left : Array[Tm]) -> Tm {
                 a.0
               } else {
                 let x = names.name(a.0, written)
-                if tm_acts(x, names.env) || repeats(x, written) {
+                if tm_acts(x, names.env) ||
+                  (
+                    !takes_type(h, k) &&
+                    repeats(
+                      x,
+                      [
+                        ..written,
+                        ..names.done.map(w => {
+                          shift_tm(w.1, names.lvl() - w.0, 0)
+                        }),
+                      ],
+                    )
+                  ) {
                   left.push(x)
                 }
                 x
@@ -251,18 +287,61 @@ fn has_call(t : Tm) -> Bool {
 }
 
 ///|
-/// Does `t` have a call of a function that is not known (a parameter, a field
-/// of a record) that is also in `written`?
-fn repeats(t : Tm, written : Array[Tm]) -> Bool {
+/// Is the parameter `k` of the function `h` a type? Types are not computed.
+fn takes_type(h : Tm, k : Int32) -> Bool {
+  h is Global(n) &&
+  globals.get(n) is Some(g) &&
+  tm_result(g.ty, k) is Some(Pi(_, _, _, U(_) | PropU, _))
+}
+
+///|
+/// Does `t` have a call of a function that is not known (a parameter; in safe
+/// mode, also a field of a record or a method of an instance that is given)
+/// that is also in one of `done`, what the program computes?
+fn repeats(t : Tm, done : Array[Tm]) -> Bool {
   letrec go = (x : Tm, d : Int32) => {
-    (
-      x is App(_, _, Expl) &&
-      flatten_app(x).0 is (Var(_) | Match(_, _)) &&
-      written.iter().any(w => is_written(x, w, d))
-    ) ||
+    match x {
+      Lam(_, _, _, _) => return false
+      App(_, _, Expl) => {
+        let (h, args) = flatten_app(x)
+        let unknown = match h {
+          Global(n) if is_type_former(n) => return false
+          Global(n) =>
+            if !checks.val.purity {
+              false
+            } else if args.iter().any(a => a.1 == Inst) {
+              args.iter().any(a => a.1 == Inst && var_exists(a.0, 0, _ => true))
+            } else {
+              con_info(n) is None && args.length() > global_arity(n)
+            }
+          Var(_) | Match(_, _) => true
+          _ => false
+        }
+        if unknown && done.iter().any(w => is_written(x, w, d)) {
+          return true
+        }
+      }
+      _ => ()
+    }
     tm_any(x, d, types=false, go)
   }
   go(t, 0)
+}
+
+///|
+/// Does computing `t` read what a program can change (or make an array)?
+fn tm_reads(t : Tm) -> Bool {
+  tm_has(t, types=false, x => {
+    match x {
+      Lam(_, _, _, _) => Some(false)
+      Global(n) if reads_state(n) ||
+        globals.get(n)
+        is Some({ kind: GPrim("%array_new" | "%array_make", _), .. }) =>
+        Some(true)
+      ArrayLit(_) => Some(true)
+      _ => None
+    }
+  })
 }
 
 ///|
@@ -337,7 +416,7 @@ fn methods_act(t : Tm) -> Bool {
 /// Name the calls in the implicit arguments of the package. (`lenient`: errors
 /// are not reported.)
 fn name_all_implicits(lenient : Bool) -> Unit raise ElabError {
-  let top : Names = { env: [], named: [], muts: [], stage: 0, }
+  let top : Names = { env: [], named: [], done: [], muts: [], stage: 0, }
   let named = (b : Tm) => {
     if tm_has(b, types=false, x => {
         if x is App(_, a, Impl) && has_call(a) {

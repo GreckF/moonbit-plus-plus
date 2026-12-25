@@ -67,6 +67,14 @@ fn run_prim(p : String, sp : Spine) -> Val? {
       _ => None
     }
   }
+  // (an error is not stored: `raised_arg` sees those before the last argument)
+  if p is ("%array_make" | "%array_set" | "%array_push") &&
+    args.last() is Some(a) {
+    let v = force(a)
+    if is_raised(v) {
+      return Some(v)
+    }
+  }
   match (p, args.length()) {
     ("%array_new", _) => Some(VArrLit([]))
     ("%array_make", 2) =>

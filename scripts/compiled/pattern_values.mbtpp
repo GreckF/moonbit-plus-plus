@@ -1,0 +1,90 @@
+#extension(safe)
+// Variables of patterns for what is only known when the program runs.
+
+let count : Array[Int] = [0]
+
+fn flip(_ : Int) -> Bool {
+  count[0] = count[0] + 1
+  println("flip")
+  count[0] % 2 == 1
+}
+
+fn tick(x : Int) -> Int {
+  count[0] = count[0] + x
+  count[0]
+}
+
+fn ap(f : (Int) -> Int, x : Int) -> Int {
+  f(x)
+}
+
+trait Coin {
+  toss(Self) -> Bool
+}
+
+impl Coin for Int with toss(x) {
+  flip(x)
+}
+
+struct Runner {
+  run : (Int) -> Bool
+}
+
+enum W(b : Bool) {
+  W(Bool)
+}
+
+fn mkw(b : Bool) -> W(b) {
+  W::W(true)
+}
+
+fn[b : Bool] ix(w : W(b)) -> Bool {
+  b
+}
+
+fn[T : Type] idt(x : T) -> T {
+  x
+}
+
+fn as_pattern(i : Int) -> Bool {
+  match flip(i) {
+    true as a => ix(mkw(a))
+    false as a => ix(mkw(a))
+  }
+}
+
+fn unfolded(r : Runner) -> Bool {
+  match Some(idt((r.run)(1))) {
+    Some(a) => ix(mkw(a))
+    None => false
+  }
+}
+
+fn method(i : Int) -> Bool {
+  match Some(i.toss()) {
+    Some(a) => ix(mkw(a))
+    None => false
+  }
+}
+
+fn tuple(i : Int) -> Int {
+  let (a, b) = (flip(i), 3)
+  match a {
+    true => match a {
+      true => b
+      false => 0
+    }
+    false => 1
+  }
+}
+
+fn main {
+  println(as_pattern(1))
+  println(as_pattern(1))
+  println(unfolded({ run: flip }))
+  println(method(1))
+  println(tuple(1))
+  println(tuple(1))
+  println(match Some(ap(tick, 2)) { Some(v) => v; None => 5 })
+  println(match Cons(1.toss(), Nil).map((a : Bool) => "x") { Cons(s, _) => s; Nil => "" })
+}

@@ -2400,9 +2400,8 @@ test "safe, attack: `Error` in types whose definition is not known" {
       ),
     ),
     content=(
-      #|t.mbtpp:8:129: error: type mismatch
-      #|  expected: R(up(r)) === @lib.get(r, up(r))
-      #|  actual:   R(up(r)) === @lib.get(@lib.mk((x0) => R(x0)), up(r))
+      #|t.mbtpp:2:14: error: E is not strictly positive: the constructor E takes Error in a type of another package whose definition is not known, and Error contains E
+      #|hint: this is an error because of #extension(safe)
     ),
   )
 }
@@ -4423,6 +4422,156 @@ test "safe: imported functions that raise" {
       #|t.mbtpp:3:43: error: type mismatch
       #|  expected: k(@geo.pr(x)) === 1
       #|  actual:   ?863(x) === ?863(x)
+    ),
+  )
+}
+
+///|
+/// They are primitives here, and what is asked of the functions of the package
+/// must be asked of them: do they hide `Error`, call the methods of an unknown
+/// instance, or give a type?
+test "safe, attack: functions of other packages are functions" {
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub fn fam(n : Nat) -> Type
+            #|
+            #|pub fn mk(q : (Error) -> Prop) -> fam(0)
+            #|
+            #|pub fn get(t : fam(0), e : Error) -> Prop
+            #|
+            #|pub fn get_mk(q : (Error) -> Prop, e : Error) -> get(mk(q), e) === q(e)
+          ),
+          (
+            #|struct T0 { q : (Error) -> Prop }
+            #|pub fn fam(n : Nat) -> Type { T0 }
+            #|pub fn mk(q : (Error) -> Prop) -> fam(0) { { q, } }
+            #|pub fn get(t : fam(0), e : Error) -> Prop { (t.q)(e) }
+            #|pub lemma get_mk(q : (Error) -> Prop, e : Error) -> get(mk(q), e) === q(e) { Refl }
+          ),
+        ),
+      ],
+      (
+        #|suberror E { E(@geo.fam(0)) }
+        #|fn up(t : @geo.fam(0)) -> Error { try { raise E(t) } catch { e => e } }
+        #|enum R(e : Error) : Prop { MkR(t : @geo.fam(0), h : e === up(t), n : (@geo.get(t, e)) -> False) }
+        #|lemma cast(A : Prop, B : Prop, e : A === B, a : A) -> B { match e { Refl => a } }
+        #|lemma inj(r : @geo.fam(0), t : @geo.fam(0), h : up(r) === up(t)) -> r === t { match h { Refl => Refl } }
+        #|lemma step(r : @geo.fam(0), q : R(up(r)) === @geo.get(r, up(r)), t : @geo.fam(0), h : r === t) -> R(up(r)) === @geo.get(t, up(r)) { match h { Refl => q } }
+        #|lemma no(r : @geo.fam(0), q : R(up(r)) === @geo.get(r, up(r)), y : R(up(r))) -> False { match y { MkR(t, h, n) => n(cast(R(up(r)), @geo.get(t, up(r)), step(r, q, t, inj(r, t, h)), y)) } }
+        #|lemma yes(r : @geo.fam(0), q : R(up(r)) === @geo.get(r, up(r))) -> R(up(r)) { MkR(r, Refl, (g) => no(r, q, cast(@geo.get(r, up(r)), R(up(r)), q.sym(), g))) }
+        #|lemma bad0(r : @geo.fam(0), q : R(up(r)) === @geo.get(r, up(r))) -> False { no(r, q, yes(r, q)) }
+        #|lemma bad() -> False { bad0(@geo.mk((e) => R(e)), @geo.get_mk((e) => R(e), up(@geo.mk((e) => R(e)))).sym()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:14: error: E is not strictly positive: the constructor E takes Error in a type of another package whose definition is not known, and Error contains E
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(open) trait T { f(Self) -> Bool }
+            #|
+            #|pub fn[X : T] h(x : X) -> Bool
+          ),
+          (
+            #|pub(open) trait T { f(Self) -> Bool }
+            #|pub fn[X : T] h(x : X) -> Bool { T::f(x) }
+          ),
+        ),
+      ],
+      (
+        #|let c : Array[Bool] = [true]
+        #|#mbt
+        #|enum W { W }
+        #|impl @geo.T for W with f(x) { c[0] = !c[0]; c[0] }
+        #|fn same(y : Bool, z : Bool, p : y === z) -> Int { match (y, z, p) { (true, true, _) => 1; (false, false, _) => 2 } }
+        #|fn[X : @geo.T] g(x : X) -> Int { let y = @geo.h(x); let z = @geo.h(x); same(y, z, Refl) }
+        #|fn main { println(g(W)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:1: error: in g: type mismatch
+      #|  expected: y === z
+      #|  actual:   y === y
+      #|hint: `y`, `z` are only known when the program runs, so types have no equation about them
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub(open) trait T { f(Self) -> Bool }
+          ),
+          (
+            #|pub(open) trait T { f(Self) -> Bool }
+          ),
+        ),
+      ],
+      (
+        #|let c : Array[Bool] = [true]
+        #|#mbt
+        #|enum W { W }
+        #|impl @geo.T for W with f(x) { c[0] = !c[0]; c[0] }
+        #|fn[X : @geo.T] h(x : X) -> Bool { @geo.T::f(x) }
+        #|fn same(y : Bool, z : Bool, p : y === z) -> Int { match (y, z, p) { (true, true, _) => 1; (false, false, _) => 2 } }
+        #|fn[X : @geo.T] g(x : X) -> Int { let y = h(x); let z = h(x); same(y, z, Refl) }
+        #|fn main { println(g(W)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:1: error: in g: type mismatch
+      #|  expected: y === z
+      #|  actual:   y === y
+      #|hint: `y`, `z` are only known when the program runs, so types have no equation about them
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "geo",
+          (
+            #|package "u/geo"
+            #|
+            #|pub struct Ro { v : Nat }
+            #|
+            #|pub fn mk(v : Nat) -> Ro
+            #|
+            #|pub fn F(r : Ro) -> Type
+          ),
+          (
+            #|pub struct Ro { v : Nat }
+            #|pub fn mk(v : Nat) -> Ro { { v, } }
+            #|pub fn F(r : Ro) -> Type { match r.v { Z => Nat; _ => Bool } }
+          ),
+        ),
+      ],
+      (
+        #|fn[A] id(x : A) -> A { x }
+        #|fn g(x : @geo.F({ v: 0 })) -> @geo.F({ v: 0 }) { id(x) }
+      ),
+    ),
+    content=(
+      #|ok
     ),
   )
 }

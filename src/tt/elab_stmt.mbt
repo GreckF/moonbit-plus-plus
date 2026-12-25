@@ -546,8 +546,11 @@ fn check_let(
   let lambdas = lambda_effects.length()
   let (t, a) = match ty {
     Some(ty) => {
-      let a = c.eval(check_type(c, ty))
-      (check(c, e, a), a)
+      let at = check_type(c, ty)
+      let a = c.eval(at)
+      let t = check(c, e, a)
+      // (the proof is of what is written, whether or not it is used: `k_let`)
+      (if is_prop_head(at) { k_mark("%ann", at, t) } else { t }, a)
     }
     None => infer_ins(c, e)
   }

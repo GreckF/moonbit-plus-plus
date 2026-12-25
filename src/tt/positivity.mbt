@@ -101,7 +101,11 @@ fn OccWalk::walk(self : OccWalk, lvl : Int32, v : Val, why : String) -> Unit {
     // nor are the type and the ends of a path part of it
     VPrim("%papp" | "%plam", [_, _, _, .. sp], ..) =>
       all(sp.to_owned(), "in a term")
-    VPrim(n, sp, ..) => all(sp, "as an argument of " + short_name(n))
+    // (a function of another package is a primitive)
+    VPrim(n, sp, ..) => {
+      all(sp, "as an argument of " + short_name(n))
+      self.function(n)
+    }
     VGlobal(f, sp, ..) => {
       all(sp, "as an argument of " + short_name(f) + ", which is not computed")
       self.function(f)

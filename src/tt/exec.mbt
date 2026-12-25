@@ -218,6 +218,9 @@ fn is_left(v : Val) -> Bool {
           (cubical() || !p.has_prefix("@mbt:"))
         _ => false
       }
+    // (a call of a function that transport made, whose body cannot be run)
+    VStuck(_, _, _) | VMatch(_, _, _, _, ..) =>
+      unfold_everything.val && !only_mentioned.val
     _ => false
   }
 }

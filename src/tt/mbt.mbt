@@ -395,7 +395,7 @@ fn check_constructed() -> Unit raise ElabError {
 fn is_type_former(d : String) -> Bool {
   match globals.get(d) {
     Some({ kind: GData(_), .. }) => true
-    Some({ kind: GFunc(_, _, k), ty, .. }) => ends_in_type(ty, k)
+    Some({ kind: GFunc(_, _, k) | GPrim(_, k), ty, .. }) => ends_in_type(ty, k)
     _ => false
   }
 }

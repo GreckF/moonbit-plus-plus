@@ -388,9 +388,7 @@ fn k_let(
   })
   let value = k_value(c, v, ty, run)
   // (as the elaborator does, a match on it says what it is)
-  let c2 = if only_runs(value) ||
-    raises(value) ||
-    (value is VGlobal(n, [], ..) && kunknown.contains(n) && !kloose.contains(n)) {
+  let c2 = if only_runs(value) || raises(value) || is_unknown_value(value) {
     c.bind_loose(x, ty)
   } else {
     c.define_value(x, ty, value)
@@ -988,7 +986,13 @@ fn k_match(
   let sts = ss.map(s => {
     let ((s, ty), run) = k_running(() => k_infer(c, s))
     let v = k_value(c, s, ty, run)
-    svals.push(if only_runs(v) { k_new_unknown(c, s, ty) } else { v })
+    svals.push(
+      if only_runs(v) {
+        k_new_unknown(c, s, ty)
+      } else {
+        c.known_value(v)
+      },
+    )
     (s, ty)
   })
   let patterns = (cl : Clause) => {
@@ -1110,7 +1114,7 @@ fn k_motive(c : Cxt, m : Tm, t : Tm) -> (Tm, Val) raise ElabError {
     } else {
       guard r is Lam(x, _, _, b) else { break }
       let v = v_var(cm.lvl)
-      cm = cm.bind(x, dom)
+      cm = cm.bind_index(x, dom, sp[k].0)
       tsp.push((v, i))
       dty = inst(cl, v)
       r = b
@@ -1122,6 +1126,10 @@ fn k_motive(c : Cxt, m : Tm, t : Tm) -> (Tm, Val) raise ElabError {
   k_no_pre_match(c, cls, () => rs)
   let idx = sp[np:].to_owned().map(x => x.0)
   let res = eval([..c.env, ..idx, sval], r)
+  if !cm.maybe.is_empty() {
+    // (`r` was checked for the values of the variables)
+    ignore(k_sort(c, c.quote(res)))
+  }
   let out : Array[Clause] = []
   for cl in cls {
     let p = k_pat_of(c, cl.pats[0], a, sval, refine=false)
@@ -1183,7 +1191,7 @@ fn k_pat(
   let ty = force(cxt.subst(ty0))
   let simple = (x : String) => {
     let c2 = match scrut {
-      Some(v) => cxt.define_local(x, ty, v)
+      Some(v) => cxt.define_value(x, ty, v)
       None => cxt.bind(x, ty)
     }
     { cxt: c2, pat: p, slot: cxt.lvl, conflict: false, ret_ty: None, }
@@ -1202,6 +1210,7 @@ fn k_pat(
       k_unify(cxt, ty, lit_type(l))
       let out = simple("_")
       let v = match scrut {
+        Some(v) if refine_scrut && is_unknown_value(v) => Some(v_var(out.slot))
         Some(v) if refine_scrut && !is_mut_var(out.cxt, v) => Some(v)
         Some(_) => None
         None => Some(v_var(out.slot))

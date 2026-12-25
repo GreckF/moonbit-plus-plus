@@ -870,6 +870,9 @@ fn unify_rows(ts : LTypes, r1 : Val, r2 : Val) -> Unit raise UnifyError {
       (VData("%RowNil", _), VRigid(_, _))
       | (VRigid(_, _), VData("%RowNil", _)) =>
         raise UnifyError("different effects")
+      // (a tail that is not a row: `unify` would come back here)
+      (VData("%RowNil", _), t) | (t, VData("%RowNil", _)) if !(t is VFlex(_, _)) =>
+        raise UnifyError("different effects")
       _ => unify(ts, tail1, tail2)
     }
   } else if left1.length() == 0 && tail1 is VFlex(_, _) {

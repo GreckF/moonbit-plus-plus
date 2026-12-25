@@ -37,7 +37,7 @@ fn check_pat(
   let ty = force(cxt.subst(ty0))
   let simple = (x : String, cp : CPat) => {
     let c2 = match scrut {
-      Some(v) => cxt.define_local(x, ty, v)
+      Some(v) => cxt.define_value(x, ty, v)
       None => cxt.bind(x, ty)
     }
     { cxt: c2, pat: cp, slot: cxt.lvl, conflict: false, ret_ty: None, }
@@ -480,7 +480,7 @@ fn elab_match(
       // the instances of the scrutinees (`DecEq::deq(c, c)`), so that they
       // are found in the goal
       solve_pending(false)
-      let svals = sts.map(x => cxt.eval(x.0))
+      let svals = sts.map(x => cxt.known_value(cxt.eval(x.0)))
       // what is only known when the program runs is matched once: the goal
       // and the other scrutinees say nothing about it
       let unknown = sts.mapi((i, x) => {
@@ -737,7 +737,7 @@ fn elab_match_ret(
           dty = inst(cl, sp[k].0)
         } else {
           let v = v_var(cm.lvl)
-          cm = cm.bind(names[k - np], dom)
+          cm = cm.bind_index(names[k - np], dom, sp[k].0)
           tsp.push((v, i))
           dty = inst(cl, v)
         }
@@ -791,7 +791,7 @@ fn elab_match_ret(
           dty = inst(cl, sp[k].0)
         } else {
           let v = v_var(cc.lvl)
-          cc = cc.bind("_", dom)
+          cc = cc.bind_index("_", dom, sp[k].0)
           gsp.push((v, i))
           dty = inst(cl, v)
         }
@@ -1008,6 +1008,7 @@ fn impossible(cxt : Cxt, depth : Int32) -> Bool raise ElabError {
   }
   for l = 0; l < cxt.lvl; l = l + 1 {
     guard cxt.bound[l] &&
+      !cxt.maybe.contains(l) &&
       force(cxt.subst(cxt.types[l])) is VData(d, _) &&
       data_info(d) is Some(di) &&
       di.nindices > 0 &&
@@ -1027,7 +1028,7 @@ fn impossible(cxt : Cxt, depth : Int32) -> Bool raise ElabError {
 /// `Fin(0)`)? Then the context is contradictory.
 fn has_empty_var(cxt : Cxt) -> Bool raise ElabError {
   for l = 0; l < cxt.lvl; l = l + 1 {
-    if cxt.bound[l] {
+    if cxt.bound[l] && !cxt.maybe.contains(l) {
       match force(cxt.subst(cxt.types[l])) {
         VData(d, sp) if d != "Bool" =>
           match split_var(cxt, l) {
@@ -1051,6 +1052,11 @@ fn has_empty_var(cxt : Cxt) -> Bool raise ElabError {
 fn empty_without_k(cxt : Cxt, d : String, sp : Spine) -> Bool raise ElabError {
   guard data_info(d) is Some(di) else { return false }
   let own = global_entry(cxt, d).ty
+  // (a variable for a call may have a value now)
+  let sp = match cxt.name_known(VData(d, sp)) {
+    Some(VData(_, sp)) => sp
+    _ => sp
+  }
   di.cons
   .iter()
   .all(c => {

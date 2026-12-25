@@ -442,7 +442,7 @@ fn calls_open_instance(
   }
   // (types and constructors do not call them)
   call &&
-  globals.get(n) is Some({ kind: GFunc(_, _, _), .. } as g) &&
+  globals.get(n) is Some({ kind: GFunc(_, _, _) | GPrim(_, _), .. } as g) &&
   ({
     let mut ty = force(strip_raises(g.vty))
     let mut lvl = 2000000
@@ -493,6 +493,14 @@ fn runs_unknown(cxt : Cxt, t : Tm) -> Bool {
               is_operation(n) ||
               reads_state(n) ||
               calls_open_instance(n, args, under(d)) ||
+              (
+                con_info(n) is None &&
+                args
+                .iter()
+                .any(a => {
+                  a.1 == Inst && methods_read(quote(cxt.lvl + d, under(d)(a.0)))
+                })
+              ) ||
               calls_effect(globals.get(n).map(g => g.vty), args, under(d)) ||
               makes_loose(n)
             )
@@ -516,6 +524,15 @@ fn runs_unknown(cxt : Cxt, t : Tm) -> Bool {
     }
   }
   go(with_given(t, cxt.lvl), 0)
+}
+
+///|
+/// Does the instance `t` have a method whose calls may give different values?
+/// (Which ones a function calls is not known.)
+fn methods_read(t : Tm) -> Bool {
+  let used : Map[String, Bool] = Map([])
+  collect_globals(t, used)
+  used.keys().any(n => is_impl(n) && reads_state(n))
 }
 
 ///|
@@ -567,7 +584,7 @@ fn loose_term(cxt : Cxt, t : Tm, d : Int32) -> Bool {
   letrec go = (t : Tm, d : Int32) => {
     match t {
       Var(ix) => ix >= d && level(cxt.lvl - 1 - (ix - d))
-      Lam(_, _, _, _) => stateful(t, d)
+      Lam(_, _, _, _) | Global(_) => stateful(t, d)
       _ => tm_any(t, d, types=false, go)
     }
   }
@@ -647,7 +664,7 @@ fn constant_runs(n : String) -> Bool {
 /// Does the function `n` give a closure whose calls may give different
 /// values? (For the elaborator.)
 fn makes_loose(n : String) -> Bool {
-  globals.get(n) is Some({ kind: GFunc(_, _, _), .. }) &&
+  globals.get(n) is Some({ kind: GFunc(_, _, _) | GPrim(_, _), .. }) &&
   (reads_state(n) || shares_variable(n)) &&
   gives_closure(n)
 }

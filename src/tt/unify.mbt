@@ -203,6 +203,8 @@ fn solve_fo(
         VCon(n, sp2) => (s => VCon(n, s), sp2)
         VRigid(x, sp2) => (s => VRigid(x, s), sp2)
         VGlobal(n, sp2, ..) => (s => v_global(n, s), sp2)
+        // (a function of another package)
+        VPrim(n, sp2, ..) if is_foreign(n) => (s => v_prim(n, s), sp2)
         _ => return solve(lvl, m, sp, rhs, prune=true)
       }
       for j = 1; j <= sp.length() && j <= sp2.length(); j = j + 1 {

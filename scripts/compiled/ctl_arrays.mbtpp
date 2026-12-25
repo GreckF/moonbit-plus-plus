@@ -1,0 +1,75 @@
+#extension(safe)
+// `ctl` operations in the elements of an array.
+
+effect Ch {
+  ctl Pick(Int) -> Int
+  ctl Stop(Int) -> Int
+}
+
+fn say(x : Int) -> Int {
+  println("say \{x}")
+  x
+}
+
+fn sum(xs : Array[Int]) -> Int {
+  let mut s = 0
+  for x in xs {
+    s = s + x
+  }
+  s
+}
+
+fn t0() -> Int {
+  try {
+    sum([perform Pick(1)])
+  } catch {
+    Pick(k) => resume(k) + resume(k + 1)
+    Stop(k) => k
+  }
+}
+
+fn t1() -> Int {
+  try {
+    sum([say(1), perform Pick(5), say(2)])
+  } catch {
+    Pick(k) => resume(k) + resume(k + 1)
+    Stop(k) => k
+  }
+}
+
+fn t2() -> Int {
+  try {
+    sum([say(1), perform Stop(5), say(2)])
+  } catch {
+    Pick(k) => resume(k) + resume(k + 1)
+    Stop(k) => k
+  }
+}
+
+fn t3() -> Int {
+  try {
+    [[perform Pick(3), 4], [perform Pick(7)]][1][0]
+  } catch {
+    Pick(k) => resume(k) + resume(k + 1)
+    Stop(k) => k
+  }
+}
+
+fn t4() -> Int {
+  try {
+    let mut n = 0
+    let xs = [perform Pick(10), { n = n + 1; n }]
+    sum(xs) + n
+  } catch {
+    Pick(k) => resume(k) + resume(k + 1)
+    Stop(k) => k
+  }
+}
+
+fn main {
+  println(t0())
+  println(t1())
+  println(t2())
+  println(t3())
+  println(t4())
+}

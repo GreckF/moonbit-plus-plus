@@ -99,6 +99,40 @@ fn tm_abstract(t : Tm, a : Tm, d : Int32) -> (Tm, Bool) {
 }
 
 ///|
+/// `ty` as a function of `from`, which occurs in it: as they are written, in
+/// their unfolded normal forms, or with the names of `self.known`.
+fn Cxt::motive_for(self : Cxt, ty : Val, from : Val) -> Tm? {
+  let find = (ty : Val, from : Val) => {
+    for q in [quote, quote_full] {
+      let (motive, found) = tm_abstract(
+        tm_shift(q(self.lvl, ty), 1, 0),
+        tm_shift(q(self.lvl, from), 1, 0),
+        0,
+      )
+      if found {
+        return Some(motive)
+      }
+    }
+    None
+  }
+  if find(ty, from) is Some(m) {
+    return Some(m)
+  }
+  let changes : Array[(Cxt, Val) -> Val?] = [
+    (c, v) => c.name_known(v),
+    Cxt::expand_known,
+  ]
+  for change in changes {
+    let (ty2, from2) = (change(self, ty), change(self, from))
+    if (ty2 is Some(_) || from2 is Some(_)) &&
+      find(ty2.unwrap_or(ty), from2.unwrap_or(from)) is Some(m) {
+      return Some(m)
+    }
+  }
+  None
+}
+
+///|
 fn solve_goal(g : Goal, t : Tm) -> Unit raise ElabError {
   note_given(g.cxt, g.meta, t)
   g.cxt.unify(g.cxt.eval(g.meta), g.cxt.eval(t))
@@ -124,6 +158,16 @@ fn rewritten_goal(
   let c = g.cxt
   // (without the K rule, a clause cannot match on an equation of terms)
   if cubical() {
+    // (`Id::subst` is called, and calls are given values)
+    for v in [from, to] {
+      if may_raise(v) {
+        c.fail(
+          "rewrite: " +
+          c.show(v) +
+          " may raise an error, and in cubical type theory only values are rewritten",
+        )
+      }
+    }
     let h = new_goal(c, new_ty)
     solve_goal(
       g,
@@ -328,20 +372,7 @@ fn run_tactics_in(
         // `rewrite h` (h : a === b) replaces a by b; `rewrite <- h` b by a.
         let (from, to) = if rev { (b, a) } else { (a, b) }
         let c = g.cxt
-        let gt = tm_shift(c.quote(g.ty), 1, 0)
-        let ft = tm_shift(c.quote(from), 1, 0)
-        let (motive, found) = tm_abstract(gt, ft, 0)
-        // retry on unfolded normal forms
-        let (motive, found) = if found {
-          (motive, found)
-        } else {
-          tm_abstract(
-            tm_shift(quote_full(c.lvl, g.ty), 1, 0),
-            tm_shift(quote_full(c.lvl, from), 1, 0),
-            0,
-          )
-        }
-        if !found {
+        guard c.motive_for(g.ty, from) is Some(motive) else {
           c.fail("rewrite: " + c.show(from) + " does not occur in the goal")
         }
         // proof of `to === from`
