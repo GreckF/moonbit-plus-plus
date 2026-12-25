@@ -210,8 +210,8 @@ fn Gen::native_const_ty(self : Gen, n : String) -> NTy raise NotTyped {
 /// The native code of a global constant whose definition is in the native
 /// fragment, and its type.
 fn Gen::typed_const(self : Gen, n : String) -> (String, NTy)? {
-  let body = match @tt.globals.get(n) {
-    Some({ kind: GFunc(Some(b), _, _), .. }) => b
+  let body = match body_of(n) {
+    Some(b) => b
     _ => return None
   }
   let saved = self.cur_result
@@ -796,9 +796,7 @@ fn Gen::typed_term(
     Global(_) => self.typed_app(env, t)
     App(_, _, _) => self.typed_app(env, t)
     // a proof is not computed
-    Let(_, ty, v, b) if @tt.is_prop_head(ty) ||
-      (flatten_app(v).0 is Global(g) && @tt.is_proof_global(g)) =>
-      self.typed(tpush(env, TNone), b)
+    Let(_, _, PropU, b) => self.typed(tpush(env, TNone), b)
     Let(x, ty, v, b) => {
       // a lambda (or a top-level function as a value) gets its parameter
       // types from the type of the `let`
@@ -1074,8 +1072,8 @@ fn Gen::typed_fn(
     Some(s) => s
     None => return None
   }
-  let body = match @tt.globals.get(name) {
-    Some({ kind: GFunc(Some(b), _, _), .. }) => b
+  let body = match body_of(name) {
+    Some(b) => b
     _ => return None
   }
   let mut env : Array[TLocal] = []
@@ -1303,9 +1301,10 @@ fn Gen::used_by_uniform_code(self : Gen, c : String) -> Bool {
   let names : Map[String, Bool] = Map([])
   names.set(c, true)
   for name, g in @tt.globals {
-    let body = match g.kind {
-      GFunc(Some(b), _, _) if name != c => b
-      _ => continue
+    guard g.kind is GFunc(Some(_), _, _) &&
+      name != c &&
+      body_of(name) is Some(body) else {
+      continue
     }
     let uniform = if self.typed_set.contains(name) {
       // with bounds, the uniform version is translated too

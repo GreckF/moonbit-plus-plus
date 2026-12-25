@@ -585,6 +585,14 @@ fn Parser::unary(self : Parser) -> Expr raise ParseError {
 
 ///|
 fn Parser::args(self : Parser, close : String) -> Array[Expr] raise ParseError {
+  with_condition(false, () => self.args_in(close))
+}
+
+///|
+fn Parser::args_in(
+  self : Parser,
+  close : String,
+) -> Array[Expr] raise ParseError {
   let es : Array[Expr] = []
   while !self.at(close) {
     // tagged arguments are for calls; in `[...]`, `T?` is a type, and
@@ -740,15 +748,7 @@ fn Parser::ann_elem(self : Parser) -> Expr raise ParseError {
 
 ///|
 fn Parser::block(self : Parser) -> Expr raise ParseError {
-  // inside a block, `unfold(f) { e }` is an unfolding again
-  let saved = in_condition.val
-  in_condition.val = false
-  errdefer {
-    in_condition.val = saved
-  }
-  let r = self.block_in()
-  in_condition.val = saved
-  r
+  with_condition(false, () => self.block_in())
 }
 
 ///|
@@ -1071,7 +1071,7 @@ fn Parser::primary(self : Parser) -> Expr raise ParseError {
       let es : Array[Expr] = []
       let mut trailing = false
       while !self.at(")") {
-        es.push(self.ann_elem())
+        es.push(with_condition(false, () => self.ann_elem()))
         trailing = false
         if !self.accept(",") {
           break
@@ -1100,7 +1100,7 @@ fn Parser::primary(self : Parser) -> Expr raise ParseError {
       ignore(self.advance())
       let es : Array[Expr] = []
       while !self.at("]") {
-        es.push(self.ann_elem())
+        es.push(with_condition(false, () => self.ann_elem()))
         if !self.accept(",") {
           break
         }
@@ -1469,17 +1469,24 @@ fn Parser::at_unfold_block(self : Parser) -> Bool {
 
 ///|
 /// Parsing a condition (`if c {`, `match e {`, ...), where `unfold(f) {` is
-/// a call followed by the block of the `if`.
+/// a call followed by the block of the `if`. Between brackets it is an
+/// unfolding again.
 let in_condition : Ref[Bool] = Ref(false)
 
 ///|
-fn Parser::cond_expr(self : Parser) -> Expr raise ParseError {
+fn[T] with_condition(
+  b : Bool,
+  f : () -> T raise ParseError,
+) -> T raise ParseError {
   let saved = in_condition.val
-  in_condition.val = true
-  errdefer {
+  in_condition.val = b
+  defer {
     in_condition.val = saved
   }
-  let r = self.expr()
-  in_condition.val = saved
-  r
+  f()
+}
+
+///|
+fn Parser::cond_expr(self : Parser) -> Expr raise ParseError {
+  with_condition(true, () => self.expr())
 }

@@ -77,7 +77,13 @@ fn rename(p : PRen, v : Val) -> Tm raise UnifyError {
       if m == p.occ {
         raise UnifyError("occurs check")
       } else {
-        rename_sp(p, Meta(m), sp)
+        rename_sp(p, Meta(m), sp) catch {
+          e =>
+            match prune_meta(p, m, sp) {
+              Some(v) => rename(p, v)
+              None => raise e
+            }
+        }
       }
     VRigid(x, sp) =>
       match p.ren.get(x) {
@@ -129,6 +135,33 @@ fn rename(p : PRen, v : Val) -> Tm raise UnifyError {
     VStuck(_, _, _) =>
       raise UnifyError("cannot solve a meta with an imperative term")
   }
+}
+
+///|
+/// `?m sp` is part of the solution of a meta that does not have some of the
+/// variables `sp`: then `?m` cannot depend on them. It is solved with a new
+/// meta that does not have them, which this gives (applied to the others).
+fn prune_meta(p : PRen, m : Int32, sp : Spine) -> Val? {
+  let keep = sp.map(a => !(force(a.0) is VRigid(x, []) && !p.ren.contains(x)))
+  if keep.all(k => k) {
+    return None
+  }
+  let m2 = new_meta()
+  metas[m2].lax = metas[m].lax
+  let n = sp.length()
+  let kept : Spine = []
+  let mut t = Meta(m2)
+  for k, a in sp {
+    if keep[k] {
+      t = App(t, Var(n - 1 - k), a.1)
+      kept.push(a)
+    }
+  }
+  for k = n - 1; k >= 0; k = k - 1 {
+    t = Lam("x" + k.to_string(), sp[k].1, true, t)
+  }
+  solve_meta(m, eval([], t))
+  Some(VFlex(m2, kept))
 }
 
 ///|

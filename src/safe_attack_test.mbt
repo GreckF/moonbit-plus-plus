@@ -3376,8 +3376,10 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:12:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+      #|t.mbtpp:12:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   inspect(
@@ -3399,8 +3401,10 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:13:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+      #|t.mbtpp:13:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   inspect(
@@ -3421,8 +3425,10 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:12:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+      #|t.mbtpp:12:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   inspect(
@@ -3444,8 +3450,10 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:13:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+      #|t.mbtpp:13:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   inspect(
@@ -3466,8 +3474,10 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:12:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+      #|t.mbtpp:12:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   inspect(
@@ -3488,8 +3498,10 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:12:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+      #|t.mbtpp:12:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   inspect(
@@ -3561,8 +3573,10 @@ test "safe, attack: calls of closures with state" {
       ),
     ),
     content=(
-      #|t.mbtpp:12:17: error: a proof has effects (it assigns a variable, raises an error, performs an operation, leaves the function or a loop, or calls a function that writes data, prints or returns `Unit`), but it is erased from the program that runs
-      #|hint: give the value a name with `let` first; to leave when there is no proof, `match` on what gives it, and go on in the branch that has the proof
+      #|t.mbtpp:12:17: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
   inspect(
@@ -7206,6 +7220,303 @@ test "safe: recursion through functions that change the parameters" {
       #|t.mbtpp:4:1: error: cannot show that g terminates: its recursive calls must be on parts of its arguments
       #|hint: with #partial, it is not computed by the type checker, and it needs a result type that is inhabited
       #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+/// Only the arms of a handler are not closures.
+test "safe, attack: a closure as the argument of an operation" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check_(t : Two) -> String {
+        #|  match t { { a: 1, b: 2, p } => match p { }; _ => "fine" }
+        #|}
+        #|effect Pk { Pk(() -> Int) -> (() -> Int) }
+        #|fn mk() -> () -> Int {
+        #|  let mut x = 0
+        #|  try { perform Pk(() => { x = x + 1; x }) } catch { Pk(g) => resume(g) }
+        #|}
+        #|fn two() -> Two {
+        #|  let g = mk()
+        #|  let a = g()
+        #|  let b = g()
+        #|  { a, b, p: Refl }
+        #|}
+        #|fn main { println(check_(two())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:15:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?862(_, g, a, b) === ?862(_, g, a, b)
+      #|hint: `g`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check_(t : Two) -> String {
+        #|  match t { { a: 1, b: 2, p } => match p { }; _ => "fine" }
+        #|}
+        #|effect Pk { ctl Pk(() -> Int) -> (() -> Int) }
+        #|fn mk() -> () -> Int {
+        #|  let mut x = 0
+        #|  try { perform Pk(() => { x = x + 1; x }) } catch { Pk(g) => resume(g) }
+        #|}
+        #|fn two() -> Two {
+        #|  let g = mk()
+        #|  let a = g()
+        #|  let b = g()
+        #|  { a, b, p: Refl }
+        #|}
+        #|fn main { println(check_(two())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:15:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?862(_, g, a, b) === ?862(_, g, a, b)
+      #|hint: `g`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|effect Pk { Pk(() -> Int) -> (() -> Int) }
+        #|fn mk() -> () -> Int {
+        #|  let mut x = 0
+        #|  try { perform Pk(() => { x = x + 1; x }) } catch { Pk(g) => resume(g) }
+        #|}
+        #|fn two() -> Two {
+        #|  let mut z = 0 // (so that the type checker runs it)
+        #|  let g = mk()
+        #|  let a = g()
+        #|  let b = g()
+        #|  { a, b, p: Refl }
+        #|}
+        #|lemma no(p : (1 : Int) === 2) -> False { match p { } }
+        #|lemma bad() -> False { no(two().p) }
+        #|fn main { }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:13:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?862(_, z, g, a, b) === ?862(_, z, g, a, b)
+      #|hint: `g`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+}
+
+///|
+test "safe, attack: what is known of a function does not depend on the order" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check_(t : Two) -> String {
+        #|  match t { { a: 1, b: 2, p } => match p { }; _ => "fine" }
+        #|}
+        #|fn two() -> Two {
+        #|  let g = mk()
+        #|  let a = g()
+        #|  let b = g()
+        #|  { a, b, p: Refl }
+        #|}
+        #|fn mk() -> () -> Int { mk1() }
+        #|fn mk1() -> () -> Int { let mut x = 0; () => { x = x + 1; x } }
+        #|fn main { println(check_(two())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: in two: type mismatch
+      #|  expected: a === b
+      #|  actual:   <unknown mk((), ())> === <unknown mk((), ())>
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check_(t : Two) -> String {
+        #|  match t { { a: 1, b: 2, p } => match p { }; _ => "fine" }
+        #|}
+        #|let cnt : () -> Int = mk()
+        #|fn two() -> Two {
+        #|  let a = cnt()
+        #|  let b = cnt()
+        #|  { a, b, p: Refl }
+        #|}
+        #|fn mk() -> () -> Int { let mut x = 0; () => { x = x + 1; x } }
+        #|fn main { println(check_(two())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:1: error: in two: type mismatch
+      #|  expected: a === b
+      #|  actual:   <unknown cnt(())> === <unknown cnt(())>
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|hint: <unknown e> is what `e` gives when it runs, which types cannot say; `let x = e` gives it a name
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+test "safe, attack: closures that leave a function by an error or an operation" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check_(t : Two) -> String {
+        #|  match t { { a: 1, b: 2, p } => match p { }; _ => "fine" }
+        #|}
+        #|suberror Er { Er(() -> Int) }
+        #|fn f() -> Int raise Er {
+        #|  let mut x = 0
+        #|  raise Er(() => { x = x + 1; x })
+        #|}
+        #|fn conv() -> () -> Int { try { ignore(f()); () => 0 } catch { Er(g) => g } }
+        #|fn two() -> Two {
+        #|  let g = conv()
+        #|  let a = g()
+        #|  let b = g()
+        #|  { a, b, p: Refl }
+        #|}
+        #|fn main { println(check_(two())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:16:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?863(_, g, a, b) === ?863(_, g, a, b)
+      #|hint: `g`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int; p : a === b }
+        #|fn check_(t : Two) -> String {
+        #|  match t { { a: 1, b: 2, p } => match p { }; _ => "fine" }
+        #|}
+        #|effect Snd { ctl Snd(() -> Int) -> Unit }
+        #|fn f() -> Unit!Snd {
+        #|  let mut x = 0
+        #|  let h : () -> Int = () => { x = x + 1; x }
+        #|  perform Snd(h)
+        #|}
+        #|fn conv() -> () -> Int { try { f(); () => 0 } catch { Snd(g) => g } }
+        #|fn two() -> Two {
+        #|  let g = conv()
+        #|  let a = g()
+        #|  let b = g()
+        #|  { a, b, p: Refl }
+        #|}
+        #|fn main { println(check_(two())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:17:14: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?863(_, g, a, b) === ?863(_, g, a, b)
+      #|hint: `g`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+}
+
+///|
+test "safe: the type of a block does not mention its variables" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Two { a : Int; b : Int;p : a === b }
+        #|fn pr(x : Int) -> x === x { Refl }
+        #|fn f(y : Int) -> Int { let p = { let mut b = 3; pr(b) }; 1 }
+        #|fn main { println(f(3)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:34: error: the type of this block depends on its local variables: b === b
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|#extension(purity)
+        #|fn pr(x : Int) -> x === x { Refl }
+        #|fn f(y : Int) -> Int { match { let mut b = 3; pr(b) } { Refl => 1 } }
+        #|fn main { println(f(3)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:32: error: the type of this block depends on its local variables: b === b
+    ),
+  )
+}
+
+///|
+test "safe: values that are only known when the program runs, in proofs" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|lemma pr(x : Int) -> x === x { Refl }
+        #|fn f(y : Int) -> Int { let b = later(y); let p = pr(b); b }
+        #|fn later(y : Int) -> Int { let a = [y]; a[0] }
+        #|fn main { println(f(3)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|lemma l(x : Int) -> x === x { Refl }
+        #|fn main {
+        #|  let mut n = 0
+        #|  let g = () => { n = n + 1; n }
+        #|  let v = g()
+        #|  let p = l(v) // v is a number
+        #|  println(v)
+        #|}
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror E { E(Int) }
+        #|fn f(o : Bool) -> Int { if (try { raise E(1) } catch { E(k) if o => true; _ => false }) { 1 } else { 2 } }
+        #|fn main { println(f(true)) }
+      ),
+    ),
+    content=(
+      #|ok
     ),
   )
 }

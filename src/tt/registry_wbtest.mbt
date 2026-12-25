@@ -6,7 +6,7 @@ test "the per-check state registers its own reset" {
     _ => ()
   }
   // the globals that are declared with the `@percheck` constructors
-  assert_eq(@percheck.count(), 119)
+  assert_eq(@percheck.count(), 120)
 }
 
 ///|

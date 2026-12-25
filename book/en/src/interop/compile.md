@@ -158,7 +158,7 @@ fn[T0] f46_vector_get_t(self : E_Vector[T0], i : BigInt) -> T0 raise {
 - Propositions, error types, `#mbt` types and imported types keep their representations.
 - Instances for such types (other than `Nat`) do not become MoonBit `impl`s, since they are all
   `BigInt` in MoonBit; code using those instances uses the uniform representation.
-- The interpreter does this for `Nat` only (it does not erase).
+- The interpreter does this for `Nat` only (it erases only proofs).
 
 ## Uniform representation
 

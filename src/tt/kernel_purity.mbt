@@ -80,70 +80,68 @@ let pure : Purity = {
 let kpurity : Map[String, Purity] = @percheck.kernel.map()
 
 ///|
-/// The definitions that were used, as if they were pure, before their bodies
-/// were checked, and those that use them. If one turns out not to be pure,
-/// its users are checked again (`k_recheck`).
-let kassumed : Map[String, Array[String]] = @percheck.kernel.map()
+/// The definitions in whose checks each definition was asked about: they
+/// depend on what is known of it.
+let kusers : Map[String, Map[String, Bool]] = @percheck.kernel.map()
 
 ///|
-/// What is known of the definition `n`.
+/// The definitions to be checked again, as one that they use turned out to do
+/// more than was known.
+let kstale : Map[String, Bool] = @percheck.kernel.map()
+
+///|
+/// What is known of the definition `n`: it is pure until its body is checked.
 fn purity_of(n : String) -> Purity {
   let n = k_base(n)
-  match kpurity.get(n) {
-    Some(p) => p
-    None => {
-      if kernel_on.val &&
-        elab_globals.get(n) is Some({ kind: GFunc(Some(_), _, _), .. }) {
-        let users = kassumed.get(n).unwrap_or([])
-        if !users.contains(kcurrent.val) {
-          kassumed.set(n, push1(users, kcurrent.val))
-        }
-      }
-      {
-        ..pure,
-        open: foreign.get(n) is Some({ effects: { open: true, .. }, .. }),
-      }
+  if kernel_on.val &&
+    elab_globals.get(n) is Some({ kind: GFunc(Some(_), _, _), .. }) {
+    match kusers.get(n) {
+      Some(users) => users.set(kcurrent.val, true)
+      None => kusers.set(n, Map([(kcurrent.val, true)]))
     }
   }
+  known_purity(n)
 }
 
 ///|
-/// The body of `n` was checked, and does `run`.
+fn known_purity(n : String) -> Purity {
+  kpurity
+  .get(n)
+  .unwrap_or({
+    ..pure,
+    open: foreign.get(n) is Some({ effects: { open: true, .. }, .. }),
+  })
+}
+
+///|
+/// The body of `n` was checked, and does `run`. What is known of it only
+/// grows, so that `k_recheck` ends.
 fn set_purity(n : String, run : KRun) -> Unit {
+  let old = known_purity(n)
   let p : Purity = {
-    captures: run.captures,
-    reads: run.reads,
-    open: run.open,
-    unknown: run.unknown && k_arity(n) == 0,
+    captures: old.captures || run.captures,
+    reads: old.reads || run.reads,
+    open: old.open || run.open,
+    unknown: old.unknown || (run.unknown && k_arity(n) == 0),
   }
-  if purity_of(n) != p {
-    // (what was found with the old answer)
+  if p != old {
     kstate.clear()
+    for user in kusers.get(n).unwrap_or(Map([])).keys() {
+      kstale.set(user, true)
+    }
+    kusers.remove(n)
   }
   kpurity.set(n, p)
 }
 
 ///|
-/// Check the bodies again that used a definition before it was known not to
-/// be pure. (What is found only grows, so this ends.)
+/// Check the bodies again that used a definition before all was known of it.
 fn k_recheck() -> Unit raise ElabError {
-  let mut again = true
-  while again {
-    again = false
-    for n in kassumed.keys().to_array() {
-      guard kpurity.get(n) is Some(p) else { continue }
-      let users = kassumed[n]
-      kassumed.remove(n)
-      if p == pure {
-        continue
-      }
-      for user in users {
-        if kentries.get(user) is Some({ body: Some(_), .. } as e) {
-          again = true
-          e.body = None
-          k_body(user)
-        }
-      }
+  while kstale.keys().next() is Some(n) {
+    kstale.remove(n)
+    if kentries.get(n) is Some({ body: Some(_), .. } as e) {
+      e.body = None
+      k_body(n)
     }
   }
 }

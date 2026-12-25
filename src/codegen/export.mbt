@@ -295,8 +295,8 @@ fn Gen::export_fn(self : Gen, name : String, sig : TSig) -> Unit {
     None => return
   }
   let g = @tt.globals.get(name).unwrap()
-  let body = match g.kind {
-    GFunc(Some(b), _, _) => b
+  let body = match body_of(name) {
+    Some(b) => b
     _ => return
   }
   let labels = @tt.param_labels(name).unwrap_or([])
@@ -482,8 +482,8 @@ fn Gen::async_use(self : Gen, f : String) -> String {
 ///|
 /// `async fn main`: its body must be native.
 fn Gen::async_main(self : Gen) -> String raise CodegenError {
-  let body = match @tt.globals.get("main") {
-    Some({ kind: GFunc(Some(b), _, _), .. }) => b
+  let body = match body_of("main") {
+    Some(b) => b
     _ => raise CodegenError("main has no definition")
   }
   self.cur_global = "main"

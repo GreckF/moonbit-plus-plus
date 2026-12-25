@@ -1,0 +1,97 @@
+#extension(safe)
+// Proofs do not run, nor does what is given to them: neither its effects nor
+// its errors are seen.
+
+let counter : Array[Int] = [0]
+
+fn tick() -> Int {
+  counter[0] = counter[0] + 1
+  counter[0]
+}
+
+fn tock() -> Int {
+  2
+}
+
+fn ticks(_k : Int) -> (Int) -> Int {
+  _m => tick()
+}
+
+fn call(f : () -> Int) -> Int {
+  f()
+}
+
+fn default_(x~ : Int = tick()) -> Int {
+  x
+}
+
+struct A {
+  a : Int
+}
+
+trait Tick {
+  tick_(Self) -> Int
+}
+
+impl Tick for A with tick_(_self) {
+  tick()
+}
+
+fn[T : Tick] tick_of(x : T) -> Int {
+  x.tick_()
+}
+
+impl Show for A with to_string(self) {
+  counter[0] = counter[0] + 1
+  "\{self.a}"
+}
+
+lemma[T] same(x : T) -> x === x {
+  Refl
+}
+
+lemma same_default(x~ : Int = tick()) -> x === x {
+  Refl
+}
+
+fn known(a : A) -> Unit {
+  let _p = same((if counter[0] == 0 { tick } else { tock })())
+  let _p = same_default()
+  let _p = same(default_())
+  let t = ticks(1)
+  let _p = same(t(2))
+  let _p = same(call(tick))
+  let _p = same(tick_of(a))
+  let _p = same("\{a}")
+  ()
+}
+
+struct S {
+  n : Int
+  p : n === n
+}
+
+lemma other(_x : Int, n : Int) -> n === n {
+  Refl
+}
+
+fn unknown(f : () -> Int, n : Int) -> S {
+  { n, p: other(f(), n) }
+}
+
+fn index(xs : Array[Int], x : Int) -> Int {
+  let _p = same(xs[5])
+  x
+}
+
+fn divide(y : Int, x : Int) -> S {
+  { n: x, p: { let _r = same(x / y); Refl } }
+}
+
+fn main {
+  known({ a: 1 })
+  println(unknown(tick, 2).n)
+  println(counter[0])
+  println(index([1], 3))
+  println(divide(0, 4).n)
+}

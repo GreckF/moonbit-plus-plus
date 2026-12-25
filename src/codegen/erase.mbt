@@ -162,9 +162,8 @@ fn Erasure::walk(
       }
     }
     Lam(_, _, _, b) => self.walk(owner_push(env, ONone), b, rel)
-    Let(_, ty, v, b) | LetMut(_, ty, v, b) => {
-      // a proof is not computed
-      self.walk(env, v, rel && (kan.val || !@tt.is_prop_head(ty)))
+    Let(_, _, v, b) | LetMut(_, _, v, b) => {
+      self.walk(env, v, rel)
       self.walk(owner_push(env, ONone), b, rel)
     }
     Match(ss, cls) => {
@@ -291,10 +290,10 @@ fn compute_erasure() -> Erasure {
     er.changed = false
     for name, g in @tt.globals {
       match g.kind {
-        GFunc(Some(body), _, _) => {
+        GFunc(Some(_), _, _) => {
           let n = func_arity(name).unwrap_or(0)
           let mut env : Array[Owner] = []
-          let mut b = body
+          let mut b = body_of(name).unwrap()
           for i = 0; i < n; i = i + 1 {
             match b {
               Lam(_, _, _, rest) => {

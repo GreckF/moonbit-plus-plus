@@ -165,6 +165,17 @@ fn lam_count(t : @tt.Tm) -> Int32 {
 }
 
 ///|
+/// The definition of the global `name` that is compiled, without its proofs
+/// (transport computes with them).
+fn body_of(name : String) -> @tt.Tm? {
+  if kan.val {
+    @tt.global_body(name)
+  } else {
+    @tt.run_body(name)
+  }
+}
+
+///|
 /// The parameters of a global function (its arity), if it is one.
 fn func_arity(name : String) -> Int32? {
   match @tt.globals.get(name) {
@@ -568,19 +579,15 @@ fn Gen::clauses_dynamic(
 }
 
 ///|
-/// Is `t` a proof (an erased local, or a use of a lemma or of a constructor
-/// of a proposition)? It is not computed.
+/// Is `t` a proof (an erased local, or what `@tt.run_body` has for a proof)?
+/// It is not computed.
 fn is_erased_tm(env : Array[Local], t : @tt.Tm) -> Bool {
-  if kan.val {
-    return false
-  }
-  match t {
+  !kan.val &&
+  (match t {
     Var(ix) => env[env.length() - 1 - ix] is LErased
-    _ => {
-      let (h, _) = flatten_app(t)
-      h is Global(n) && @tt.is_proof_global(n)
-    }
-  }
+    PropU => true
+    _ => false
+  })
 }
 
 ///|
@@ -979,8 +986,8 @@ fn Gen::tm(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
     }
     App(_, _, _) => self.app(env, t)
     // a proof is not computed
-    Let(_, ty, v, b) if (@tt.is_prop_head(ty) && !kan.val) ||
-      is_erased_tm(env, v) => self.tm(push_local(env, LErased), b)
+    Let(_, _, v, b) if is_erased_tm(env, v) =>
+      self.tm(push_local(env, LErased), b)
     Let(x, _, v, b) => {
       let n = self.name(x)
       "{\nlet " +
@@ -1249,7 +1256,7 @@ fn Gen::global_def(self : Gen, name : String) -> Unit raise CodegenError {
     return
   }
   match g.kind {
-    GFunc(Some(body), _, _) if self.typed_set.contains(name) =>
+    GFunc(Some(_), _, _) if self.typed_set.contains(name) =>
       match self.native_sig(name) {
         Some(sig) if self.wrappable(sig) => {
           self.write(self.typed_def(name))
@@ -1260,11 +1267,16 @@ fn Gen::global_def(self : Gen, name : String) -> Unit raise CodegenError {
           // the uniform one (which gets the instances as values)
           self.write("\n/// " + name + "\n" + self.typed_fn(name).unwrap())
           self.export_fn(name, self.native_sig(name).unwrap())
-          self.uniform_fn(name, id, body, func_arity(name).unwrap())
+          self.uniform_fn(
+            name,
+            id,
+            body_of(name).unwrap(),
+            func_arity(name).unwrap(),
+          )
         }
       }
-    GFunc(Some(body), _, _) if func_arity(name) is Some(n) =>
-      self.uniform_fn(name, id, body, n)
+    GFunc(Some(_), _, _) if func_arity(name) is Some(n) =>
+      self.uniform_fn(name, id, body_of(name).unwrap(), n)
     GFunc(Some(_), _, _) if self.native_consts.contains(name) => {
       // a native constant: computed once, natively; the uniform code sees
       // it converted (only when it can be: otherwise no uniform code uses
@@ -1306,7 +1318,7 @@ fn Gen::global_def(self : Gen, name : String) -> Unit raise CodegenError {
         },
       )
     }
-    GFunc(Some(body), _, _) =>
+    GFunc(Some(_), _, _) =>
       // a value (or `main`) whose definition is in the native fragment: its
       // native code, in a function (for `return`)
       match self.typed_const(name) {
@@ -1315,6 +1327,7 @@ fn Gen::global_def(self : Gen, name : String) -> Unit raise CodegenError {
           self.cached(id, self.to_value(nt, id + "_init()", None))
         }
         _ => {
+          let body = body_of(name).unwrap()
           self.write("\n/// " + name)
           self.cached(id, catch_return(has_return(body), self.tm([], body)))
         }

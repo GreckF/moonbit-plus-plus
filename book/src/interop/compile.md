@@ -141,7 +141,7 @@ fn[T0] f46_vector_get_t(self : E_Vector[T0], i : BigInt) -> T0 raise {
 - 命题、错误类型、`#mbt` 类型和导入的类型保持原来的表示。
 - 这样的类型（`Nat` 除外）的实例不会成为 MoonBit 的 `impl`，因为它们在 MoonBit 中都是 `BigInt`；
   用到这些实例的代码使用统一表示。
-- 解释器只对 `Nat` 这样做（解释器不做擦除）。
+- 解释器只对 `Nat` 这样做（解释器只擦除证明）。
 
 ## 统一表示
 

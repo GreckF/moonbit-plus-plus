@@ -210,6 +210,8 @@ pub fn raise_val(Val) -> Val
 
 pub fn restore_metas(Array[Val?]) -> Unit
 
+pub fn run_body(String) -> Tm?
+
 pub fn run_with_evaluator(String, (String) -> Unit) -> String?
 
 pub fn setup() -> Unit

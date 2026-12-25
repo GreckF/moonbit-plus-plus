@@ -51,17 +51,19 @@ fn check_block(
             None => infer_ins(c, e)
           }
           check_pure_proof(c, a, effects)
-          let c2 = if runs_unknown(cxt, t) {
+          let unknown = runs_unknown(cxt, t)
+          let c2 = if unknown {
             cxt.bind_loose(x, a)
           } else {
             cxt.define_local(x, a, cxt.eval(t))
           }
-          let c2 = if acts_silently(cxt, effects, lambdas) {
+          let c2 = if holds_closure(a) && acts_silently(cxt, effects, lambdas) {
             { ..c2, acting: push1(cxt.acting, cxt.lvl), }
           } else {
             c2
           }
           let (r, rty) = check_block(c2, rest, goal)
+          let rty = if unknown && goal is None { c.leave(c2, rty) } else { rty }
           (Let(x, cxt.quote(a), t, r), rty)
         }
         _ => {
@@ -90,6 +92,7 @@ fn check_block(
       }
       let c2 = cxt.bind_mut(x, a)
       let (r, rty) = check_block(c2, rest, goal)
+      let rty = if goal is None { c.leave(c2, rty) } else { rty }
       (LetMut(x, cxt.quote(a), t, r), rty)
     }
     SLetBind(p, _, _) =>

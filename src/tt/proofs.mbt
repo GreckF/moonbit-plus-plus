@@ -58,6 +58,52 @@ pub fn is_proof_global(name : String) -> Bool {
 }
 
 ///|
+/// The definition of `name` that runs, without its proofs. The interpreter and
+/// the compiler both run this one: else what a proof does (or an error in it)
+/// would happen in one and not in the other.
+pub fn run_body(name : String) -> Tm? {
+  guard globals.get(name) is Some({ kind: GFunc(Some(b), _, _), .. }) else {
+    return None
+  }
+  if run_bodies.get(name) is Some((of, r)) && physical_equal(of, b) {
+    return Some(r)
+  }
+  let r = without_proofs(b)
+  run_bodies.set(name, (b, r))
+  Some(r)
+}
+
+///|
+let run_bodies : Map[String, (Tm, Tm)] = @percheck.names()
+
+///|
+/// `t` with `Prop`, a value that nothing depends on, for the proofs in it: the
+/// uses of lemmas and of the constructors of propositions, and what is given
+/// for a parameter, a field or a variable that is a proof.
+fn without_proofs(t : Tm) -> Tm {
+  match t {
+    Pi(_, _, _, _, _) | Raises(_, _) => t
+    Let(x, ty, _, b) if is_prop_head(ty) => Let(x, ty, PropU, without_proofs(b))
+    Global(n) if is_proof_global(n) => PropU
+    App(_, _, _) => {
+      let (h, args) = flatten_app(t)
+      let proofs = match h {
+        Global(n) if is_proof_global(n) => return PropU
+        Global(n) => proof_params(n, args.length())
+        _ => args.map(_ => false)
+      }
+      apps(
+        without_proofs(h),
+        args.mapi((k, a) => {
+          (if proofs[k] { PropU } else { without_proofs(a.0) }, a.1)
+        }),
+      )
+    }
+    _ => tm_map(t, without_proofs)
+  }
+}
+
+///|
 /// Is the type `t` (of a `let`, in any context) a proposition? Only
 /// propositions given by a datatype (`x === y`, `Le(a, b)`) are recognised.
 pub fn is_prop_head(t : Tm) -> Bool {

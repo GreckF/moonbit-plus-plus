@@ -483,3 +483,83 @@ test "functions with loops compute in types" {
     content="ok",
   )
 }
+
+///|
+/// The types of `None` and `Nil` are found by what is done with them, whatever
+/// variables are in scope where each is made.
+test "the types of variables found later" {
+  inspect(
+    run(
+      (
+        #|fn f(xs : List[Int]) -> Int { loop xs, 0 { Cons(x, r), s => continue r, s + x; Nil, s => s } }
+        #|fn main { println(f(Cons(1, Cons(2, Nil)))) }
+      ),
+    ),
+    content=(
+      #|3
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|fn rev(xs : List[Int]) -> List[Int] { loop xs, Nil { Nil, acc => acc; Cons(x, r), acc => continue r, Cons(x, acc) } }
+        #|fn main { println(rev(Cons(1, Cons(2, Nil)))) }
+      ),
+    ),
+    content=(
+      #|Cons(2, Cons(1, Nil))
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|fn main { let mut r = None; let mut s = None; r = s; s = Some(3); println(r is None) }
+      ),
+    ),
+    content=(
+      #|true
+      #|
+    ),
+  )
+}
+
+///|
+test "floating-point patterns" {
+  inspect(
+    run(
+      (
+        #|fn f(x : Double) -> String {
+        #|  match x {
+        #|    2.5 => "a"
+        #|    -0.5 => "b"
+        #|    _ => "c"
+        #|  }
+        #|}
+        #|fn main { println(f(2.5) + f(-0.5) + f(0.5)) }
+      ),
+    ),
+    content=(
+      #|abc
+      #|
+    ),
+  )
+}
+
+///|
+test "code and unfolding between brackets in a condition" {
+  inspect(
+    run(
+      (
+        #|fn f(b : Bool) -> Int { if (code { b }).run() { 1 } else { 2 } }
+        #|fn main { println((f(true), g(false))) }
+        #|fn g(b : Bool) -> Int { match (code { b }, [code { 1 }]) { (c, _) => if c.run() { 3 } else { 4 } } }
+      ),
+    ),
+    content=(
+      #|(1, 4)
+      #|
+    ),
+  )
+}

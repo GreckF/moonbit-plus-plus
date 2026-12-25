@@ -249,8 +249,8 @@ search computed during type checking.
 - A `try` cannot handle errors and `ctl` operations together; a `try … catch` (catching errors) and
   `defer` cannot enclose code that performs `ctl` operations.
 - Functions returning propositions (such as `lemma`s) have no effects. Nor do the arguments of proofs:
-  proofs are erased from the compiled program, and the assignments, errors and operations in them, and
-  the calls of functions that write arrays or fields, print or return `Unit`, would not run. Give the value a name with `let` first, and pass that to the proof.
+  proofs do not run, and the assignments, errors and operations in them, and
+  the calls of functions that write arrays or fields, print or return `Unit`, would be lost. Give the value a name with `let` first, and pass that to the proof.
 - Types cannot perform operations that they do not handle.
 - Async functions cannot declare other effects.
 - Effects cannot be used across packages.

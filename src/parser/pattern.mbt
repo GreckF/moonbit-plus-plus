@@ -176,6 +176,10 @@ fn Parser::pattern_atom1(self : Parser) -> Pat raise ParseError {
       ignore(self.advance())
       PLit(pos, l)
     }
+    TDouble(d) => {
+      ignore(self.advance())
+      PLit(pos, LDouble(d))
+    }
     TSym("-") => {
       ignore(self.advance())
       match self.peek().tok {
@@ -186,6 +190,14 @@ fn Parser::pattern_atom1(self : Parser) -> Pat raise ParseError {
         TLit(LInt64(n)) => {
           ignore(self.advance())
           PLit(pos, LInt64(-n))
+        }
+        TDouble(d) => {
+          ignore(self.advance())
+          PLit(pos, LDouble(-d))
+        }
+        TLit(LFloat(f)) => {
+          ignore(self.advance())
+          PLit(pos, LFloat(-f))
         }
         _ => self.fail("expected a number")
       }

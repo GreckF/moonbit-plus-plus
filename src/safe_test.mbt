@@ -516,7 +516,7 @@ test "safe: universe levels" {
       ),
     ),
     content=(
-      #|t.mbtpp:2:1: error: in W: the universe level 1 is not below 0: the constructor Sup takes a : a, which is in Type(1), so W cannot be in Type
+      #|t.mbtpp:2:1: error: in W: the universe level 1 is not below 0: the constructor Sup takes a : A, which is in Type(1), so W cannot be in Type
       #|hint: `enum D : .. -> Type(1)` declares a datatype of that universe
       #|hint: this is an error because of #extension(safe)
     ),

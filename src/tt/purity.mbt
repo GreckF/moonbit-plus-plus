@@ -115,18 +115,63 @@ fn says_something(ty : Val, lvl : Int32) -> Bool {
 }
 
 ///|
-/// Is the last result of the function `n` something that may contain a
-/// closure?
+/// May a closure come out of the calls of the function `n`: in the last
+/// result, in an error, or as the argument of an operation?
 fn gives_closure(n : String) -> Bool {
   guard globals.get(n) is Some(g) else { return true }
-  let mut ty = force(strip_raises(g.vty))
+  let mut ty = force(g.vty)
   let mut lvl = 2000000
   for _ in 0..<k_arity(n) {
     guard ty is VPi(_, _, _, _, cl) else { break }
-    ty = force(strip_raises(inst(cl, v_var(lvl))))
+    let r = force(inst(cl, v_var(lvl)))
+    if effects_hold_closure(r) {
+      return true
+    }
+    ty = force(strip_raises(r))
     lvl = lvl + 1
   }
   holds_closure(ty)
+}
+
+///|
+/// May the errors and the arguments of the operations of a call of the type
+/// `ty` contain closures?
+fn effects_hold_closure(ty : Val) -> Bool {
+  guard ty is VRaises(_, _) else { return false }
+  let (items, rest) = row_flat(codomain_row(ty))
+  !(rest is VData("%RowNil", _)) ||
+  items
+  .iter()
+  .any(i => {
+    match force(i) {
+      VData("%Exn", [(e, _), ..]) => holds_closure(e)
+      VData("%AsyncE", _) => false
+      VData(eff, params) => {
+        guard globals.get(eff + "::mk") is Some(g) else { return true }
+        let mut handler = force(g.vty)
+        for p in params {
+          guard handler is VPi(_, _, _, _, cl) else { return true }
+          handler = force(inst(cl, p.0))
+        }
+        arguments(handler)
+        .iter()
+        .any(op => arguments(op).iter().any(holds_closure))
+      }
+      _ => true
+    }
+  })
+}
+
+///|
+/// The types of the arguments of a function of the type `ty`.
+fn arguments(ty : Val) -> Array[Val] {
+  let out = []
+  let mut ty = force(strip_raises(ty))
+  while ty is VPi(_, _, _, a, cl) {
+    out.push(a)
+    ty = force(strip_raises(inst(cl, v_var(2500000 + out.length()))))
+  }
+  out
 }
 
 ///|
@@ -147,6 +192,13 @@ fn is_operation(n : String) -> Bool {
 }
 
 ///|
+/// Are the functions among the arguments of `n` the arms of a handler? Only
+/// the operations of the effect call them, so they are not closures.
+fn takes_arms(n : String) -> Bool {
+  n == "%handle" || (is_operation(n) && con_info(n) is Some(_))
+}
+
+///|
 /// Does the row of the type `ty` of a call have effects (other than
 /// errors)?
 fn performs(ty : Val) -> Bool {
@@ -161,22 +213,34 @@ fn performs(ty : Val) -> Bool {
 }
 
 ///|
-/// The functions known to use mutable data that they did not make, or not
-/// to.
-let kstate : Map[String, Bool] = @percheck.names()
+priv struct StateUse {
+  /// Does it use mutable data that it did not make?
+  reads : Bool
+  /// The constants with closures in them that it uses: the answer depends on
+  /// what is known of these (`purity_of`).
+  constants : Array[String]
+}
+
+///|
+/// What is known of the functions until now.
+let kstate : Map[String, StateUse] = @percheck.names()
 
 ///|
 /// May a call of `n` give different values? It is so if it uses arrays,
 /// mutable fields, or foreign functions.
 fn reads_state(n : String) -> Bool {
   let n = k_base(n)
-  match kstate.get(n) {
-    Some(b) => return b
-    None => ()
+  if kstate.get(n) is Some(use_) {
+    for m in use_.constants {
+      // (what is being checked now depends on them, too)
+      ignore(purity_of(m))
+    }
+    return use_.reads
   }
   let table = if kernel_on.val { elab_globals } else { globals }
   let seen : Map[String, Bool] = Map([(n, true)])
   let todo = [n]
+  let constants = []
   let mut found = false
   // (a function that is not defined yet has no body)
   let mut known = true
@@ -198,14 +262,23 @@ fn reads_state(n : String) -> Bool {
             !(global_files.get(m) is Some("<prelude>")) &&
             !(foreign.get(m) is Some({ effects: { reads: false, .. }, .. }))
           )
-      // a constant that has a closure with its own `let mut` variable
-      Some({ kind: GFunc(_, _, 0), .. }) if (
-          purity_of(m).captures || shares_variable(m)
-        ) &&
-        gives_closure(m) => found = true
-      // (another constant is computed once, but the closures in it read when
-      // they are called)
-      Some({ kind: GFunc(Some(b), _, k), .. }) if k > 0 || gives_closure(m) => {
+      Some({ kind: GFunc(b, _, k), .. }) => {
+        // (another constant is computed once)
+        if k == 0 {
+          if !gives_closure(m) {
+            continue
+          }
+          constants.push(m)
+          // a closure with its own `let mut` variable
+          if purity_of(m).captures || shares_variable(m) {
+            found = true
+            break
+          }
+        }
+        guard b is Some(b) else {
+          known = false
+          continue
+        }
         let used : Map[String, Bool] = Map([])
         collect_globals(b, used)
         for k in used.keys() {
@@ -215,12 +288,11 @@ fn reads_state(n : String) -> Bool {
           }
         }
       }
-      Some({ kind: GFunc(None, _, _), .. }) => known = false
       _ => ()
     }
   }
   if found || known || kernel_on.val {
-    kstate.set(n, found)
+    kstate.set(n, { reads: found, constants, })
   }
   found
 }
@@ -488,8 +560,7 @@ fn shares_variable(n : String) -> Bool {
         go(v, d, muts, own) || go(b, d + 1, push1(muts, d), own)
       Lam(_, _, _, b) => go(b, d + 1, muts, if d < params { own } else { d })
       // the arms of a handler are not closures
-      App(_, _, _) if flatten_app(t) is (Global(c), args) &&
-        (is_operation(c) || c == "%handle") =>
+      App(_, _, _) if flatten_app(t) is (Global(c), args) && takes_arms(c) =>
         args.iter().any(a => arm(a.0, d, muts, own))
       Global(m) => shares_variable(m) && gives_closure(m)
       _ => tm_any(t, d, types=false, (t, d) => go(t, d, muts, own))

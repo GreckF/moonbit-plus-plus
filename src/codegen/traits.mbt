@@ -489,7 +489,7 @@ fn Gen::impl_code(self : Gen, i : String) -> String? {
     None => return None
   }
   let (body, n) = match @tt.globals.get(i) {
-    Some({ kind: GFunc(Some(b), _, n), .. }) => (b, n)
+    Some({ kind: GFunc(Some(_), _, n), .. }) => (body_of(i).unwrap(), n)
     _ => return None
   }
   // the binders: type parameters and instances

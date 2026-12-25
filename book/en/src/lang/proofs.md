@@ -30,6 +30,6 @@ lemma and_comm[A : Prop, B : Prop](p : And[A, B]) -> And[B, A] {
 > Propositions are proof irrelevant: two proofs of a proposition are equal, and a proof is
 > eliminated only into a proposition, or into any type when the proposition is a subsingleton (at
 > most one constructor, whose fields are proofs, like `===`). So no value depends on a proof, and
-> all proofs are erased at compile time (see [Compiling to MoonBit](../interop/compile.md)). A cast
-> with a false proof (`Id::subst`) does not hang in a compiled program on the infinite recursion;
-> it fails at run time where the types do not match.
+> all proofs are erased: they do not run, in `moonpp run` or in a compiled program (see
+> [Compiling to MoonBit](../interop/compile.md)). A cast with a false proof (`Id::subst`) does not
+> hang on the infinite recursion; it fails at run time where the types do not match.

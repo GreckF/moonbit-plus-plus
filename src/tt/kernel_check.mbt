@@ -383,7 +383,16 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
         } else {
           let (a, _) = k_sort(c, a)
           let ty = c.eval(a)
-          (a, k_check(c, v, ty), ty)
+          (a, k_check(c, v, ty), ty) catch {
+            // The type that the elaborator found may take a variable to be
+            // the call that gives it, if it saw the call before the body of
+            // the function: for the kernel, the variable is unknown.
+            e if checks.val.purity => {
+              let (v, ty) = k_infer(c, v) catch { _ => raise e }
+              (c.quote(ty), v, ty)
+            }
+            e => raise e
+          }
         }
       })
       let value = k_value(c, v, ty, run)
@@ -431,7 +440,8 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
     }
     Try(b, cls) => {
       let (b, r) = last(c, b)
-      let cls = cls.map(cl => {
+      let mut r = r
+      let arm = (cl : Clause) => {
         let ety = match cl.pats[0] {
           CPCon(n, _) if con_info_any(n) is Some(ci) => VData(ci.data, [])
           _ => VData("Error", [])
@@ -440,9 +450,25 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
           ignore(k_use(c, d, []))
         }
         let out = k_pat(c, cl.pats[0], ety, true, None, false)
+        { ..out, cxt: k_unknown_vars(out.cxt, c.lvl), }
+      }
+      if goal is None {
+        // (the body may only raise)
+        for cl in cls {
+          if !is_any(r) {
+            break
+          }
+          let out = arm(cl)
+          r = k_infer(out.cxt, cl.body).1
+          if !is_any(r) {
+            r = k_strengthen(c, out.cxt, r)
+          }
+        }
+      }
+      let cls = cls.map(cl => {
+        let out = arm(cl)
         check_prop_pats(out.cxt, [out.pat], r)
         check_catch_pat(c, out.pat)
-        let out = { ..out, cxt: k_unknown_vars(out.cxt, c.lvl), }
         {
           pats: [out.pat],
           cond: cl.cond.map(g => k_check(out.cxt, g, VData("Bool", []))),
@@ -550,7 +576,7 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
         f,
         ty,
         args,
-        arms=is_op,
+        arms=takes_arms(n),
         proof=is_proof_of(n, args.length()),
       )
       k_partial_use(c, n, args, ty)

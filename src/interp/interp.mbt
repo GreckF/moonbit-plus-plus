@@ -111,8 +111,11 @@ fn Machine::global(self : Machine, n : String) -> RVal raise Ctl {
     _ if @tt.nat_native(n) is Some((p, arity)) => RPartial(PPrim(p, arity), [])
     Some(g) =>
       match g.kind {
-        GFunc(Some(body), _, _) => self.eval(ENil, body)
-        GFunc(None, _, _) => raise CAbort("function " + n + " has no body")
+        GFunc(_, _, _) =>
+          match @tt.run_body(n) {
+            Some(body) => self.eval(ENil, body)
+            None => raise CAbort("function " + n + " has no body")
+          }
         GData(_) => RType
         GCon(ci) =>
           if ci.nparams + ci.nargs == 0 {
@@ -557,7 +560,7 @@ pub fn run_main(write : (String) -> Unit) -> Unit raise RunError {
     return
   }
   let m = { cache: {}, write, }
-  let body = match @tt.global_body("main") {
+  let body = match @tt.run_body("main") {
     Some(b) => b
     None => raise RunError("no main function")
   }
@@ -579,7 +582,7 @@ pub fn run_global(
     return
   }
   let m = { cache: {}, write, }
-  let body = match @tt.global_body(name) {
+  let body = match @tt.run_body(name) {
     Some(b) => b
     None => raise RunError("no definition of " + name)
   }

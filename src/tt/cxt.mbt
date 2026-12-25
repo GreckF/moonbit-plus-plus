@@ -462,3 +462,25 @@ pub fn Cxt::refine(self : Cxt, eqs0 : Array[(Val, Val)]) -> Refined {
   }
   ROk(cur)
 }
+
+///|
+/// The type `ty` of a term of `inner` (more variables than those of `self`)
+/// that is used in `self`: it cannot mention the other variables.
+fn Cxt::leave(self : Cxt, inner : Cxt, ty : Val) -> Val raise ElabError {
+  let t = inner.quote(ty)
+  if !var_exists(t, 0, ix => ix < inner.lvl - self.lvl) {
+    return ty
+  }
+  let ren = Map([])
+  for l in 0..<self.lvl {
+    ren.set(l, l)
+  }
+  let p : PRen = { occ: -1, dom: self.lvl, cod: inner.lvl, ren, }
+  self.eval(rename(p, ty)) catch {
+    UnifyError(_) =>
+      self.fail(
+        "the type of this block depends on its local variables: " +
+        show_tm(inner.names, t),
+      )
+  }
+}
