@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-13c7835a.js";
+            window.path_to_searchindex_js = "../searchindex-ae7237c1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -217,7 +217,7 @@ fn main {
 <li><code>[T]</code> means <code>[T : Type]</code>. For an implicit parameter without a type, the type is inferred from its uses, defaulting to <code>Type</code> if it cannot be inferred.</li>
 <li>At call sites they are usually inferred by unification. You can also give them positionally with <code>f[a, b](x)</code>: you may give only a prefix, and you may write <code>_</code>.</li>
 <li>Implicit parameters can only be written after <code>fn</code>; <code>fn f[T](...)</code> is not supported.</li>
-<li>An implicit argument cannot have effects, even if it is inferred: with <code>get[x : Int](p : V(x))</code>, <code>get(V(read()))</code> would call <code>read()</code> once more, so it is an error. Write <code>let a = read()</code> first, then <code>get(V(a))</code>.</li>
+<li>An implicit argument cannot have effects, even if it is inferred: with <code>get[x : Int](p : V(x))</code>, <code>get(V(read()))</code> would call <code>read()</code> once more, so it is an error. Write <code>let a = read()</code> first, then <code>get(V(a))</code>. The same goes for a call of a function parameter <code>f</code> that the program has computed already, since <code>f</code> may have effects.</li>
 </ul>
 <h2 id="other-forms"><a class="header" href="#other-forms">Other forms</a></h2>
 <ul>
