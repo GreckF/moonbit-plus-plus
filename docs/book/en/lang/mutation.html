@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b7c3f4c4.js";
+            window.path_to_searchindex_js = "../searchindex-bee900f8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-57fce5d9.js"></script>
@@ -225,13 +225,17 @@ fn main {
 iterates over an array, or over the characters of a string; <code>for k in a..&lt;b</code> and <code>for k in a..=b</code> iterate over a range. As in
 MoonBit, loop variables cannot be assigned in the body, and each iteration binds them anew (a
 closure keeps the value of its iteration). With several loop variables, as in
-<code>for i = 0, j = 1; …; i = j, j = i</code>, all are updated together: the updates use the old values.</li>
+<code>for i = 0, j = 1; …; i = j, j = i</code>, all are updated together: the updates use the old values.
+The ends of a range and the length of an array are computed once, when the loop starts, so
+elements that the body adds to the array are not visited. In the body, <code>continue i + 2</code> gives the
+loop variables their next values, instead of the updates.</li>
 <li><strong><code>break</code></strong> and <strong><code>continue</code></strong> apply to the innermost loop; <strong><code>return</code></strong> returns from the current
 function, and inside a lambda it returns only from the lambda.</li>
 <li><strong><code>for i, x in xs</code></strong> gives the index and the element.</li>
 <li><strong>Loops are expressions</strong>: <code>break e</code> ends the loop with the value <code>e</code>; when the loop ends
 normally, its value is the <code>nobreak { … }</code> block, where the loop variables of a C-style loop can
-be used:</li>
+be used. A loop without a condition (<code>for i = 0; ; i = i + 1 { … }</code>) only ends with a <code>break</code>, and
+needs no <code>nobreak</code>:</li>
 </ul>
 <pre><code class="language-moonbit">fn find(xs : Array[Int], v : Int) -&gt; Int {
   for i, x in xs {

@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-cfc8f6a9.js";
+            window.path_to_searchindex_js = "searchindex-ed1ed4f4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-2f7a5de3.js"></script>
@@ -2026,12 +2026,13 @@ fn main {
 <li><strong>循环</strong>：<code>while c { … }</code>；C 风格 <code>for i = 0; i &lt; n; i = i + 1 { … }</code>；<code>for x in xs { … }</code>
 遍历数组，或字符串中的字符；<code>for k in a..&lt;b</code>、<code>for k in a..=b</code> 遍历区间。和 MoonBit 一样，循环变量在循环体中
 不能赋值，每次迭代都是新的绑定（闭包捕获的是那一次的值）。<code>for i = 0, j = 1; …; i = j, j = i</code> 有几个循环变量时，
-它们同时更新：更新用的都是旧值。</li>
+它们同时更新：更新用的都是旧值。区间的两端和数组的长度只在循环开始时算一次，所以循环体中加入数组的元素不会
+被遍历。循环体中的 <code>continue i + 2</code> 直接给出循环变量的下一个值，不执行更新。</li>
 <li><strong><code>break</code></strong>、<strong><code>continue</code></strong> 作用于最内层循环；<strong><code>return</code></strong> 从当前函数返回，在 lambda 中只从
 lambda 返回。</li>
 <li><strong><code>for i, x in xs</code></strong> 同时给出下标和元素。</li>
 <li><strong>循环是表达式</strong>：<code>break e</code> 以值 <code>e</code> 结束循环，循环正常结束时的值是 <code>nobreak { … }</code> 块，其中可以用
-C 风格循环的循环变量：</li>
+C 风格循环的循环变量。没有条件的循环（<code>for i = 0; ; i = i + 1 { … }</code>）只能由 <code>break</code> 结束，不需要 <code>nobreak</code>：</li>
 </ul>
 <pre><code class="language-moonbit">fn find(xs : Array[Int], v : Int) -&gt; Int {
   for i, x in xs {
