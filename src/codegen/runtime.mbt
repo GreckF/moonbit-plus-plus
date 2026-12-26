@@ -896,7 +896,6 @@ let runtime_src : String =
   #|/// Report an error that escaped `main`.
   #|fn report_error(e : Error) -> Unit {
   #|  match e {
-  #|    CReturn(_) => ()
   #|    CRaise(e) => {
   #|      rt_flush()
   #|      println("uncaught error: " + show_value(e))
@@ -912,8 +911,6 @@ let runtime_src : String =
   #|  }
   #|  rt_flush()
   #|  // the exit status says that the program failed
-  #|  if !(e is CReturn(_)) {
-  #|    panic()
-  #|  }
+  #|  panic()
   #|}
   #|

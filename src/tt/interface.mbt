@@ -655,7 +655,7 @@ fn compare_items(
       unusable.set(x, why)
     }
   }
-  compare_levels(leveled, aliases)
+  compare_levels(leveled, aliases, adopt=true)
 }
 
 ///|
@@ -736,14 +736,18 @@ fn unknown_global(t : Tm) -> String? {
 
 ///|
 /// The levels of the items `xs` of the interfaces, as the kernel finds them,
-/// must be those of the sources: the elaborator does not compare them.
+/// must be those of the sources: the elaborator does not compare them. With
+/// `adopt`, a function whose body decides some of them (which an interface does
+/// not say) takes those of its source.
 fn compare_levels(
   xs : Array[(String, Meaning)],
   aliases : Map[String, String],
+  adopt~ : Bool,
 ) -> Unit {
   if !checks.val.universes {
     return
   }
+  let adopted : Array[(String, Meaning)] = []
   in_kernel(() => {
     for item in xs {
       let (x, m) = item
@@ -759,7 +763,12 @@ fn compare_levels(
           false
         }
       }
-      if !same {
+      if !same &&
+        adopt &&
+        elab_globals[x].kind is (GPrim(_, _) | GFunc(None, _, _)) &&
+        m.leveled.contains("type") {
+        adopted.push((x, m))
+      } else if !same {
         unusable.set(
           x,
           "its source has other universe levels: its type there is " +
@@ -785,6 +794,16 @@ fn compare_levels(
   }
   // (the package may replace what was checked)
   @percheck.kernel.reset()
+  if adopted.is_empty() {
+    return
+  }
+  for item in adopted {
+    let (x, m) = item
+    let ty = rename_globals(m.leveled["type"], n => name_here(n, aliases))
+    globals.set(x, { ..globals[x], ty, vty: eval([], ty), })
+    level_params.set(x, m.levels)
+  }
+  compare_levels(xs, aliases, adopt=false)
 }
 
 ///|

@@ -189,11 +189,29 @@ fn lookup_level(cxt : Cxt, x : String) -> Int32? {
 }
 
 ///|
+/// The level of the innermost capability of the effect `item`, with its type
+/// arguments: a handler of `Yield[Int]` does not handle `Yield[Bool]`.
+fn lookup_effect(cxt : Cxt, item : Val) -> Int32? {
+  guard item_effect(item) is Some(eff) else { return None }
+  for l = cxt.lvl - 1; l >= 0; l = l - 1 {
+    if cxt.names[l] == cap_name(eff) && cxt.try_unify(cxt.types[l], item) {
+      return Some(l)
+    }
+  }
+  None
+}
+
+///|
 /// Solve an instance argument whose type is the capability of an effect:
 /// the innermost capability in scope.
 fn solve_cap(p : PendingInst, eff : String, goal : Val) -> Bool raise ElabError {
   let cxt = p.cxt
-  match lookup_level(cxt, cap_name(eff)) {
+  let l = match lookup_effect(cxt, goal) {
+    // (if it is of other types, `unify` says so)
+    None => lookup_level(cxt, cap_name(eff))
+    l => l
+  }
+  match l {
     Some(l) => {
       cxt.unify(goal, cxt.types[l])
       cxt.unify(cxt.eval(p.meta), v_var(l))
@@ -358,7 +376,12 @@ fn elab_handle(
     try_caps.push(bc.lvl)
     bc = bc.bind(cap_name(e), ty)
   }
-  bc = { ..bc, handled: [..cxt.handled, ..effs], try_caps, }
+  let own = effs.mapi((k, e) => {
+    ty: cap_tys[k],
+    cap: Some(cxt.lvl + k),
+    partial: !effect_decls[e].iter().all(op => op_arms.contains(op)),
+  })
+  bc = { ..bc, handled: [..cxt.handled, ..own], try_caps, }
   // the body, then the error arms
   let inner = if err_arms.length() > 0 {
     @parser.ETry(pos, body, err_arms, None)
@@ -370,7 +393,12 @@ fn elab_handle(
     Some(g) => (check(bc, inner, g), g)
     None => infer_ins(bc, inner)
   }
-  forget_effects(effects, e => e is Performs(n) && effs.contains(n))
+  forget_effects(effects, e => {
+    e is Performs(item, loose) &&
+    own
+    .iter()
+    .any(h => same_effect(cxt, h.ty, item) && !h.passes(cxt, item, loose))
+  })
   // handlers are lexical: a function performing a handled effect cannot
   // leave the `try` (it would use this handler after it is gone)
   let rty = bc.quote(ty)
@@ -668,6 +696,58 @@ fn item_effect(item : Val) -> String? {
 }
 
 ///|
+/// May the effect `item` of a call in the `try` of `self`, which handles it, be
+/// for a handler around it? `loose`: see `is_loose_call`.
+fn Handled::passes(self : Handled, cxt : Cxt, item : Val, loose : Bool) -> Bool {
+  self.partial || (loose && self.cap is Some(l) && has_cap(cxt, l, item))
+}
+
+///|
+/// Is there a capability of the effect `item` below the level `lvl` of `cxt`?
+fn has_cap(cxt : Cxt, lvl : Int32, item : Val) -> Bool {
+  guard item_effect(item) is Some(e) else { return false }
+  let name = cap_name(k_base(e))
+  let next = next_cap_name(k_base(e))
+  Int32::until(0, lvl).any(l => {
+    (cxt.names[l] == name || cxt.names[l] == next) &&
+    same_effect(cxt, cxt.types[l], item)
+  })
+}
+
+///|
+/// The call `t` performs operations of the effect `eff`: may they be for
+/// another handler than the innermost one? A function that is given the
+/// capability of the effect (a top-level one) uses that one, but a closure uses
+/// the one where it was made. So it is with the closures that a function is
+/// given: by its type, or as an effect variable or a type.
+fn is_loose_call(cxt : Cxt, t : Tm, eff : String) -> Bool {
+  let (h, args) = flatten_app(t)
+  guard h is Global(n) && globals.get(n) is Some(g) else { return true }
+  let mut ty = g.ty
+  for a in args {
+    guard ty is Pi(_, i, _, dom, b) else { return true }
+    ty = b
+    if i is Inst {
+      continue
+    }
+    if holds_effect(dom, eff) ||
+      (i is Impl && holds_effect(cxt.quote(cxt.eval(a.0)), eff)) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Is `item`, an effect performed in the scope of `cxt`, the effect `handled`
+/// there?
+fn same_effect(cxt : Cxt, handled : Val, item : Val) -> Bool {
+  // (one about a variable that is gone is not)
+  let gone = var_exists(cxt.quote(item), 0, ix => ix < 0)
+  !gone && cxt.try_unify(handled, item)
+}
+
+///|
 /// The arm of a tail-resumptive operation performs `eff` (`None` for an effect
 /// variable). The code that performs the operation calls the arm as a plain
 /// function, whose type says that it gives a value: what may leave the arm in
@@ -706,8 +786,12 @@ fn check_fun_arm(cxt : Cxt, eff : String?) -> Unit raise ElabError {
 /// The code being checked performs `item` (an effect, or an effect
 /// variable): it must be handled by an enclosing `try` of the same function,
 /// or be in the row of the function. A row ending with a meta (a lambda
-/// whose type is being inferred) is extended.
-fn require_effect(cxt : Cxt, item : Val) -> Unit raise ElabError {
+/// whose type is being inferred) is extended. `loose`: see `is_loose_call`.
+fn require_effect(
+  cxt : Cxt,
+  item : Val,
+  loose~ : Bool = false,
+) -> Unit raise ElabError {
   let item = force(item)
   if item is VData("%RowNil", _) {
     return
@@ -721,9 +805,12 @@ fn require_effect(cxt : Cxt, item : Val) -> Unit raise ElabError {
   if cxt.in_fun_arm {
     check_fun_arm(cxt, name)
   }
-  note_run_effect(cxt, Performs(name.unwrap_or("")))
+  note_run_effect(cxt, Performs(item, loose))
   match name {
-    Some(n) if cxt.handled.contains(n) => return
+    Some(_) if cxt.handled
+      .rev_iter()
+      .any(h => cxt.try_unify(h.ty, item) && !h.passes(cxt, item, loose)) =>
+      return
     Some("%Exn") if cxt.can_raise => {
       if item is VData(_, [(err, _)]) {
         note_error(cxt, err)
@@ -758,6 +845,11 @@ fn require_effect(cxt : Cxt, item : Val) -> Unit raise ElabError {
     Some("%AsyncE") =>
       cxt.fail(
         "this calls an async function, which can only be done in an async function",
+      )
+    Some("%Resume") =>
+      cxt.fail(
+        "`resume` cannot be called in a function that does not have its effect, or in the arms of another handler in it" +
+        cxt.splice_note,
       )
     _ => ()
   }
@@ -827,11 +919,14 @@ fn require_row_lenient(cxt : Cxt, row : Val) -> Unit {
 }
 
 ///|
-/// The code being checked calls a function with the effects `row`.
-fn require_row(cxt : Cxt, row : Val) -> Unit raise ElabError {
+/// The code being checked has the call `t`, with the effects `row`.
+fn require_row(cxt : Cxt, t : Tm, row : Val) -> Unit raise ElabError {
   let (items, tail) = row_flat(row)
   for it in items {
-    require_effect(cxt, it)
+    let loose = item_effect(it) is Some(e) &&
+      !cxt.handled.is_empty() &&
+      is_loose_call(cxt, t, e)
+    require_effect(cxt, it, loose~)
   }
   require_effect(cxt, tail)
 }
@@ -1078,16 +1173,9 @@ fn stmt_escapes(s : @parser.Stmt, x : String) -> Bool {
       stmt_escapes(inner, x) || nb.map(g => escapes(g, x)).unwrap_or(false)
     SGuard(_, c, el) =>
       escapes(c, x) || el.map(g => escapes(g, x)).unwrap_or(false)
-    SAssign(_, _, _, v) => escapes(v, x)
-    _ => mention_walk_stmt(s, x)
+    SAssign(_, l, _, v) => escapes(l, x) || escapes(v, x)
+    SLetBind(_, _, _) | SFn(_, _) => s.parts().iter().any(e => mentions(e, x))
   }
-}
-
-///|
-fn mention_walk_stmt(s : @parser.Stmt, x : String) -> Bool {
-  let found = Ref(false)
-  mention_walk_s(s, x, found)
-  found.val
 }
 
 ///|
@@ -1145,6 +1233,24 @@ fn ctl_field(eff : String, op : String, scope : Array[String]) -> Tm {
 }
 
 ///|
+let resume_count : Ref[Int32] = @percheck.cell(0)
+
+///|
+/// The effect of the `resume` of an arm, `%Resume[k]`, where the closed type `k`
+/// is different for each arm: the arm of another handler, in this one, does not
+/// handle it.
+fn resume_effect() -> Tm {
+  resume_count.val = resume_count.val + 1
+  let mut k = Global("%RowNil")
+  for n = resume_count.val; n > 0; n = n / 2 {
+    // (a binary number)
+    let digit = if n % 2 == 0 { "%Exn" } else { "%Async" }
+    k = App(Global(digit), k, Impl)
+  }
+  App(Global("%Resume"), k, Impl)
+}
+
+///|
 /// The arms of a `ctl` operation: a function of its arguments, then of
 /// `resume : (R) -> A`, whose body is translated (it calls `resume`, of the
 /// effect `%Resume`). `fty` is the type of the operation's field; `ans` the
@@ -1167,12 +1273,10 @@ fn ctl_arm(
     c = c.bind(x, a)
     t = force(inst(cl, v))
   }
+  let item = resume_effect()
+  let row = App(App(Global("%Row"), item, Impl), Global("%RowNil"), Impl)
   let resume_row = App(
-    App(
-      Global("%Effs"),
-      App(App(Global("%Row"), Global("%Resume"), Impl), Global("%RowNil"), Impl),
-      Impl,
-    ),
+    App(Global("%Effs"), row, Impl),
     Global("%NoRaise"),
     Impl,
   )
@@ -1182,7 +1286,7 @@ fn ctl_arm(
   })
   let c2 = {
     ..c.loose_from(cxt.lvl).bind("resume", rty),
-    handled: [..cxt.handled, "%Resume"],
+    handled: [..cxt.handled, { ty: cxt.eval(item), cap: None, partial: false, }],
     arm_lams: false,
     in_fun_arm: false,
   }
@@ -1221,11 +1325,6 @@ fn ctl_arm(
     _ => ETuple(pos, names.map(x => @parser.EVar(pos, x)))
   }
   let body = check(c2, EMatch(pos, scrut, None, arms2), ans)
-  let row = App(
-    App(Global("%Row"), Global("%Resume"), Impl),
-    Global("%RowNil"),
-    Impl,
-  )
   // not a function frame: `return` in an arm leaves the enclosing function
   let mut out = Lam("resume", Expl, true, mark("%marm", row, body))
   for k = names.length() - 1; k >= 0; k = k - 1 {
@@ -1347,12 +1446,14 @@ fn check_captured(cxt : Cxt, f : Tm, row : Val) -> Unit raise ElabError {
   for it in items {
     guard item_effect(it) is Some(e) &&
       is_ctl_effect(e) &&
-      lookup_level(cxt, cap_name(e)) is Some(_) else {
+      lookup_effect(cxt, it) is Some(_) else {
       continue
     }
     let mut inside = true
     for l = 0; l < cxt.lvl; l = l + 1 {
-      if cxt.names[l] == cap_name(e) && (l < v || !cxt.try_caps.contains(l)) {
+      if cxt.names[l] == cap_name(e) &&
+        (l < v || !cxt.try_caps.contains(l)) &&
+        cxt.try_unify(cxt.types[l], it) {
         inside = false
       }
     }
@@ -1372,5 +1473,5 @@ fn check_captured(cxt : Cxt, f : Tm, row : Val) -> Unit raise ElabError {
 ///|
 /// Does `t` mention the global `g`?
 fn mentions_global(t : Tm, g : String) -> Bool {
-  tm_has(t, x => if x is Global(n) { Some(n == g) } else { None })
+  tm_has(t, x => if x is Global(n) { Some(k_base(n) == g) } else { None })
 }

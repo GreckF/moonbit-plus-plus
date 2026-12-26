@@ -1007,3 +1007,403 @@ test "functions with effect variables" {
     ),
   )
 }
+
+///|
+/// Every traversal of the syntax tree goes through all the forms of expressions
+/// (`Expr::map_parts`).
+test "loops and local functions in `noraise` functions and splices" {
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|suberror Er { Er(Int) }
+        #|fn ok(x : Int) -> Int raise Er { if x > 100 { raise Er(x) } else { x } }
+        #|fn main { for i = 0, j = 0; i < 3; i = i + 1, j = i { println("\{i} \{j}") } }
+      ),
+    ),
+    content=(
+      #|0 0
+      #|1 0
+      #|2 1
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|suberror Er { Er(Int) }
+        #|fn ok(x : Int) -> Int raise Er { if x > 100 { raise Er(x) } else { x } }
+        #|fn main { for i = 0, j = 0; i < 3; i = i + 1, j = (try { ok(1) } catch { _ => 0 } noraise { _ => i }) { println("\{i} \{j}") } }
+      ),
+    ),
+    content=(
+      #|0 0
+      #|1 0
+      #|2 1
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|suberror Er { Er(Int) }
+        #|fn ok(x : Int) -> Int raise Er { if x > 100 { raise Er(x) } else { x } }
+        #|fn main { let fs : Array[() -> Int] = []; for i = 0; (try { ok(1) } catch { _ => false } noraise { _ => { fs.push(() => i); i < 3 } }); i = i + 1 { }; for f in fs { println(f()) } }
+      ),
+    ),
+    content=(
+      #|0
+      #|1
+      #|2
+      #|3
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|suberror Er { Er(Int) }
+        #|fn ok(x : Int) -> Int raise Er { if x > 100 { raise Er(x) } else { x } }
+        #|fn main { fn go(n : Nat) -> Int { match n { Z => 0; S(k) => try { ok(1) } catch { _ => 0 } noraise { v => v + go(k) } } }; println(go(3)) }
+      ),
+    ),
+    content=(
+      #|3
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|suberror Er { Er(Int) }
+        #|fn ok(x : Int) -> Int raise Er { if x > 100 { raise Er(x) } else { x } }
+        #|fn main { let a = [0, 0, 0]; fn go(n : Nat) -> Int { match n { Z => 0; S(k) => { a[go(k)] = 7; 1 } } }; println(go(2)); println(a) }
+      ),
+    ),
+    content=(
+      #|1
+      #|[7, 7, 0]
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|suberror Er { Er(Int) }
+        #|fn ok(x : Int) -> Int raise Er { if x > 100 { raise Er(x) } else { x } }
+        #|fn main { let a = [5, 6, 7]; for i = 0, j = 0; i < 2; i = i + 1, j = { a[i] = 1; 0 } { println(j) }; println(a) }
+      ),
+    ),
+    content=(
+      #|0
+      #|0
+      #|[1, 1, 7]
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|suberror Er { Er(Int) }
+        #|fn ok(x : Int) -> Int raise Er { if x > 100 { raise Er(x) } else { x } }
+        #|fn main { println(for i = 0; i < 3; i = i + 1 { if i > 5 { break 1 } } nobreak { try { ok(1) } catch { _ => 0 } noraise { _ => i } }) }
+      ),
+    ),
+    content=(
+      #|3
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|suberror Er { Er(Int) }
+        #|fn ok(x : Int) -> Int raise Er { if x > 100 { raise Er(x) } else { x } }
+        #|fn pw(n : Nat, x : Code[Int]) -> Code[Int] { match n { Z => code { 1 }; S(k) => code { ${x} * ${pw(k, x)} } } }
+        #|fn f(y : Int) -> Int { ${ code { (z : Int) => ${ try { ok(1) } catch { _ => code { 0 } } noraise { _ => code { z } } } } }(y) }
+        #|fn main { println(f(4)) }
+      ),
+    ),
+    content=(
+      #|4
+      #|
+    ),
+  )
+}
+
+///|
+test "jumps out of handlers" {
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Ch() -> Unit }
+        #|struct Ex { p : False }
+        #|fn[A] is_some(o : Option[A]) -> Bool { match o { Some(_) => true; None => false } }
+        #|fn t() -> Int { let e = try { perform Ch(); return 5 } catch { Ch() => { let r = () => resume(()); r() + 100 } }; e + 1000 }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|5
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Ch() -> Unit }
+        #|struct Ex { p : False }
+        #|fn[A] is_some(o : Option[A]) -> Bool { match o { Some(_) => true; None => false } }
+        #|fn t() -> Int { let e = try { perform Ch(); return 5 } catch { Ch() => { resume(()) + 100 } }; e + 1000 }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|5
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Ch() -> Unit }
+        #|struct Ex { p : False }
+        #|fn[A] is_some(o : Option[A]) -> Bool { match o { Some(_) => true; None => false } }
+        #|fn t() -> Int {
+        #|  let mut n = 0
+        #|  for i in 0..<3 {
+        #|    n += 1
+        #|    let e = try { perform Ch(); break } catch { Ch() => { let mut s = 0; for j in 0..<2 { s += resume(()) }; s } }
+        #|    n += 100 + e
+        #|  }
+        #|  n
+        #|}
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|1
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Ch() -> Unit }
+        #|struct Ex { p : False }
+        #|fn[A] is_some(o : Option[A]) -> Bool { match o { Some(_) => true; None => false } }
+        #|fn t() -> Int {
+        #|  let mut n = 0
+        #|  for i in 0..<3 {
+        #|    n += 1
+        #|    let e = try { perform Ch(); continue } catch { Ch() => { let mut s = 0; for j in 0..<2 { s += resume(()) }; s } }
+        #|    n += 100 + e
+        #|  }
+        #|  n
+        #|}
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|3
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Ch() -> Unit }
+        #|struct Ex { p : False }
+        #|fn[A] is_some(o : Option[A]) -> Bool { match o { Some(_) => true; None => false } }
+        #|fn t() -> Int {
+        #|  let mut n = 0
+        #|  for i in 0..<3 {
+        #|    n += 1
+        #|    let e = try { perform Ch(); break } catch { Ch() => { let mut s = 0; s += resume(()); s } }
+        #|    n += 100 + e
+        #|  }
+        #|  n
+        #|}
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|1
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Ch() -> Int }
+        #|effect D { ctl D(Int) -> Int }
+        #|fn[e] ap(f : (Int) -> Int!e, x : Int) -> Int!e { f(x) + 1 }
+        #|// a `return` of an arm, in a `resume` of the other one
+        #|fn a() -> Int { let e = try { perform Ch() + perform D(3) } catch { Ch() => ap(_ => resume(1), 0) + 100; D(k) => { let g = () => resume(k); if g() > 100 { 1 } else { return k * 7 } } }; e + 1000 }
+        #|// in a function with effects of its own, and nested
+        #|fn b(x : Int) -> Int!D {
+        #|  let mut n = 0
+        #|  for i in 0..<4 {
+        #|    n = n + 1
+        #|    let e = try { let u = perform Ch(); let w = try { perform D(u) + perform Ch() } catch { D(k) => { let q = () => resume(k); q() + 10 } }; if w > 12 { break }; if i == 1 { continue }; w } catch { Ch() => { let r = () => resume(i); r() * 2 } }
+        #|    n = n + 100 + e + perform D(e)
+        #|  }
+        #|  if x == 0 { return n }
+        #|  n * 1000
+        #|}
+        #|fn c() -> Int { let mut t = 0; let r = try { let v = perform Ch(); t = t + v; if v == 2 { return t * 50 }; v } catch { Ch() => { let mut s = 0; for j in 0..<4 { s = s + ap(k => resume(k), j) }; s } }; r }
+        #|fn main {
+        #|  println(a())
+        #|  println(try { b(0) } catch { D(k) => resume(k) })
+        #|  println(try { b(1) } catch { D(k) => resume(k + 1) })
+        #|  println(c())
+        #|}
+      ),
+    ),
+    content=(
+      #|21
+      #|183
+      #|184000
+      #|150
+      #|
+    ),
+  )
+}
+
+///|
+test "nested handlers of an effect" {
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Go(Int) -> Int; ctl Stop(Int) -> Int }
+        #|fn[e] ap(f : (Int) -> Int!e, x : Int) -> Int!e { f(x) + 1 }
+        #|fn t() -> Int { try { ap(a => try { perform Stop(a) } catch { Go(k) => 1 }, 3) } catch { Go(k) => 4; Stop(k) => resume(k * 2) } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|7
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Go(Int) -> Int; ctl Stop(Int) -> Int }
+        #|fn[e] ap(f : (Int) -> Int!e, x : Int) -> Int!e { f(x) + 1 }
+        #|fn t() -> Int { try { let g = () => perform Stop(3); ap(a => try { g() + perform Stop(a) } catch { Go(k) => 1; Stop(k) => 7 }, 3) } catch { Go(k) => 4; Stop(k) => resume(k * 2) } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|8
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Go(Int) -> Int; ctl Stop(Int) -> Int }
+        #|effect T { Get(Int) -> Int }
+        #|fn[e] ap(f : (Int) -> Int!e, x : Int) -> Int!e { f(x) + 1 }
+        #|fn two(x : Int) -> Int!Ch { perform Go(x) + perform Stop(x) }
+        #|// (a closure of the inner `try` in another `try` of the same effect)
+        #|fn inner() -> Int { try { let a = perform Go(1); a + try { let g = (x : Int) => perform Go(x); g(2) + ap(g, 3) + two(5) } catch { Go(k) => resume(k); Stop(k) => resume(k * 10) } } catch { Go(k) => resume(k * 100); Stop(_) => 0 } }
+        #|fn pure_use(f : (Int) -> Int) -> Int { f(1) + f(2) }
+        #|fn local() -> Int { pure_use(a => try { perform Go(a) + 1 } catch { Go(k) => resume(k + 1); Stop(k) => k }) }
+        #|fn tail() -> Int { let mut n = 0; let r = try { let g = (x : Int) => perform Get(x); ap(a => try { g(a) + perform Get(a) } catch { Get(k) => resume(k) }, 3) } catch { Get(k) => { n = n + k; resume(k * 2) } }; r * 10 + n }
+        #|fn main { println(inner()); println(local()); println(tail()) }
+      ),
+    ),
+    content=(
+      #|161
+      #|7
+      #|103
+      #|
+    ),
+  )
+}
+
+///|
+test "operations of the same effect with other types" {
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Y[A] { ctl Y(A) -> Int }
+        #|effect Z[A] { Z(A) -> Int }
+        #|fn two(x : Int) -> Int!Y[Int] { perform Y(x) + 1 }
+        #|fn both() -> Int!Y[Int] {
+        #|  // the inner handler is for another type
+        #|  try { perform Y(true) + two(3) } catch { Y(b) => if b { resume(10) } else { 0 } }
+        #|}
+        #|fn up(x : Int) -> Int!Z[Int] { perform Z(x) }
+        #|fn main {
+        #|  println(try { both() } catch { Y(n) => resume(n * 100) })
+        #|  // the `resume` of an outer handler, in the arm of an inner one
+        #|  println(try { perform Y(1) + 5 } catch { Y(n) => try { perform Y("a") } catch { Y(_s) => resume(n) + resume(2) } })
+        #|  println(try { try { perform Z("x") + up(2) } catch { Z(s) => resume(s.length()) } } catch { Z(n) => resume(n * 7) })
+        #|}
+      ),
+    ),
+    content=(
+      #|311
+      #|3
+      #|15
+      #|
+    ),
+  )
+}
+
+///|
+test "operations in a match on a type with indices, with cubical" {
+  inspect(
+    run(
+      (
+        #|#extension(safe, cubical)
+        #|effect E { ctl Op(Nat) -> Nat; ctl Amb() -> Bool }
+        #|effect T { Get(Nat) -> Nat }
+        #|enum V[A] : (Nat) -> Type { Nil : V[A](0); Cons[n : Nat](A, V[A](n)) : V[A](S(n)) }
+        #|fn[n : Nat] sum(v : V[Nat](n)) -> Nat!E { match v { Nil => perform Op(0); Cons(x, xs) => { let y = perform Op(x); y + sum(xs) } } }
+        #|fn[n : Nat] hd(v : V[Nat](S(n))) -> Nat!E { let mut k : Nat = 0; match v { Cons(x, _) => { k = k + 1; if perform Amb() { k = k + 5; k } else { k * 100 } } } }
+        #|fn[n : Nat] early(v : V[Nat](n)) -> Nat!E { for i = 0; i < 3; i = i + 1 { match v { Nil => (); Cons(x, _) => { let z = perform Op(x + 1); if z == 3 { return 50 }; if i == 1 { break } } } }; 7 }
+        #|fn f(v : V[Nat](0)) -> Nat!T { match v { Nil => { let _z = perform Get(4); 5 } } }
+        #|fn g(v : V[Nat](0)) -> Nat { let mut n : Nat = 7; let _v = try { f(v) } catch { Get(k) => { n = k; resume(0) } }; n }
+        #|lemma q() -> g(V::Nil) === 4 { Refl }
+        #|fn all(v : V[Nat](2)) -> Nat { try { sum(v) } catch { Op(k) => resume(k + 1); Amb() => resume(true) } }
+        #|lemma q2() -> all(V::Cons(1, V::Cons(2, V::Nil))) === 6 { Refl }
+        #|fn main {
+        #|  let v : V[Nat](2) = V::Cons(1, V::Cons(2, V::Nil))
+        #|  println(all(v))
+        #|  println(try { hd(v) } catch { Op(k) => resume(k); Amb() => resume(true) * 1000 + resume(false) })
+        #|  println(try { early(v) } catch { Op(k) => resume(k); Amb() => 0 })
+        #|  println(try { early(v) } catch { Op(k) => resume(k + 1); Amb() => 0 })
+        #|  println(g(V::Nil))
+        #|}
+      ),
+    ),
+    content=(
+      #|6
+      #|6100
+      #|7
+      #|50
+      #|4
+      #|
+    ),
+  )
+}

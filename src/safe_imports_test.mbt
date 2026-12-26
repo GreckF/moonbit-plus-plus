@@ -254,7 +254,9 @@ test "safe, attack: levels of abstract types of interfaces" {
       ),
     ),
     content=(
-      #|t.mbtpp:24:29: error: @lib.mk cannot be imported: the interface (.mbti) of its package does not say what it is (its source has other universe levels: its type there is [A : Type](x : A) -> Option[@lib.W[A]])
+      #|t.mbtpp:24:1: error: in bad: type mismatch
+      #|  expected: Type
+      #|  actual:   Type(1)
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -5082,6 +5084,103 @@ test "safe, attack: closures and errors of imported types" {
       #|  expected: p === q
       #|  actual:   p === p
       #|hint: `p`, `q` are only known when the program runs, so types have no equation about them
+    ),
+  )
+}
+
+///|
+test "safe, attack: code of another package that reads its state" {
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn bump() -> Nat
+            #|
+            #|pub fn rn(q : Code[Nat]) -> Nat
+            #|
+            #|pub fn mk() -> Code[Nat]
+          ),
+          (
+            #|let c : Array[Nat] = [0]
+            #|pub fn bump() -> Nat { c[0] = S(c[0]); c[0] }
+            #|pub fn rn(q : Code[Nat]) -> Nat { q.run() }
+            #|pub fn mk() -> Code[Nat] { code { bump() } }
+          ),
+        ),
+      ],
+      (
+        #|fn same(y : Nat, z : Nat, p : y === z) -> String { match (y, z) { (S(Z), S(Z)) => "equal"; (S(Z), S(S(_))) => match p { }; _ => "other" } }
+        #|fn rn(q : Code[Nat]) -> Nat { q.run() }
+        #|fn main { let h = @m.mk(); let a = rn(h); let b = rn(h); println(same(a, b, Refl)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:77: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?866(h, a, b) === ?866(h, a, b)
+      #|hint: `h`, `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+}
+
+///|
+test "safe: levels that an interface does not say" {
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(all) enum Ex { Mk[A : Type](A) }
+            #|
+            #|pub fn[X] pack(x : X) -> Ex
+          ),
+          (
+            #|pub(all) enum Ex { Mk[A : Type](A) }
+            #|pub fn[X] pack(x : X) -> Ex { Ex::Mk(x) }
+          ),
+        ),
+      ],
+      (
+        #|fn l() -> @m.Ex { @m.pack((3 : Nat)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(all) enum Ex { Mk[A : Type](A) }
+            #|
+            #|pub fn[X] pack(x : X) -> Ex
+          ),
+          (
+            #|pub(all) enum Ex { Mk[A : Type](A) }
+            #|pub fn[X] pack(x : X) -> Ex { Ex::Mk(x) }
+          ),
+        ),
+      ],
+      (
+        #|fn l() -> @m.Ex { @m.pack((3 : Nat)) }
+        #|fn k() -> @m.Ex { @m.pack(Nat) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: in k: the universe levels 0 and 1 differ
+      #|hint: this is an error because of #extension(safe)
     ),
   )
 }

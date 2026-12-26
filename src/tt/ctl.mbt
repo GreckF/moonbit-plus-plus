@@ -139,6 +139,11 @@ fn napp(g : String, args : Array[N]) -> N {
 }
 
 ///|
+fn is_int(a : N, b : N) -> N {
+  napp(prelude_fn("Int::op_equal"), [a, b])
+}
+
+///|
 let ctl_ready : Ref[Bool] = @percheck.cell(false)
 
 ///|
@@ -227,7 +232,7 @@ fn ensure_ctl_runtime() -> Unit {
               ]),
             ),
             NIf(
-              napp(prelude_fn("Int::op_equal"), [NV("m"), NV("marker")]),
+              is_int(NV("m"), NV("marker")),
               NApp(NV("dispatch"), [NV("i"), NV("p"), NV("resume")]),
               NCon("Op", [NV("m"), NV("i"), NV("p"), NV("resume")]),
             ),
@@ -277,6 +282,77 @@ fn ensure_ctl_runtime() -> Unit {
             NV("p"),
             NLam(["v"], napp("%eff_fn", [NApp(NV("k"), [NV("v")])])),
           ]),
+        ),
+      ],
+      Some(("other", NV("other"))),
+    ),
+  )
+  // `return`, `break` and `continue` leave a `try` and all that its arms do,
+  // also the functions and the loops around a `resume` there. So they are an
+  // operation for the marker `jump` of the `try`,
+  def(
+    "%eff_leave",
+    ["c", "jump"],
+    {
+      let leave = (k : Int32, v : N) => {
+        let k = NLit(LInt(k))
+        NCon("Op", [NV("jump"), k, v, NLam(["v"], NCon("Pure", [NV("v")]))])
+      }
+      NCase(
+        NV("c"),
+        [
+          ("Ret", ["v"], leave(0, NV("v"))),
+          ("Brk", [], leave(1, NLit(LUnit))),
+          ("Cont", [], leave(2, NLit(LUnit))),
+          (
+            "Op",
+            ["m", "i", "p", "k"],
+            NCon("Op", [
+              NV("m"),
+              NV("i"),
+              NV("p"),
+              NLam(
+                ["v"],
+                napp("%eff_leave", [NApp(NV("k"), [NV("v")]), NV("jump")]),
+              ),
+            ]),
+          ),
+        ],
+        Some(("other", NV("other"))),
+      )
+    },
+  )
+  // which becomes a jump again outside of it
+  def(
+    "%eff_jump",
+    ["c", "jump"],
+    NCase(
+      NV("c"),
+      [
+        (
+          "Op",
+          ["m", "i", "p", "k"],
+          NIf(
+            is_int(NV("m"), NV("jump")),
+            NIf(
+              is_int(NV("i"), NLit(LInt(0))),
+              NCon("Ret", [NV("p")]),
+              NIf(
+                is_int(NV("i"), NLit(LInt(1))),
+                NCon("Brk", []),
+                NCon("Cont", []),
+              ),
+            ),
+            NCon("Op", [
+              NV("m"),
+              NV("i"),
+              NV("p"),
+              NLam(
+                ["v"],
+                napp("%eff_jump", [NApp(NV("k"), [NV("v")]), NV("jump")]),
+              ),
+            ]),
+          ),
         ),
       ],
       Some(("other", NV("other"))),
@@ -701,7 +777,8 @@ fn with_ctl(t : Tm, ks : Array[Int32], k : Int32) -> Tm {
 ///|
 /// A row that is `ctl`.
 fn some_ctl() -> Tm {
-  App(App(Global("%Row"), Global("%Resume"), Impl), Global("%RowNil"), Impl)
+  let item = App(Global("%Resume"), Global("%RowNil"), Impl)
+  App(App(Global("%Row"), item, Impl), Global("%RowNil"), Impl)
 }
 
 ///|
@@ -724,8 +801,12 @@ fn lower(t : Tm) -> Tm {
       let h = handle_tm(marker, dispatch, body)
       // `return`, `break` and `continue` in the body or the arms leave the
       // `try`: done here, in direct code
-      let ret = has_jump(body, true, false) || has_jump(dispatch, true, false)
-      let brk = has_jump(body, false, false) || has_jump(dispatch, false, false)
+      let ret = [body, dispatch]
+        .iter()
+        .any(t => has_jump(t, true, lambdas=true))
+      let brk = [body, dispatch]
+        .iter()
+        .any(t => has_jump(t, false, lambdas=true))
       if !ret && !brk {
         return App(Global("%eff_run"), h, Expl)
       }
@@ -802,10 +883,36 @@ fn no_ctl_version(what : String) -> Unit {
 ///|
 /// A handler: its body is translated (a new function frame).
 fn handle_tm(marker : Tm, dispatch : Tm, body : Tm) -> Tm {
-  App(
-    App(App(Global("%eff_handle"), m_tr(body, []), Expl), lower(marker), Expl),
-    lower(dispatch),
-    Expl,
+  let call = (f : String, args : Array[Tm]) => {
+    apps(Global(f), args.map(a => (a, Expl)))
+  }
+  if ![body, dispatch]
+    .iter()
+    .any(t => {
+      has_jump(t, true, lambdas=true) || has_jump(t, false, lambdas=true)
+    }) {
+    return call("%eff_handle", [m_tr(body, []), lower(marker), lower(dispatch)])
+  }
+  // under `jump`, the marker of its jumps: the body and the arms leave
+  let shifted = (t : Tm, d : Int32) => shift_tm(t, d, 0)
+  let mut arms = lower(shifted(dispatch, 4))
+  for ix in [2, 1, 0] {
+    arms = App(arms, Var(ix), Expl)
+  }
+  arms = call("%eff_leave", [arms, Var(3)])
+  for x in ["resume", "p", "i"] {
+    arms = Lam(x, Expl, true, arms)
+  }
+  let inside = call("%eff_handle", [
+    call("%eff_leave", [m_tr(shifted(body, 1), []), Var(0)]),
+    lower(shifted(marker, 1)),
+    arms,
+  ])
+  Let(
+    "jump",
+    Global("Int"),
+    App(Global("%effect_marker"), Lit(LUnit), Expl),
+    call("%eff_jump", [inside, Var(0)]),
   )
 }
 
@@ -822,8 +929,7 @@ fn is_direct(t : Tm, loops : Int32) -> Bool {
     App(App(App(Global("%handle"), _, _), _, _), _, _) => false
     Return(_) => false
     Break | Continue => loops > 0
-    While(a, b, s) =>
-      go(a) && is_direct(b, loops + 1) && is_direct(s, loops + 1)
+    While(a, b, s) => go(a) && is_direct(b, loops + 1) && go(s)
     // a lambda is a value; its body is lowered on its own
     Lam(_, _, _, _) => true
     App(f, a, _) => go(f) && go(a)
@@ -1103,17 +1209,25 @@ fn seq_go(
 
 ///|
 /// Does `t` have a `return` (`ret`), or a `break`/`continue` out of `t`
-/// (`in_loop`: under a loop of `t`)?
-fn has_jump(t : Tm, ret : Bool, in_loop : Bool) -> Bool {
+/// (`in_loop`: in the body of a loop of `t`; those in the condition or the
+/// update of a loop leave the loop around it)? `lambdas`: also in the lambdas
+/// in it, as the arms of a handler are.
+pub fn has_jump(
+  t : Tm,
+  ret : Bool,
+  in_loop~ : Bool = false,
+  lambdas~ : Bool = false,
+) -> Bool {
   tm_has(t, types=false, x => {
     match x {
       Return(_) if ret => Some(true)
       Break | Continue => Some(!ret && !in_loop)
+      Lam(_, _, _, _) if !lambdas => Some(false)
       While(a, b, s) =>
         Some(
-          has_jump(a, ret, in_loop) ||
-          has_jump(b, ret, true) ||
-          has_jump(s, ret, true),
+          has_jump(a, ret, in_loop~, lambdas~) ||
+          has_jump(b, ret, in_loop=true, lambdas~) ||
+          has_jump(s, ret, in_loop~, lambdas~),
         )
       _ => None
     }

@@ -166,7 +166,7 @@ fn prune_meta(p : PRen, m : Int32, sp : Spine) -> Val? {
 
 ///|
 /// Why an implicit argument is not found, for a hint.
-let argument_may_raise : String = "an implicit argument is a value, but what it would be here may raise an error"
+let argument_may_raise : String = "an implicit argument is a value, but what it would be here may raise an error or change data"
 
 ///|
 fn solve(

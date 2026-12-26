@@ -823,6 +823,7 @@ fn impl_type(
   if !st.traits.contains(d.trait_name) {
     cxt.fail(d.trait_name + " is not a trait")
   }
+  check_not_dyn_instance(cxt, d)
   let (c1, bs) = elab_impl_binders(cxt, d.impl_params)
   let kind = st.traits.get(d.trait_name).unwrap().kind
   let ty = check(c1.at(d.for_ty.pos()), d.for_ty, eval([], kind))

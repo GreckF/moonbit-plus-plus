@@ -24,7 +24,7 @@ let lifted_count : Ref[Int32] = @percheck.cell(0)
 let any_function : String = "%function"
 
 ///|
-/// Does `e` mention the variable `x` (ignoring shadowing)?
+/// Does `e` mention the variable `x` (ignoring shadowing), also in its types?
 fn mentions(e : @parser.Expr, x : String) -> Bool {
   let found = Ref(false)
   mention_walk(e, x, found)
@@ -52,7 +52,6 @@ let code_depth : Ref[Int32] = Ref(-1)
 ///|
 fn mention_walk(e : @parser.Expr, x : String, found : Ref[Bool]) -> Unit {
   let walk = (y : @parser.Expr) => mention_walk(y, x, found)
-  let walk_s = (st : @parser.Stmt) => mention_walk_s(st, x, found)
   match e {
     EVar(_, y) => if y == x { found.val = true }
     // (see `code_mentions`)
@@ -75,129 +74,10 @@ fn mention_walk(e : @parser.Expr, x : String, found : Ref[Bool]) -> Unit {
       }
       code_depth.val = 0
     }
-    EApp(_, f, i, a) => {
-      walk(f)
-      for y in i.unwrap_or([]) {
-        walk(y)
-      }
-      for y in a.unwrap_or([]) {
-        walk(y)
-      }
-    }
-    ELam(_, _, _, _, b) => {
-      if x == any_function {
-        found.val = true
-      }
-      walk(b)
-    }
-    EBlock(_, stmts) =>
-      for s in stmts {
-        walk_s(s)
-      }
-    EIf(_, c, t, el) => {
-      walk(c)
-      walk(t)
-      el.map(walk) |> ignore
-    }
-    EMatch(_, s, _, arms) | ETry(_, s, arms, _) => {
-      walk(s)
-      for a in arms {
-        a.cond.map(walk) |> ignore
-        a.rhs.map(walk) |> ignore
-      }
-    }
-    ELoop(_, _, args, arms) => {
-      args.each(walk)
-      for a in arms {
-        a.cond.map(walk) |> ignore
-        a.rhs.map(walk) |> ignore
-      }
-    }
-    EAnn(_, a, _)
-    | EField(_, a, _)
-    | EUn(_, _, a)
-    | ETryQ(_, a)
-    | ERaise(_, a)
-    | EMonad(_, a)
-    | EUnfold(_, _, a)
-    | ELevels(_, a, _)
-    | EBind(_, a) => walk(a)
-    ERange(_, a, b, _) => {
-      walk(a)
-      walk(b)
-    }
-    EPerform(_, _, args) => args.each(walk)
-    EMethod(_, a, _, _, args) => {
-      walk(a)
-      args.each(walk)
-    }
-    EBin(_, _, a, b) => {
-      walk(a)
-      walk(b)
-    }
-    ETuple(_, es) | EArray(_, es) => es.each(walk)
-    ESys(_, cs) =>
-      for c in cs {
-        walk(c.0)
-        walk(c.1)
-      }
-    EStruct(_, fs) => fs.each(f => walk(f.1))
-    EReturn(_, v) | EBreak(_, _, v) => v.map(walk) |> ignore
-    EContinue(_, _, args) => args.each(walk)
-    EIs(_, a, _) => walk(a)
-    EInterp(_, parts) =>
-      for q in parts {
-        if q is IExpr(y) {
-          walk(y)
-        }
-      }
-    ETagged(_, _, a, _) => walk(a)
-    _ => ()
-  }
-}
-
-///|
-fn mention_walk_s(s : @parser.Stmt, x : String, found : Ref[Bool]) -> Unit {
-  let walk = (y : @parser.Expr) => mention_walk(y, x, found)
-  let walk_s = (st : @parser.Stmt) => mention_walk_s(st, x, found)
-  match s {
-    SLet(_, _, _, e)
-    | SLetMut(_, _, _, e)
-    | SLetBind(_, _, e)
-    | SAssign(_, _, _, e)
-    | SDefer(_, e)
-    | SExpr(_, e) => walk(e)
-    SFn(_, d) => {
-      if x == any_function {
-        found.val = true
-      }
-      match d.body {
-        BodyExpr(b) => walk(b)
-        _ => ()
-      }
-    }
-    SGuard(_, c, el) => {
-      walk(c)
-      el.map(walk) |> ignore
-    }
-    SWhile(_, c, b) => {
-      walk(c)
-      walk(b)
-    }
-    SFor(_, inits, c, ups, b) => {
-      inits.each(x => walk(x.1))
-      c.map(walk) |> ignore
-      ups.each(x => walk(x.1))
-      walk(b)
-    }
-    SForIn(_, _, e, b) => {
-      walk(e)
-      walk(b)
-    }
-    SLoopX(_, _, inner, nb) => {
-      walk_s(inner)
-      nb.map(walk) |> ignore
-    }
+    ELam(_, _, _, _, _) if x == any_function => found.val = true
+    EBlock(_, stmts) if x == any_function &&
+      stmts.iter().any(s => s is SFn(_, _)) => found.val = true
+    _ => e.parts().each(walk)
   }
 }
 

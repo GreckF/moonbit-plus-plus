@@ -339,15 +339,17 @@ fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       k_shares(c.lvl - 1 - ix)
       (Assign(ix, k_check(c, e, c.types[c.lvl - 1 - ix])), VData("Unit", []))
     }
-    While(a, b, s) =>
-      k_handling(l => unless(l == leaves_break(), l), () => {
-        let a = k_check(c, a, VData("Bool", []))
-        let (b, _) = k_infer(c, b)
-        let (s, _) = k_infer(c, s)
-        (While(a, b, s), VData("Unit", []))
+    While(a, b, s) => {
+      // (`break` in the condition or the update leaves the loop around it)
+      let a = k_check(c, a, VData("Bool", []))
+      let (b, _) = k_handling(l => unless(l.what == leaves_break(), l), () => {
+        k_infer(c, b)
       })
+      let (s, _) = k_infer(c, s)
+      (While(a, b, s), VData("Unit", []))
+    }
     Break | Continue => {
-      k_note_leaves(leaves_break())
+      k_note_leaf(Leaf::new(leaves_break()))
       (t, any_val())
     }
     Return(e) =>
@@ -357,7 +359,7 @@ fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       }
     Raise(e) => {
       let (e, ty) = k_infer(c, e)
-      k_note_row(exn_item(ty))
+      k_note_row(c, exn_item(ty))
       (Raise(e), any_val())
     }
     Meta(_) | InsertedMeta(_, _) | Native(_) =>
@@ -452,7 +454,7 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
         return (Let(x, a, v, b), ty)
       }
       let (a, v, value, c2) = k_let(c, x, a, v)
-      let (b, r) = k_try(x, () => last(c2, b))
+      let (b, r) = k_try(c, x, c.eval(a), () => last(c2, b))
       let r = if goal is None && c2.bound[c.lvl] {
         eval(push1(c.env, value), quote(c2.lvl, r))
       } else {
@@ -589,7 +591,7 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
     }
     (Global("%raise"), [(e, i), ..]) => {
       let (e, ty) = k_infer(c, e)
-      k_note_row(exn_item(ty))
+      k_note_row(c, exn_item(ty))
       let more = rest(1).map(a => (k_infer(c, a.0).0, a.1))
       (apps(h, [(e, i), ..more]), any_val())
     }
@@ -634,7 +636,12 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
           op.rev_find("::") is Some(at) &&
           op.unsafe_substring(start=0, end=at) is eff &&
           may_not_resume(eff) {
-          k_note_leaves(eff)
+          // (the first argument is the handler: its type is the effect)
+          let item = match args.iter().find_first(a => a.1 == Expl) {
+            Some((h, _)) => Some(k_running(() => k_infer(c, h), keep=false).0.1)
+            None => None
+          }
+          k_note_leaf(item.bind(leaf_of).unwrap_or(Leaf::new("%var:?")))
         }
       }
       let (t, ty) = k_apply(
@@ -774,7 +781,7 @@ fn k_apply(
             k_gives_value(c, "an implicit argument", run)
           }
           // (a proof has no value if what it is given has none)
-          run.leaves.each((l, _) => k_note_leaves(l))
+          run.leaves.each(k_note_leaf)
         }
         k_index_value(c, f, k, x)
         t = App(t, x, a.1)
@@ -794,7 +801,7 @@ fn k_apply(
           }
         }
         if force(r) is VRaises(_, _) {
-          k_note_row(codomain_row(r))
+          k_note_row(c, codomain_row(r), call=t)
           t = mark_unknown(v => c.quote(v), t, codomain_row(r))
         }
         ty = strip_raises(r)
@@ -997,7 +1004,7 @@ fn k_dispatch(c : Cxt, m : Tm, d : Tm, ans : Val) -> Unit raise ElabError {
       },
       keep=false,
     )
-    k_outside_try(() => k_ctl_arm(c2, f, fty, ans))
+    k_outside_try(() => k_ctl_arm(c2.outside_try(cap), f, fty, ans))
   }
 }
 
@@ -1020,15 +1027,31 @@ fn k_ctl_arm(c : Cxt, f : Tm, fty : Val, ans : Val) -> Unit raise ElabError {
   guard f is Lam(x, _, _, b) else {
     c.fail("internal error: a handler without `resume`")
   }
-  // (its effect `%Resume`: the rest of the code may raise an error, or
+  // (its effect `%Resume[k]`: the rest of the code may raise an error, or
   // perform an operation, and give no value)
-  let row = VData("%Effs", [
-    (VData("%Row", [(VData("%Resume", []), Impl), (row_nil(), Impl)]), Impl),
+  guard b is App(App(Global("%marm"), row, _), _, _) &&
+    row_flat(c.eval(row)) is ([item], VData("%RowNil", _)) &&
+    leaf_of(item) is Some({ what: "%Resume", .. } as own) else {
+    c.fail("internal error: a handler without the effect of `resume`")
+  }
+  for l in 0..<c.lvl {
+    if is_resume(c, l) &&
+      force(c.types[l]) is VPi(_, _, _, _, cl) &&
+      row_flat(codomain_row(inst(cl, v_var(c.lvl)))).0 is [other] &&
+      leaf_of(other) is Some(other) &&
+      own.is_effect(c, other) {
+      c.fail("internal error: two handlers with one effect of `resume`")
+    }
+  }
+  let effs = VData("%Effs", [
+    (row_cons(item, row_nil()), Impl),
     (VData("%NoRaise", []), Impl),
   ])
-  let c = c.bind(x, VPi("v", Expl, true, t, native(_ => VRaises(ans, row))))
+  let c = c.bind(x, VPi("v", Expl, true, t, native(_ => VRaises(ans, effs))))
   // (`return` leaves the function of the handler)
-  ignore(k_handling(l => unless(l == "%Resume", l), () => k_check(c, b, ans)))
+  ignore(
+    k_handling(l => unless(l.is_effect(c, own), l), () => k_check(c, b, ans)),
+  )
 }
 
 // ---------------------------------------------------------------------------

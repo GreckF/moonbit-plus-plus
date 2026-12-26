@@ -273,6 +273,221 @@ pub(all) enum Stmt {
 pub extend Stmt with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
+/// `self` with `f` applied to the expressions in it: its parts, not theirs, from
+/// left to right. Those of types and of the bodies of functions are among them.
+/// (Every form is here: a function that looks for something in expressions
+/// handles its own cases and leaves the rest to this.)
+pub fn Expr::map_parts(self : Expr, f : (Expr) -> Expr) -> Expr {
+  let arms = (xs : Array[Arm]) => {
+    xs.map(a => { ..a, cond: a.cond.map(f), rhs: a.rhs.map(f), })
+  }
+  let binders = (bs : Array[Binder]) => bs.map(b => b.map_parts(f))
+  match self {
+    EVar(_, _) | EHole(_) | EType(_) | ETypeAt(_, _) | EProp(_) | ELit(_, _) =>
+      self
+    ELevels(p, e, ls) => ELevels(p, f(e), ls)
+    EInterp(p, parts) =>
+      EInterp(
+        p,
+        parts.map(q => {
+          match q {
+            IExpr(e) => IExpr(f(e))
+            IStr(_) => q
+          }
+        }),
+      )
+    EApp(p, h, impls, args) => {
+      let h = f(h)
+      let impls = impls.map(es => es.map(f))
+      EApp(p, h, impls, args.map(es => es.map(f)))
+    }
+    EPi(p, impls, params, cod, err) => {
+      let impls = binders(impls)
+      let params = params.map(binders)
+      let cod = f(cod)
+      EPi(p, impls, params, cod, err.map(f))
+    }
+    ELam(p, impls, params, ret, body) => {
+      let impls = binders(impls)
+      let params = binders(params)
+      let ret = ret.map(f)
+      ELam(p, impls, params, ret, f(body))
+    }
+    EBlock(p, stmts) => EBlock(p, stmts.map(s => s.map_parts(f)))
+    EIf(p, c, t, e) => {
+      let c = f(c)
+      let t = f(t)
+      EIf(p, c, t, e.map(f))
+    }
+    EMatch(p, e, ret, xs) => {
+      let e = f(e)
+      let ret = ret.map(r => { ..r, in_ty: r.in_ty.map(f), ret: r.ret.map(f), })
+      EMatch(p, e, ret, arms(xs))
+    }
+    EAnn(p, e, ty) => {
+      let e = f(e)
+      EAnn(p, e, f(ty))
+    }
+    EField(p, e, x) => EField(p, f(e), x)
+    EMethod(p, e, m, impls, args) => {
+      let e = f(e)
+      let impls = impls.map(es => es.map(f))
+      EMethod(p, e, m, impls, args.map(f))
+    }
+    EBin(p, op, a, b) => {
+      let a = f(a)
+      EBin(p, op, a, f(b))
+    }
+    EUn(p, op, e) => EUn(p, op, f(e))
+    ETuple(p, es) => ETuple(p, es.map(f))
+    EArray(p, es) => EArray(p, es.map(f))
+    ESys(p, cs) =>
+      ESys(
+        p,
+        cs.map(c => {
+          let face = f(c.0)
+          (face, f(c.1))
+        }),
+      )
+    EStruct(p, fields) => EStruct(p, fields.map(x => (x.0, f(x.1))))
+    ETry(p, e, xs, ok) => {
+      let e = f(e)
+      let xs = arms(xs)
+      ETry(p, e, xs, ok.map(arms))
+    }
+    ETryQ(p, e) => ETryQ(p, f(e))
+    ERaise(p, e) => ERaise(p, f(e))
+    EPerform(p, op, args) => EPerform(p, op, args.map(f))
+    EMonad(p, e) => EMonad(p, f(e))
+    EBind(p, e) => EBind(p, f(e))
+    EProof(p, ts) =>
+      EProof(
+        p,
+        ts.map(t => {
+          match t {
+            TExact(q, e) => TExact(q, f(e))
+            TRewrite(q, e, back) => TRewrite(q, f(e), back)
+            TApply(q, e) => TApply(q, f(e))
+            TAssume(q, x, e) => TAssume(q, x, f(e))
+            TIntros(_, _) | TRfl(_) | TDestruct(_, _) | TUnfold(_, _) => t
+          }
+        }),
+      )
+    EUnfold(p, xs, e) => EUnfold(p, xs, f(e))
+    EReturn(p, e) => EReturn(p, e.map(f))
+    EBreak(p, l, e) => EBreak(p, l, e.map(f))
+    EContinue(p, l, es) => EContinue(p, l, es.map(f))
+    ELoop(p, l, es, xs) => {
+      let es = es.map(f)
+      ELoop(p, l, es, arms(xs))
+    }
+    ERange(p, a, b, closed) => {
+      let a = f(a)
+      ERange(p, a, f(b), closed)
+    }
+    ETagged(p, l, e, opt) => ETagged(p, l, f(e), opt)
+    EIs(p, e, pat) => EIs(p, f(e), pat)
+    EEff(p, e, eff) => {
+      let e = f(e)
+      EEff(p, e, f(eff))
+    }
+  }
+}
+
+///|
+/// See `Expr::map_parts`.
+pub fn Stmt::map_parts(self : Stmt, f : (Expr) -> Expr) -> Stmt {
+  let vars = (xs : Array[(String, Expr)]) => xs.map(x => (x.0, f(x.1)))
+  match self {
+    SLet(p, pat, ty, e) => {
+      let ty = ty.map(f)
+      SLet(p, pat, ty, f(e))
+    }
+    SLetMut(p, x, ty, e) => {
+      let ty = ty.map(f)
+      SLetMut(p, x, ty, f(e))
+    }
+    SLetBind(p, pat, e) => SLetBind(p, pat, f(e))
+    SFn(p, d) => {
+      let binders = (bs : Array[Binder]) => bs.map(b => b.map_parts(f))
+      let impl_params = binders(d.impl_params)
+      let params = d.params.map(binders)
+      let ret = d.ret.map(f)
+      let raises = d.raises.map(f)
+      let body = match d.body {
+        BodyExpr(e) => BodyExpr(f(e))
+        BodyExtern(_) => d.body
+      }
+      SFn(p, { ..d, impl_params, params, ret, raises, body, })
+    }
+    SAssign(p, l, op, e) => {
+      let l = f(l)
+      SAssign(p, l, op, f(e))
+    }
+    SWhile(p, c, b) => {
+      let c = f(c)
+      SWhile(p, c, f(b))
+    }
+    SFor(p, inits, c, updates, b) => {
+      let inits = vars(inits)
+      let c = c.map(f)
+      let updates = vars(updates)
+      SFor(p, inits, c, updates, f(b))
+    }
+    SForIn(p, xs, e, b) => {
+      let e = f(e)
+      SForIn(p, xs, e, f(b))
+    }
+    SLoopX(p, l, s, e) => {
+      let s = s.map_parts(f)
+      SLoopX(p, l, s, e.map(f))
+    }
+    SExpr(p, e) => SExpr(p, f(e))
+    SGuard(p, c, e) => {
+      let c = f(c)
+      SGuard(p, c, e.map(f))
+    }
+    SDefer(p, e) => SDefer(p, f(e))
+  }
+}
+
+///|
+/// See `Expr::map_parts`: the type and the default.
+fn Binder::map_parts(self : Binder, f : (Expr) -> Expr) -> Binder {
+  let kind = match self.kind {
+    Labelled(d) => Labelled(d.map(f))
+    Positional | Optional => self.kind
+  }
+  { ..self, ty: self.ty.map(f), kind, }
+}
+
+///|
+/// The parts of `self` (see `map_parts`).
+pub fn Expr::parts(self : Expr) -> Array[Expr] {
+  let out : Array[Expr] = []
+  ignore(
+    self.map_parts(e => {
+      out.push(e)
+      e
+    }),
+  )
+  out
+}
+
+///|
+/// The parts of `self` (see `map_parts`).
+pub fn Stmt::parts(self : Stmt) -> Array[Expr] {
+  let out : Array[Expr] = []
+  ignore(
+    self.map_parts(e => {
+      out.push(e)
+      e
+    }),
+  )
+  out
+}
+
+///|
 pub(all) enum Tactic {
   TIntros(Pos, Array[String])
   TExact(Pos, Expr)

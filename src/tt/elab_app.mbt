@@ -325,7 +325,7 @@ fn app_core(
             require_row_lenient(cxt, codomain_row(ty))
           } else {
             check_captured(cxt, flatten_app(t).0, codomain_row(ty))
-            require_row(cxt, codomain_row(ty))
+            require_row(cxt, t, codomain_row(ty))
           }
           // (a call that gives a proof is erased, also as what is matched)
           check_pure_proof(cxt, r, effects)

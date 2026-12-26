@@ -1,0 +1,24 @@
+#extension(safe)
+effect Ch { ctl Ch() -> Int }
+effect D { ctl D(Int) -> Int }
+fn[e] ap(f : (Int) -> Int!e, x : Int) -> Int!e { f(x) + 1 }
+// a `return` of an arm, in a `resume` of the other one
+fn a() -> Int { let e = try { perform Ch() + perform D(3) } catch { Ch() => ap(_ => resume(1), 0) + 100; D(k) => { let g = () => resume(k); if g() > 100 { 1 } else { return k * 7 } } }; e + 1000 }
+// in a function with effects of its own, and nested
+fn b(x : Int) -> Int!D {
+  let mut n = 0
+  for i in 0..<4 {
+    n = n + 1
+    let e = try { let u = perform Ch(); let w = try { perform D(u) + perform Ch() } catch { D(k) => { let q = () => resume(k); q() + 10 } }; if w > 12 { break }; if i == 1 { continue }; w } catch { Ch() => { let r = () => resume(i); r() * 2 } }
+    n = n + 100 + e + perform D(e)
+  }
+  if x == 0 { return n }
+  n * 1000
+}
+fn c() -> Int { let mut t = 0; let r = try { let v = perform Ch(); t = t + v; if v == 2 { return t * 50 }; v } catch { Ch() => { let mut s = 0; for j in 0..<4 { s = s + ap(k => resume(k), j) }; s } }; r }
+fn main {
+  println(a())
+  println(try { b(0) } catch { D(k) => resume(k) })
+  println(try { b(1) } catch { D(k) => resume(k + 1) })
+  println(c())
+}

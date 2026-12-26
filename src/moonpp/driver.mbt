@@ -79,7 +79,27 @@ fn build_driver(
         "); see the errors above",
       )
     }
-    load_driver(out + "/_build/js/debug/build/" + pkg + "/" + pkg + ".js")
+    // (in a workspace of several modules, `moon` puts them in directories)
+    let built = out + "/_build/js/debug/build/"
+    let name = match project {
+      Some(root) => module_info(root).name
+      None => None
+    }
+    let module_dir = name.map(n => n + "/").unwrap_or("")
+    let file = pkg + "/" + pkg + ".js"
+    let path = if @fs.path_exists(built + module_dir + file) {
+      built + module_dir + file
+    } else {
+      built + file
+    }
+    if !@fs.path_exists(path) {
+      return Some(
+        "the MoonBit program for the splices was built, but " +
+        path +
+        " does not exist",
+      )
+    }
+    load_driver(path)
     None
   } catch {
     Failure(msg) => Some(msg)

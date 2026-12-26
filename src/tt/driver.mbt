@@ -109,7 +109,7 @@ fn check_src(
       @parser.DOpaque({ line: 0, col: 0, }, "%RowNil", 0),
       // `ctl` operations (see ctl.mbt)
       @parser.DOpaque({ line: 0, col: 0, }, "%Any", 0),
-      @parser.DOpaque({ line: 0, col: 0, }, "%Resume", 0),
+      @parser.DOpaque({ line: 0, col: 0, }, "%Resume", 1),
       // errors and async as items of effect rows (effects.mbt)
       @parser.DOpaque({ line: 0, col: 0, }, "%Exn", 1),
       @parser.DOpaque({ line: 0, col: 0, }, "%AsyncE", 0),

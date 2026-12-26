@@ -118,8 +118,6 @@ fn LoopRw::expr(self : LoopRw, e : @parser.Expr, d : Int32) -> @parser.Expr {
       }
       EBlock(p, stmts)
     }
-    EBreak(p, l, v) => EBreak(p, l, v.map(go))
-    EContinue(p, l, args) => EContinue(p, l, args.map(go))
     ELoop(p, l, args, xs) => {
       let args = args.map(go)
       let before = self.refs.length()
@@ -135,38 +133,7 @@ fn LoopRw::expr(self : LoopRw, e : @parser.Expr, d : Int32) -> @parser.Expr {
     EBlock(p, stmts) => EBlock(p, self.stmts(stmts, d))
     // break and continue do not cross functions
     ELam(_, _, _, _, _) => e
-    EApp(p, f, i, x) =>
-      EApp(p, go(f), i.map(xs => xs.map(go)), x.map(xs => xs.map(go)))
-    EIf(p, c, t, el) => EIf(p, go(c), go(t), el.map(go))
-    EMatch(p, s, r, xs) => EMatch(p, go(s), r, arms(xs, d))
-    EAnn(p, x, t) => EAnn(p, go(x), t)
-    EField(p, x, f) => EField(p, go(x), f)
-    EMethod(p, x, m, i, args) => EMethod(p, go(x), m, i, args.map(go))
-    EBin(p, op, a, b) => EBin(p, op, go(a), go(b))
-    EUn(p, op, a) => EUn(p, op, go(a))
-    ETuple(p, es) => ETuple(p, es.map(go))
-    EArray(p, es) => EArray(p, es.map(go))
-    ESys(p, cs) => ESys(p, cs.map(c => (go(c.0), go(c.1))))
-    EStruct(p, fs) => EStruct(p, fs.map(f => (f.0, go(f.1))))
-    ETry(p, b, xs, ok) => ETry(p, go(b), arms(xs, d), ok.map(o => arms(o, d)))
-    ETryQ(p, x) => ETryQ(p, go(x))
-    ERaise(p, x) => ERaise(p, go(x))
-    EPerform(p, op, args) => EPerform(p, op, args.map(go))
-    EUnfold(p, names, x) => EUnfold(p, names, go(x))
-    EReturn(p, x) => EReturn(p, x.map(go))
-    EIs(p, x, pat) => EIs(p, go(x), pat)
-    EInterp(p, parts) =>
-      EInterp(
-        p,
-        parts.map(q => {
-          match q {
-            IExpr(x) => IExpr(go(x))
-            other => other
-          }
-        }),
-      )
-    ETagged(p, l, x, o) => ETagged(p, l, go(x), o)
-    _ => e
+    _ => e.map_parts(go)
   }
 }
 
@@ -221,14 +188,6 @@ fn LoopRw::stmt(self : LoopRw, s : @parser.Stmt, d : Int32) -> @parser.Stmt {
   let go = (x : @parser.Expr) => self.expr(x, d)
   let s = with_loop_values(s)
   match s {
-    SLet(p, pat, t, e) => SLet(p, pat, t, go(e))
-    SLetMut(p, x, t, e) => SLetMut(p, x, t, go(e))
-    SLetBind(p, pat, e) => SLetBind(p, pat, go(e))
-    SFn(_, _) => s
-    SAssign(p, l, op, e) => SAssign(p, go(l), op, go(e))
-    SExpr(p, e) => SExpr(p, go(e))
-    SGuard(p, c, el) => SGuard(p, go(c), el.map(go))
-    SDefer(p, e) => SDefer(p, go(e))
     SWhile(_, _, _) | SFor(_, _, _, _, _) | SForIn(_, _, _, _) =>
       self.plain_loop(s, d)
     SLoopX(p, l, inner, nb) => {
@@ -246,6 +205,9 @@ fn LoopRw::stmt(self : LoopRw, s : @parser.Stmt, d : Int32) -> @parser.Stmt {
         SLoopX(p, l, inner, nb)
       }
     }
+    // break and continue do not cross functions
+    SFn(_, _) => s
+    _ => s.map_parts(go)
   }
 }
 
@@ -509,28 +471,20 @@ fn has_loop_values(e : @parser.Expr, vars : Int32) -> Bool {
   match e {
     EBreak(_, None, Some(_)) => true
     EContinue(_, None, args) => !args.is_empty() && args.length() == vars
+    // (those in a loop in it are for that loop, those in a function an error)
     EBlock(_, stmts) =>
       stmts
       .iter()
       .any(s => {
         match s {
-          SWhile(_, _, _)
-          | SFor(_, _, _, _, _)
-          | SForIn(_, _, _, _)
-          | SLoopX(_, _, _, _) => false
-          SLet(_, _, _, x)
-          | SLetMut(_, _, _, x)
-          | SExpr(_, x)
-          | SAssign(_, _, _, x) => go(x)
-          SGuard(_, c, el) => go(c) || el.map(go).unwrap_or(false)
-          _ => false
+          SFn(_, _) | SWhile(_, _, _) | SFor(_, _, _, _, _) => false
+          SForIn(_, _, e, _) => go(e)
+          SLoopX(_, _, _, no_break) => no_break.map(go).unwrap_or(false)
+          _ => s.parts().iter().any(go)
         }
       })
-    EIf(_, c, t, el) => go(c) || go(t) || el.map(go).unwrap_or(false)
-    EMatch(_, s, _, arms) =>
-      go(s) || arms.iter().any(a => a.rhs.map(go).unwrap_or(false))
-    ETry(_, b, arms, _) =>
-      go(b) || arms.iter().any(a => a.rhs.map(go).unwrap_or(false))
-    _ => false
+    ELam(_, _, _, _, _) => false
+    ELoop(_, _, args, _) => args.iter().any(go)
+    _ => e.parts().iter().any(go)
   }
 }

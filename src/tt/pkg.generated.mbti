@@ -90,6 +90,8 @@ pub fn has_ctl_effect(Tm) -> Bool
 
 pub fn has_equivalences() -> Bool
 
+pub fn has_jump(Tm, Bool, in_loop? : Bool, lambdas? : Bool) -> Bool
+
 pub fn head_tm(Int32, Tm) -> Tm
 
 pub fn hidden_fields(String) -> Array[Bool]
@@ -380,7 +382,7 @@ pub(all) struct Cxt {
   in_type : Bool
   in_fun : Bool
   eff_row : Val
-  handled : Array[String]
+  handled : Array[Handled]
   arm_lams : Bool
   in_fun_arm : Bool
   in_row : Bool
@@ -442,6 +444,12 @@ pub(all) enum GKind {
 pub(all) struct GoalInfo {
   hyps : Array[String]
   goal : String
+}
+
+pub(all) struct Handled {
+  ty : Val
+  cap : Int32?
+  partial : Bool
 }
 
 pub(all) enum Icit {

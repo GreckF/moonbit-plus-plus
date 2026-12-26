@@ -998,6 +998,10 @@ fn Gen::typed_term(
         }
       }
     While(c, b, step) => {
+      // (these leave the loop around this one)
+      if @tt.has_jump(c, false) || @tt.has_jump(step, false) {
+        raise NotTyped
+      }
       let (cc, tc) = self.typed(env, c)
       ignore(unify_t(tc, NBool))
       let cc = paren_block(cc)

@@ -1,0 +1,11 @@
+#extension(safe)
+effect Ch { ctl Go(Int) -> Int; ctl Stop(Int) -> Int }
+effect T { Get(Int) -> Int }
+fn[e] ap(f : (Int) -> Int!e, x : Int) -> Int!e { f(x) + 1 }
+fn two(x : Int) -> Int!Ch { perform Go(x) + perform Stop(x) }
+// (a closure of the inner `try` in another `try` of the same effect)
+fn inner() -> Int { try { let a = perform Go(1); a + try { let g = (x : Int) => perform Go(x); g(2) + ap(g, 3) + two(5) } catch { Go(k) => resume(k); Stop(k) => resume(k * 10) } } catch { Go(k) => resume(k * 100); Stop(_) => 0 } }
+fn pure_use(f : (Int) -> Int) -> Int { f(1) + f(2) }
+fn local() -> Int { pure_use(a => try { perform Go(a) + 1 } catch { Go(k) => resume(k + 1); Stop(k) => k }) }
+fn tail() -> Int { let mut n = 0; let r = try { let g = (x : Int) => perform Get(x); ap(a => try { g(a) + perform Get(a) } catch { Get(k) => resume(k) }, 3) } catch { Get(k) => { n = n + k; resume(k * 2) } }; r * 10 + n }
+fn main { println(inner()); println(local()); println(tail()) }

@@ -695,24 +695,36 @@ fn xclo_index(v : Val) -> Int32? {
 }
 
 ///|
-/// Does a value hold a closure of the run?
+/// Does a value hold a closure of the run? (Closures share their environments:
+/// each is looked at once.)
 fn has_xclo(v : Val) -> Bool {
-  let sp_has = (sp : Spine) => sp.iter().any(a => has_xclo(a.0))
-  match v {
-    VStuck(_, App(Global("%xclo"), _, _), _) => true
-    VStuck(env, _, sp) => env.iter().any(has_xclo) || sp_has(sp)
-    VCon(_, sp)
-    | VData(_, sp)
-    | VRigid(_, sp)
-    | VFlex(_, sp)
-    | VGlobal(_, sp, ..)
-    | VPrim(_, sp, ..) => sp_has(sp)
-    VLam(_, _, _, cl) => cl.env.iter().any(has_xclo)
-    VMatch(env, vs, _, sp, ..) =>
-      env.iter().any(has_xclo) || vs.iter().any(has_xclo) || sp_has(sp)
-    VArrLit(vs) => vs.iter().any(has_xclo)
-    _ => false
+  let seen : Array[Env] = []
+  letrec in_env = (env : Env) => {
+    if seen.iter().any(e => physical_equal(e, env)) {
+      return false
+    }
+    seen.push(env)
+    env.iter().any(go)
   }
+  and in_spine = (sp : Spine) => sp.iter().any(a => go(a.0))
+  and go = (v : Val) => {
+    match v {
+      VStuck(_, App(Global("%xclo"), _, _), _) => true
+      VStuck(env, _, sp) => in_env(env) || in_spine(sp)
+      VCon(_, sp)
+      | VData(_, sp)
+      | VRigid(_, sp)
+      | VFlex(_, sp)
+      | VGlobal(_, sp, ..)
+      | VPrim(_, sp, ..) => in_spine(sp)
+      VLam(_, _, _, cl) => in_env(cl.env)
+      VMatch(env, vs, _, sp, ..) =>
+        in_env(env) || vs.iter().any(go) || in_spine(sp)
+      VArrLit(vs) => vs.iter().any(go)
+      _ => false
+    }
+  }
+  go(v)
 }
 
 ///|

@@ -9,8 +9,9 @@
 priv enum RunEffect {
   /// It assigns the variable of this level.
   Assigns(Int32)
-  /// It performs an effect: `%Exn` for errors, "" for an effect variable.
-  Performs(String)
+  /// It performs an effect (an item of a row, or an effect variable), maybe for
+  /// another handler than the innermost one (`is_loose_call`).
+  Performs(Val, Bool)
   /// It calls a function that gives `Unit`, for what the function does.
   Acts
   /// It mentions a variable whose value has a lambda that does such things.
@@ -104,7 +105,7 @@ fn acts_silently(cxt : Cxt, runs : Int32, lambdas : Int32) -> Bool {
   run_effects[runs:].iter().any(e => e is Mentions) ||
   lambda_effects[lambdas:]
   .iter()
-  .any(e => !(e is Performs(_)) && is_run_effect(cxt, e))
+  .any(e => !(e is Performs(_, _)) && is_run_effect(cxt, e))
 }
 
 ///|

@@ -20,10 +20,10 @@ fn type_holds(
   let mut lvl = 1000000
   letrec go = (ty : Val) => {
     match force(strip_raises(ty)) {
-      VPi(_, _, _, _, _) as t => fun(t)
-      VData("%PathP", [(line, _), ..]) => go(ap(line, i0()))
+      // (a path is a function of the interval)
+      VPi(_, _, _, _, _) | VData("%PathP", _) as t => fun(t)
       VData(d, sp) as t => {
-        if data_info(d) is Some({ is_prop: true, .. }) {
+        if says_nothing(d) {
           return false
         }
         if data(d) || hides_closure(d) {
@@ -113,12 +113,20 @@ fn type_size(ty : Val, lvl : Int32, n : Int32) -> Int32 {
 }
 
 ///|
+/// Is `d` a proposition whose proofs are all the same? With `cubical`, a value
+/// depends on the proof of an equation that it is cast along.
+fn says_nothing(d : String) -> Bool {
+  (!cubical() || xtt()) && data_info(d) is Some({ is_prop: true, .. })
+}
+
+///|
 /// Is `d` a type whose definition is not seen, and which may have closures in
 /// it (apart from those in the values of its parameters)? `Error` contains any
-/// type.
+/// type; code runs each time that it is asked to.
 fn hides_closure(d : String) -> Bool {
   let d = k_base(d)
   d == "Error" ||
+  d == "Code" ||
   (
     data_info(d) is Some({ builtin: true, .. }) &&
     is_foreign(d) &&
@@ -172,8 +180,10 @@ fn says_something(ty : Val, lvl : Int32) -> Bool {
     VRaises(r, _) as t =>
       !(row_flat(codomain_row(t)) is ([], VData("%RowNil", _))) ||
       says_something(r, lvl)
-    VU(_) | VProp | VData("Unit", _) => false
-    VData(d, _) => !(data_info(d) is Some({ is_prop: true, .. }))
+    // (what is cast along a line of types depends on them)
+    VU(_) | VProp => cubical()
+    VData("Unit", _) => false
+    VData(d, _) => !says_nothing(d)
     _ => true
   }
 }

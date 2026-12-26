@@ -136,11 +136,13 @@ fn head_may_raise(v : Val) -> Bool {
         (global_raises(n) || call_raises(n, sp))
       ) ||
       is_performed(n, sp.length()) ||
+      writes(n, sp.length()) ||
       // (a call of the function that `n` gives has no mark when a program runs)
       (unfold_everything.val && result_raises(n, sp))
     // code that is not known yet may raise when it is run (staging.mbt)
     VPrim(n, sp, ..) =>
       splice_may_raise(n, sp) ||
+      writes(n, sp.length()) ||
       (
         splice_arity(n) is None &&
         sp.length() >= global_arity(n) &&
@@ -148,6 +150,23 @@ fn head_may_raise(v : Val) -> Bool {
       )
     _ => false
   }
+}
+
+///|
+/// Do the functions asked about write arrays or `mut` fields?
+let writing_globals : Map[String, Bool] = @percheck.names()
+
+///|
+/// Does the function `n`, called with `nargs` arguments, write data? It has a
+/// value, but the call matters also where the value is not used:
+/// `let _ = f(a); a[0]` is not `a[0]`. (A program that runs has done it. To
+/// mention a constant or an instance does nothing.)
+fn writes(n : String, nargs : Int32) -> Bool {
+  !unfold_everything.val &&
+  nargs > 0 &&
+  nargs >= global_arity(n) &&
+  con_info(n) is None &&
+  reaches_prim(n, writing_globals, (n, p) => p != "%print" && acts(n, p))
 }
 
 ///|
@@ -160,6 +179,7 @@ fn computes_only(n : String, nargs : Int32) -> Bool {
   globals.get(n) is Some({ kind: GPrim(p, arity), .. }) &&
   arity == nargs &&
   p != "%axiom" &&
+  !writes(n, nargs) &&
   !global_raises(n) &&
   !global_row_has_var(n)
 }
@@ -183,7 +203,10 @@ fn tm_may_raise(t : Tm, env : Env, depth : Int32) -> Bool {
         return false
       }
       (h is Global(n) && args.length() >= global_arity(n) && global_raises(n)) ||
-      (h is Global(n) && is_performed(n, args.length())) ||
+      (
+        h is Global(n) &&
+        (is_performed(n, args.length()) || writes(n, args.length()))
+      ) ||
       // a splice of code that raises (staging.mbt)
       (
         h is Global(n) &&
@@ -244,6 +267,12 @@ pub fn strict(v : Val) -> Val? {
     return None
   }
   let w = force(v)
+  // (an operation of a capability that is not known is a match on it)
+  if w is VMatch(_, _, _, _, ..) &&
+    force_meta(v) is VGlobal(n, sp, ..) &&
+    is_performed(n, sp.length()) {
+    return None
+  }
   if is_raise(w) || !may_raise(w) {
     return Some(w)
   }

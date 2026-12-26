@@ -97,6 +97,27 @@ fn dyn_instances(d : String, tr : String, get_inst : (Tm) -> Tm) -> Unit {
 }
 
 ///|
+/// Fail if `d` is for a trait object that has the methods of the trait already:
+/// `impl G for &G`, or for a trait that has `G` among its supertraits.
+fn check_not_dyn_instance(
+  cxt : Cxt,
+  d : @parser.ImplDecl,
+) -> Unit raise ElabError {
+  guard d.for_ty is EUn(_, "&", EVar(_, tr)) else { return }
+  ensure(cxt, tr)
+  letrec has = (t : String) => t == d.trait_name || trait_supers(t).any(has)
+  if has(tr) {
+    cxt.fail(
+      "duplicate impl of " +
+      d.trait_name +
+      " for &" +
+      tr +
+      ": a trait object has the methods of its trait",
+    )
+  }
+}
+
+///|
 /// `tr::super$s[x.ty](get_inst(x))`: the instance of the supertrait.
 fn super_inst(
   d : String,

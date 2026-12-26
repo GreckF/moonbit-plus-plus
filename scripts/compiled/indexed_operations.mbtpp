@@ -1,0 +1,20 @@
+#extension(safe, cubical)
+effect E { ctl Op(Nat) -> Nat; ctl Amb() -> Bool }
+effect T { Get(Nat) -> Nat }
+enum V[A] : (Nat) -> Type { Nil : V[A](0); Cons[n : Nat](A, V[A](n)) : V[A](S(n)) }
+fn[n : Nat] sum(v : V[Nat](n)) -> Nat!E { match v { Nil => perform Op(0); Cons(x, xs) => { let y = perform Op(x); y + sum(xs) } } }
+fn[n : Nat] hd(v : V[Nat](S(n))) -> Nat!E { let mut k : Nat = 0; match v { Cons(x, _) => { k = k + 1; if perform Amb() { k = k + 5; k } else { k * 100 } } } }
+fn[n : Nat] early(v : V[Nat](n)) -> Nat!E { for i = 0; i < 3; i = i + 1 { match v { Nil => (); Cons(x, _) => { let z = perform Op(x + 1); if z == 3 { return 50 }; if i == 1 { break } } } }; 7 }
+fn f(v : V[Nat](0)) -> Nat!T { match v { Nil => { let _z = perform Get(4); 5 } } }
+fn g(v : V[Nat](0)) -> Nat { let mut n : Nat = 7; let _v = try { f(v) } catch { Get(k) => { n = k; resume(0) } }; n }
+lemma q() -> g(V::Nil) === 4 { Refl }
+fn all(v : V[Nat](2)) -> Nat { try { sum(v) } catch { Op(k) => resume(k + 1); Amb() => resume(true) } }
+lemma q2() -> all(V::Cons(1, V::Cons(2, V::Nil))) === 6 { Refl }
+fn main {
+  let v : V[Nat](2) = V::Cons(1, V::Cons(2, V::Nil))
+  println(all(v))
+  println(try { hd(v) } catch { Op(k) => resume(k); Amb() => resume(true) * 1000 + resume(false) })
+  println(try { early(v) } catch { Op(k) => resume(k); Amb() => 0 })
+  println(try { early(v) } catch { Op(k) => resume(k + 1); Amb() => 0 })
+  println(g(V::Nil))
+}

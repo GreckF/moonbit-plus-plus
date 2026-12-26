@@ -148,6 +148,8 @@ pub(all) enum Expr {
   EIs(Pos, Expr, Pat)
   EEff(Pos, Expr, Expr)
 } derive(@debug.Debug)
+pub fn Expr::map_parts(Self, (Self) -> Self) -> Self
+pub fn Expr::parts(Self) -> Array[Self]
 pub fn Expr::pos(Self) -> Pos
 pub fn Expr::to_repr(Self) -> @debug.Repr
 
@@ -292,6 +294,8 @@ pub(all) enum Stmt {
   SGuard(Pos, Expr, Expr?)
   SDefer(Pos, Expr)
 } derive(@debug.Debug)
+pub fn Stmt::map_parts(Self, (Expr) -> Expr) -> Self
+pub fn Stmt::parts(Self) -> Array[Expr]
 pub fn Stmt::to_repr(Self) -> @debug.Repr
 
 pub(all) enum StrPart {

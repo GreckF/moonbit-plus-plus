@@ -15,6 +15,16 @@ pub(all) struct KnownCall {
 }
 
 ///|
+/// A handler around the code being checked: the effect that it handles, the
+/// level of its capability (`None` for a `resume`), and whether it leaves some
+/// of the operations to the handler around it.
+pub(all) struct Handled {
+  ty : Val
+  cap : Int32?
+  partial : Bool
+}
+
+///|
 /// Elaboration context. Variables are either bound (`bound[l]`, the value
 /// is the variable itself) or defined (by `let` or by pattern refinement,
 /// the value is their definition, which only mentions bound variables).
@@ -56,7 +66,7 @@ pub(all) struct Cxt {
   /// enclosing function, and the effects handled by the enclosing `try`s of
   /// the same function.
   eff_row : Val
-  handled : Array[String]
+  handled : Array[Handled]
   /// The lambdas being checked are handler arms: they perform their effects
   /// where the handler is, and keep its effects.
   arm_lams : Bool

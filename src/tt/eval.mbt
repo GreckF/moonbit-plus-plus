@@ -391,6 +391,22 @@ fn note_no_body(n : String) -> Unit {
 }
 
 ///|
+/// The call of a function whose body has statements: run it (exec.mbt). If it
+/// cannot be run, because its arguments are not known, it may be evaluated,
+/// unless it changes variables or jumps. (Not in a run: a part of it may have
+/// been done.)
+fn run_or_unfold(n : String, body : Tm, arity : Int32, sp : Spine) -> Val? {
+  match exec_call(n, body, arity, sp) {
+    None if exec_depth.val == 0 &&
+      !time_up() &&
+      !is_async_global(n) &&
+      !has_statements(body, evaluated=true) =>
+      Some(app_spine(eval([], body), sp))
+    r => r
+  }
+}
+
+///|
 /// Unfold a global function applied to at least as many arguments as it
 /// has leading lambdas.
 pub fn unfold(n : String, sp : Spine) -> Val? {
@@ -413,7 +429,7 @@ pub fn unfold(n : String, sp : Spine) -> Val? {
     }
     // with mutable state: run it (see exec.mbt)
     Some({ kind: GFunc(Some(body), true, arity), .. }) if sp.length() >= arity =>
-      exec_call(n, body, arity, sp)
+      run_or_unfold(n, body, arity, sp)
     Some({ kind: GFunc(None, _, _), .. }) => {
       note_no_body(n)
       None
@@ -479,7 +495,7 @@ pub fn unfold_any(n : String, sp : Spine) -> Val? {
     Some({ kind: GFunc(Some(body), false, _), .. }) =>
       Some(app_spine(eval([], body), sp))
     Some({ kind: GFunc(Some(body), true, arity), .. }) if sp.length() >= arity =>
-      exec_call(n, body, arity, sp)
+      run_or_unfold(n, body, arity, sp)
     Some({ kind: GFunc(None, _, _), .. }) => {
       note_no_body(n)
       None

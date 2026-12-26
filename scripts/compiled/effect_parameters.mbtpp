@@ -1,0 +1,15 @@
+#extension(safe)
+effect Y[A] { ctl Y(A) -> Int }
+effect Z[A] { Z(A) -> Int }
+fn two(x : Int) -> Int!Y[Int] { perform Y(x) + 1 }
+fn both() -> Int!Y[Int] {
+  // the inner handler is for another type
+  try { perform Y(true) + two(3) } catch { Y(b) => if b { resume(10) } else { 0 } }
+}
+fn up(x : Int) -> Int!Z[Int] { perform Z(x) }
+fn main {
+  println(try { both() } catch { Y(n) => resume(n * 100) })
+  // the `resume` of an outer handler, in the arm of an inner one
+  println(try { perform Y(1) + 5 } catch { Y(n) => try { perform Y("a") } catch { Y(_s) => resume(n) + resume(2) } })
+  println(try { try { perform Z("x") + up(2) } catch { Z(s) => resume(s.length()) } } catch { Z(n) => resume(n * 7) })
+}

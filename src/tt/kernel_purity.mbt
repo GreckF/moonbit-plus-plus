@@ -31,18 +31,12 @@ priv struct KRun {
   /// definition being checked is given.
   mut open : Bool
   /// What may leave it without a value (kernel_effects.mbt).
-  mut leaves : Leaves
+  mut leaves : Array[Leaf]
 }
 
 ///|
 fn KRun::none() -> KRun {
-  {
-    unknown: false,
-    captures: false,
-    reads: false,
-    open: false,
-    leaves: Map([]),
-  }
+  { unknown: false, captures: false, reads: false, open: false, leaves: [], }
 }
 
 ///|
@@ -274,7 +268,7 @@ fn[T] k_running(
       before.captures = before.captures || own.captures
       before.reads = before.reads || own.reads
       before.open = before.open || own.open
-      own.leaves.each((l, _) => before.leaves.set(l, true))
+      own.leaves.each(l => before.note(l))
     }
     krun.val = before
   }
@@ -365,7 +359,7 @@ fn[T] k_closure(lvl : Int32, th : () -> T raise ElabError) -> T raise ElabError 
   }
   let (r, run) = k_running(th, keep=false)
   // (`k_function` looks at these)
-  run.leaves.each((l, _) => k_note_leaves(l))
+  run.leaves.each(k_note_leaf)
   krun.val.captures = krun.val.captures || run.captures
   krun.val.reads = krun.val.reads || run.reads
   krun.val.open = krun.val.open || run.open
@@ -424,13 +418,16 @@ fn k_can_run(n : String) -> Bool {
 }
 
 ///|
-/// Is what `n` gives, applied to `nargs` arguments, a proof: of an equation,
-/// or of a proposition?
+/// Is what `n` gives, applied to `nargs` arguments, a proof that no value
+/// depends on? (`Refl` only mentions its arguments.)
 fn is_proof_of(n : String, nargs : Int32) -> Bool {
+  if con_info(n) is Some(ci) && is_equation(ci.data) {
+    return true
+  }
   guard elab_globals.get(k_base(n)) is Some(g) else { return false }
   guard tm_result(g.ty, nargs) is Some(t) else { return false }
   match flatten_app(t).0 {
-    Global(d) => data_info(d) is Some({ is_prop: true, .. })
+    Global(d) => says_nothing(d)
     _ => false
   }
 }

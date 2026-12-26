@@ -1,0 +1,23 @@
+#extension(safe)
+// `break`, `continue` and `return` in the conditions and updates of loops, and in guards
+effect Ch { ctl Ch() -> Int }
+fn f() -> Int { let mut n = 0; try { for k in 0..<3 { for i = 0; i < 5; i = { if i == 2 { break }; i + perform Ch() } { n += 1 }; n += 100 } } catch { Ch() => resume(1) }; n }
+fn g() -> Int { let mut n = 0; try { for k in 0..<3 { while { if n == 2 { break }; if n == 4 { n = n + 1; continue }; n < 5 + perform Ch() } { n += 1 }; n += 100 } } catch { Ch() => resume(1) }; n }
+fn h() -> Int { let mut n = 0; for k in 0..<3 { for i = 0; i < 5; i = { if i == 2 { continue }; i + 1 } { n += 1 }; n += 100 }; n }
+// the loops in it do not perform, the one around them does
+fn f2() -> Int { let mut n = 0; try { for k in 0..<3 { n += perform Ch(); for i = 0; i < 5; i = { if i == 2 { break }; i + 1 } { n += 1 }; n += 100 } } catch { Ch() => resume(1) }; n }
+fn g2() -> Int { let mut n = 0; try { for k in 0..<3 { n += perform Ch(); while { if n == 4 { n += 2; continue }; n < 5 } { n += 1 }; n += 100 } } catch { Ch() => resume(1) }; n }
+fn w(x : Int) -> Int { match x { a if (if a > 2 { return 7 } else { a }) > 1 => 1; _ => 2 } }
+fn p(x : Int) -> Int {
+  let n = try { perform Ch() } catch { Ch() => resume(1) } + x
+  match n { a if (if a > 2 { return 7 } else { a }) > 5 => 1; _ => 2 }
+}
+fn main {
+  println(f())
+  println(g())
+  println(h())
+  println(f2())
+  println(g2())
+  println([w(1), w(2), w(3)])
+  println([p(1), p(7)])
+}

@@ -66,14 +66,19 @@ fn tm_row_may_raise(row : Tm, env : Env, depth : Int32) -> Bool {
 
 ///|
 /// Is a call of `n` with `nargs` arguments an operation of an effect, whose
-/// handler is not known?
+/// handler is not known? One that is not a `ctl` operation has a value, but
+/// `let _ = perform Op(); 1` is not `1`: a handler may count its calls.
 fn is_performed(n : String, nargs : Int32) -> Bool {
-  is_operation(n) &&
-  (match (con_info(n), effect_ops.get(short_name(n)), globals.get(n)) {
-    (None, Some(op), Some({ kind: GFunc(_, _, arity), .. })) =>
-      op.ctl && nargs >= arity + (if op.nparams == 0 { 1 } else { op.nparams })
+  let b = k_base(n)
+  guard is_operation(b) && con_info(b) is None && b.rev_find("::") is Some(i) else {
+    return false
+  }
+  let op = b.unsafe_substring(start=i + 2, end=b.length())
+  match (effect_ops.get(op), globals.get(n)) {
+    (Some(op), Some({ kind: GFunc(_, _, arity), .. })) =>
+      nargs >= arity + (if op.nparams == 0 { 1 } else { op.nparams })
     _ => false
-  })
+  }
 }
 
 ///|

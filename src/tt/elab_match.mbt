@@ -1236,13 +1236,13 @@ fn catches_type(
 }
 
 ///|
-/// Do the arms of a `catch` handle `l` (`leaves_of`)?
+/// Do the arms of a `catch` handle `l`?
 fn catches(
   cxt : Cxt,
-  l : String,
+  l : Leaf,
   clauses : Array[Clause],
 ) -> Bool raise ElabError {
-  guard l.strip_prefix("%Exn:") is Some(d) else { return false }
+  guard l.what.strip_prefix("%Exn:") is Some(d) else { return false }
   catches_every(clauses) || catches_type(cxt, VData(d.to_owned(), []), clauses)
 }
 
@@ -1267,7 +1267,7 @@ fn uncaught_errors(
       continue
     }
     if cxt.can_raise {
-      note_run_effect(cxt, Performs("%Exn"))
+      note_run_effect(cxt, Performs(exn_item(any_val()), false))
       note_error(cxt, err)
     } else if row_flat(cxt.eff_row).1 is VFlex(_, _) {
       require_effect(cxt, exn_item(err))
@@ -1314,7 +1314,7 @@ fn elab_try(
     Some(g) => (check(bc, body, g), g)
     None => infer_ins(bc, body)
   }
-  forget_effects(effects, e => e is Performs("%Exn"))
+  forget_effects(effects, e => e is Performs(VData("%Exn", _), _))
   let clauses : Array[Clause] = []
   for arm in expand_arms(cxt, arms) {
     let c = cxt.at(arm.pos)

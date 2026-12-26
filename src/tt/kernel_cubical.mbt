@@ -134,8 +134,27 @@ fn k_sides(c : Cxt, phi : Val, u : Val, x : Val) -> Unit raise ElabError {
 }
 
 ///|
-/// The application of the primitive `n`.
+/// The application of the primitive `n`. A path, and what a composition is made
+/// of, are functions of the interval: those that read the state of the program
+/// are called here, unless they are only put in a value.
 fn k_cubical(
+  c : Cxt,
+  n : String,
+  args : Array[(Tm, Icit)],
+) -> (Tm, Val) raise ElabError {
+  let (r, run) = k_running(() => k_cubical_prim(c, n, args))
+  if !(n is ("%plam" | "%sys" | "%glue" | "%inS")) {
+    if run.captures || run.reads {
+      k_unknown_call()
+    } else if run.open {
+      k_unknown_call(own=true)
+    }
+  }
+  r
+}
+
+///|
+fn k_cubical_prim(
   c : Cxt,
   n : String,
   args : Array[(Tm, Icit)],
@@ -190,6 +209,10 @@ fn k_cubical(
         VData("%PathP", [(lv, Expl), (c.eval(x), Expl), (c.eval(y), Expl)]),
       )
       let r = k_check(c, a(4), interval())
+      match k_loose(c, p) {
+        Known => ()
+        state => k_unknown_call(own=state is Own)
+      }
       (prim(n, [line, x, y, p, r]), ap(lv, c.eval(r)))
     }
     "%transp" | "%transpX" | "%transpP" => {

@@ -125,11 +125,18 @@ fn as_declaration(th : () -> Unit raise ElabError) -> Unit raise ElabError {
   let defaults = take(st.type_defaults)
   let rows = take(open_rows)
   let props = take(prop_args)
+  let runs = take(run_effects)
+  let lambdas = take(lambda_effects)
   defer {
     st.pending.append(pending)
     st.type_defaults.append(defaults)
     open_rows.append(rows)
     prop_args.append(props)
+    // (what it does is not done by the code around it)
+    run_effects.clear()
+    run_effects.append(runs)
+    lambda_effects.clear()
+    lambda_effects.append(lambdas)
   }
   th()
 }
@@ -1340,7 +1347,7 @@ fn elab_raise(cxt : Cxt, x : @parser.Expr) -> Tm raise ElabError {
     _ => cxt.fail("only errors can be raised, not " + cxt.show(ty))
   }
   // a lambda whose type is inferred gets the errors in its row
-  note_run_effect(cxt, Performs("%Exn"))
+  note_run_effect(cxt, Performs(exn_item(any_val()), false))
   if cxt.can_raise {
     if !cxt.errors_are_values() {
       note_error(cxt, ty)

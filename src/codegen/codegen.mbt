@@ -242,25 +242,6 @@ fn erased_params(name : String, n : Int32) -> Array[Bool] {
 }
 
 ///|
-/// Does `t` contain a `return` of the function it is the body of?
-fn has_return(t : @tt.Tm) -> Bool {
-  match t {
-    Return(_) => true
-    Lam(_, _, _, _) => false
-    App(f, a, _) => has_return(f) || has_return(a)
-    Let(_, _, v, b) | LetMut(_, _, v, b) => has_return(v) || has_return(b)
-    Match(ss, cls) =>
-      ss.iter().any(has_return) || cls.iter().any(cl => has_return(cl.body))
-    Try(b, cls) => has_return(b) || cls.iter().any(cl => has_return(cl.body))
-    Assign(_, v) | Raise(v) => has_return(v)
-    While(c, b, s) => has_return(c) || has_return(b) || has_return(s)
-    Seq(a, b) | Defer(a, b) => has_return(a) || has_return(b)
-    ArrayLit(es) => es.iter().any(has_return)
-    _ => false
-  }
-}
-
-///|
 fn catch_return(has_ret : Bool, body : String) -> String {
   if has_ret {
     "try {\n(" + body + ")\n} catch {\nCReturn(r) => r\ne => raise e\n}"
@@ -1013,7 +994,7 @@ fn Gen::tm(self : Gen, env : Array[Local], t : @tt.Tm) -> String {
     Lam(x, _, _, b) => {
       let v = self.name(x)
       let body = self.tm(push_local(env, LVar(v)), b)
-      let body = catch_return(has_return(b), body)
+      let body = catch_return(@tt.has_jump(b, true), body)
       // `moon fmt` may turn a long `x => y` into `x => { y }`, which is a
       // record: a variable alone is `value_id(y)`
       let body = if is_ident(body) { "value_id(" + body + ")" } else { body }
@@ -1364,7 +1345,10 @@ fn Gen::global_def(self : Gen, name : String) -> Unit raise CodegenError {
         _ => {
           let body = body_of(name).unwrap()
           self.write("\n/// " + name)
-          self.cached(id, catch_return(has_return(body), self.tm([], body)))
+          self.cached(
+            id,
+            catch_return(@tt.has_jump(body, true), self.tm([], body)),
+          )
         }
       }
     GFunc(None, _, _) =>
@@ -1464,7 +1448,7 @@ fn Gen::uniform_fn(
       _ => ()
     }
   }
-  let code = catch_return(has_return(b), self.tm(env, b))
+  let code = catch_return(@tt.has_jump(b, true), self.tm(env, b))
   let sig = params.map(p => p + " : Value").join(", ")
   // as a value: a curried closure over all n parameters
   let pass : Array[String] = []

@@ -372,7 +372,13 @@ fn show_prec(names : Array[String], t : Tm, prec : Int32) -> String {
       let items : Array[String] = []
       let mut r = row
       while r is App(App(Global("%Row"), item, _), rest, _) {
-        items.push(show_prec(names, item, 2))
+        items.push(
+          match item {
+            // (which handler it is: `resume_effect`)
+            App(Global("%Resume"), _, _) => "%Resume"
+            _ => show_prec(names, item, 2)
+          },
+        )
         r = rest
       }
       // an effect variable; an unknown row (a meta) is not shown
