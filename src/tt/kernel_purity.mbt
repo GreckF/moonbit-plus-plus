@@ -167,14 +167,22 @@ fn is_unknown_value(v : Val) -> Bool {
 ///|
 /// Does the value of `t` mention a closure whose calls may give different
 /// values? `Own`: not where the instances that the definition being checked is
-/// given are known.
-fn k_loose(c : Cxt, t : Tm) -> InstState {
+/// given are known. `performs`: the type of `t` says that it may perform
+/// operations (`holds_performer`), so the closures that `t` mentions do.
+fn k_loose(c : Cxt, t : Tm, performs~ : Bool = false) -> InstState {
   if !checks.val.purity {
     return Known
   }
   let mut state = InstState::Known
   letrec go = (t : Tm, d : Int32) => {
     let (h, args) = flatten_app(t)
+    if performs &&
+      h is Var(ix) &&
+      ix >= d &&
+      holds_closure(c.types[c.lvl - 1 - (ix - d)]) {
+      state = Unknown
+      return true
+    }
     guard h is Global(n) else { return tm_any(t, d, types=true, go) }
     let p = purity_of(n)
     if kloose.contains(n) || ((p.captures || p.reads) && gives_closure(n)) {

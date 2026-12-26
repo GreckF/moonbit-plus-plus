@@ -87,6 +87,8 @@ fn reaches_prim(
     match globals.get(m) {
       Some({ kind: GPrim(p, _), .. }) => found = is_one(m, p)
       Some({ kind: GFunc(None, _, _), .. }) => complete = false
+      // (a local function that is not registered yet, see localfn.mbt)
+      None if !m.has_prefix("%") => complete = false
       Some({ kind: GFunc(Some(b), _, _), .. }) => {
         let used : Map[String, Bool] = Map([])
         collect_globals(b, used)
@@ -696,8 +698,8 @@ fn xclo_index(v : Val) -> Int32? {
 
 ///|
 /// Does a value hold a closure of the run? (Closures share their environments:
-/// each is looked at once.)
-fn has_xclo(v : Val) -> Bool {
+/// each is looked at once.) `called`: a call of one, that has not been made.
+fn has_xclo(v : Val, called~ : Bool = false) -> Bool {
   let seen : Array[Env] = []
   letrec in_env = (env : Env) => {
     if seen.iter().any(e => physical_equal(e, env)) {
@@ -709,7 +711,7 @@ fn has_xclo(v : Val) -> Bool {
   and in_spine = (sp : Spine) => sp.iter().any(a => go(a.0))
   and go = (v : Val) => {
     match v {
-      VStuck(_, App(Global("%xclo"), _, _), _) => true
+      VStuck(_, App(Global("%xclo"), _, _), sp) => !called || !sp.is_empty()
       VStuck(env, _, sp) => in_env(env) || in_spine(sp)
       VCon(_, sp)
       | VData(_, sp)
@@ -733,15 +735,20 @@ fn has_xclo(v : Val) -> Bool {
 fn global_call(t : Tm) -> (String, Tm, Int32)? {
   let (h, args) = flatten_app(t)
   match h {
-    Global(n) =>
-      match globals.get(n) {
-        Some({ kind: GFunc(Some(body), _, arity), .. }) if args.length() >=
-          arity &&
-          arity > 0 &&
-          !is_async_global(n) &&
-          can_unfold(n) => Some((n, body, arity))
-        _ => None
-      }
+    Global(n) => called_body(n, args.length()).map(b => (n, b.0, b.1))
+    _ => None
+  }
+}
+
+///|
+/// The body and the arity of the global `n`, if a call of it with `nargs`
+/// arguments can be run.
+fn called_body(n : String, nargs : Int32) -> (Tm, Int32)? {
+  match globals.get(n) {
+    Some({ kind: GFunc(Some(body), _, arity), .. }) if nargs >= arity &&
+      arity > 0 &&
+      !is_async_global(n) &&
+      can_unfold(n) => Some((body, arity))
     _ => None
   }
 }
@@ -758,7 +765,9 @@ fn xapply_spine(f : Val, sp : Spine) -> Val raise ExecStop {
 
 ///|
 /// Apply a value to an argument in a run: closures of the run, and lambdas
-/// that get or hold them or have mutable state, are run.
+/// that get or hold them or have mutable state, are run. The evaluator cannot
+/// call them: what it gives a closure to (a variable, a function that a rule
+/// made) stops the run, unless it only keeps it.
 fn xapply(fv : Val, av : Val, i : Icit) -> Val raise ExecStop {
   let run_body = (ce : XEnv, body : Tm) => {
     exec(ce.push(av, false), body) catch {
@@ -785,12 +794,44 @@ fn xapply(fv : Val, av : Val, i : Icit) -> Val raise ExecStop {
     }
     // a lambda that gets or holds such a closure: run its body
     VLam(_, _, _, cl) if xclosures.length() > 0 &&
-      (has_xclo(av) || cl.env.iter().any(has_xclo)) =>
+      (has_xclo(av) || cl.env.iter().any(v => has_xclo(v))) =>
       run_body(lam_env(cl), cl.body)
     // a lambda with mutable state: run its body
     VLam(_, _, _, cl) if contains_imperative(cl.body) =>
       run_body(lam_env(cl), cl.body)
-    _ => app_val(fv, av, i)
+    // (a function that gets its last argument)
+    VGlobal(n, sp, ..) if xclosures.length() > 0 &&
+      (has_xclo(av) || sp.iter().any(a => has_xclo(a.0))) &&
+      called_body(n, sp.length() + 1) is Some((body, arity)) &&
+      arity == sp.length() + 1 => {
+      let mut b = body
+      let mut ce : XEnv = { vals: [], muts: [], }
+      for a in [..sp, (av, i)] {
+        guard b is Lam(_, _, _, rest) else { raise XStuck }
+        ce = ce.push(a.0, false)
+        b = rest
+      }
+      run_body(ce, b)
+    }
+    f if xclosures.length() > 0 => {
+      let r = app_val(f, av, i)
+      if has_xclo(r, called=true) || (gives_away(f) && has_xclo(av)) {
+        raise XStuck
+      }
+      r
+    }
+    f => app_val(f, av, i)
+  }
+}
+
+///|
+/// Is `f` a function that is not known, which may call what it is given?
+fn gives_away(f : Val) -> Bool {
+  match f {
+    VCon(_, _) | VData(_, _) | VLam(_, _, _, _) => false
+    // (without all its arguments)
+    VGlobal(n, sp, ..) | VPrim(n, sp, ..) => sp.length() + 1 >= global_arity(n)
+    _ => true
   }
 }
 

@@ -1407,3 +1407,174 @@ test "operations in a match on a type with indices, with cubical" {
     ),
   )
 }
+
+///|
+test "closures that perform operations of an outer handler" {
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Go(Int) -> Int }
+        #|fn call(g : () -> Int!Ch) -> Int!Ch { g() }
+        #|fn pu(f : () -> Int) -> Int { f() + 1 }
+        #|fn t() -> Int { try { let g : () -> Int!Ch = () => perform Go(1); pu(() => try { call(g) } catch { Go(k) => 100 }) } catch { Go(k) => 5 } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|5
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Go(Int) -> Int }
+        #|fn Cb() -> Type { () -> Int!Ch }
+        #|fn call(g : Cb()) -> Int!Ch { g() }
+        #|fn pu(f : () -> Int) -> Int { f() + 1 }
+        #|fn t() -> Int { try { let g : () -> Int!Ch = () => perform Go(1); pu(() => try { call(g) } catch { Go(k) => 100 }) } catch { Go(k) => 5 } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|5
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Go(Int) -> Int }
+        #|enum U { A; B }
+        #|fn El(u : U) -> Type { match u { A => () -> Int!Ch; B => Int } }
+        #|fn call(u : U, g : El(u)) -> Int!Ch { match u { A => g(); B => g } }
+        #|fn pu(f : () -> Int) -> Int { f() + 1 }
+        #|fn t() -> Int { try { let g : () -> Int!Ch = () => perform Go(1); pu(() => try { call(U::A, g) } catch { Go(k) => 100 }) } catch { Go(k) => 5 } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|5
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Go(Int) -> Int }
+        #|fn mk(o : Option[() -> Int!Ch]) -> Int { try { match o { Some(g) => g(); None => 0 } } catch { Go(k) => 100 } }
+        #|fn t() -> Int { try { let g : () -> Int!Ch = () => perform Go(1); mk(Some(g)) } catch { Go(k) => 5 } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:42: error: o performs Ch where it was made, outside of this `try`, which does not handle it
+      #|hint: add `!Ch` to the effects of the function, and handle it in the caller
+    ),
+  )
+}
+
+///|
+test "operations that a handler counts" {
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|// a handler that counts, as an argument
+        #|effect T { Get(Nat) -> Nat }
+        #|fn[e] ap(f : (Nat) -> Nat!e) -> Nat!e { let _ = f(1); 3 }
+        #|fn cnt() -> Nat { let mut n : Nat = 0; let _ = try { ap(x => perform Get(x)) } catch { Get(x) => { n = n + 1; resume(x) } }; n }
+        #|fn plain(m : Nat) -> Nat { try { ap(x => m + perform Get(x)) } catch { Get(x) => resume(x) } }
+        #|lemma one() -> cnt() === 1 { Refl }
+        #|lemma three(m : Nat) -> plain(m) === 3 { Refl }
+        #|fn main { println(cnt()); println(plain(1)) }
+      ),
+    ),
+    content=(
+      #|1
+      #|3
+      #|
+    ),
+  )
+}
+
+///|
+test "methods with effects" {
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect T { Get(Nat) -> Nat }
+        #|trait Wr { wr(Self) -> Nat!T }
+        #|impl Wr for Nat with wr(self) { perform Get(self) }
+        #|fn main { println(try { (3 : Nat).wr() } catch { Get(k) => resume(k + 1) }) }
+      ),
+    ),
+    content=(
+      #|4
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect T { Get(Nat) -> Nat }
+        #|effect C { ctl Stop(Nat) -> Nat }
+        #|trait Wr { wr(Self) -> Nat!T; both(Self, Nat) -> Nat!T + C = _; no(Self) -> Nat }
+        #|impl Wr with both(self, n) { self.wr() + (if n == 0 { perform Stop(5) } else { n }) }
+        #|impl Wr for Nat with wr(self) { perform Get(self) }
+        #|impl Wr for Nat with no(self) { self }
+        #|impl Wr for Bool with wr(self) { if self { perform Get(1) } else { 0 } }
+        #|impl Wr for Bool with both(self, n) { perform Stop(n) + perform Get(n) }
+        #|impl Wr for Bool with no(_) { 0 }
+        #|fn[X : Wr] twice(x : X) -> Nat!T { x.wr() + x.wr() }
+        #|fn all(xs : List[&Wr]) -> Nat!T + C { match xs { Nil => 0; Cons(x, r) => x.both(1) + all(r) } }
+        #|fn run(xs : List[&Wr]) -> Nat { let mut n : Nat = 0; let r = try { all(xs) } catch { Get(k) => { n = n + 1; resume(k + n) }; Stop(k) => resume(k * 10) }; r + n }
+        #|fn main {
+        #|  println(try { twice((3 : Nat)) } catch { Get(k) => resume(k + 1) })
+        #|  println(run(Cons((3 : Nat), Cons(true, Cons((4 : Nat), Nil)))))
+        #|  println(try { (3 : Nat).both(0) } catch { Get(k) => resume(k); Stop(k) => 100 + k })
+        #|}
+        #|lemma l() -> (try { twice((3 : Nat)) } catch { Get(k) => resume(k + 1) }) === 8 { Refl }
+      ),
+    ),
+    content=(
+      #|8
+      #|29
+      #|105
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect St[S] { Get() -> S; Put(S) -> Unit }
+        #|trait Tick { tick(Self) -> Nat!St[Nat]; fn[X] two(Self, X) -> X!St[Nat] }
+        #|impl Tick for Nat with tick(self) { let n = perform Get(); perform Put(n + self); n }
+        #|impl Tick for Nat with two(self, x) { let _ = self.tick(); let _ = self.tick(); x }
+        #|impl[A : Tick] Tick for List[A] with tick(self) { match self { Nil => 0; Cons(x, r) => { let a = x.tick(); a + r.tick() } } }
+        #|impl[A : Tick] Tick for List[A] with two(self, x) { let _ = self.tick(); x }
+        #|fn[A : Tick] run(s : Nat, a : A) -> (Nat, Nat) { let mut c = s; let r = try { a.tick() } catch { Get() => resume(c); Put(x) => { c = x; resume(()) } }; (r, c) }
+        #|fn run2(s : Nat) -> (String, Nat) { let mut c = s; let r = try { (2 : Nat).two("a") } catch { Get() => resume(c); Put(x) => { c = x; resume(()) } }; (r, c) }
+        #|fn main {
+        #|  println(run(1, (2 : Nat)))
+        #|  println(run(1, Cons((2 : Nat), Cons((3 : Nat), Nil))))
+        #|  println(run2(1))
+        #|}
+        #|lemma a() -> run(1, (2 : Nat)) === ((1 : Nat), (3 : Nat)) { Refl }
+      ),
+    ),
+    content=(
+      #|(1, 3)
+      #|(4, 6)
+      #|(a, 5)
+      #|
+    ),
+  )
+}

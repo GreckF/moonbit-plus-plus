@@ -145,8 +145,10 @@ fn[T, e] List::each(self : List[T], f : (T) -> Unit!e) -> Unit!e { … }
   `try` 中 `match` 的分支，操作的结果没有等处理器就被使用，由此可以证明 `False`。
 - 效应不能跨包使用（接口文件中没有效应声明）。
 - 能力被词法捕获，捕获了能力的闭包如果逃出了 `try`，之后调用时，尾恢复操作仍会运行原处理器的分支；`ctl` 操作找不到
-  自己的处理器，以运行时错误终止。检查器拒绝能看出来的情形（`holds_effect`、`check_captured`）。
-- trait 方法和 trait 对象暂不支持效应多态的推导，需要显式标注。
+  自己的处理器，以运行时错误终止。检查器拒绝能看出来的情形（`holds_effect`、`check_captured`、
+  `check_performed_here`）。
+- trait 方法和 trait 对象暂不支持效应多态的推导，需要显式标注。标注了效应的方法和函数一样，调用时接收处理器
+  （`cap_binders`），所以它的 `impl` 可以执行这些操作，trait 对象也不捕获处理器（`without_given`）。
 - 用到 `ctl` 效应的代码只使用统一表示编译，性能低于原生代码。
 - 效应和 `async` 暂不组合。
 

@@ -464,13 +464,17 @@ pub fn mbti_imports(src : String) -> Array[String] {
 /// Translate a MoonBit interface. `alias` is the name the package is
 /// imported under, `aliases` maps package paths to the aliases of the other
 /// imported packages. The names of the package get the `prefix` (none, to
-/// compare the interface with the source of the package).
+/// compare the interface with the source of the package). `known`: for a
+/// package written in MoonBit++, the types and constructors that every package
+/// has. Another one that the interface mentions and does not define is a type
+/// that the package keeps for itself, and not one of the importer.
 pub fn parse_mbti(
   src : String,
   pkg_alias : String,
   pkg_path : String,
   aliases : Map[String, String],
   prefix~ : String = "@" + pkg_alias + ".",
+  known~ : (String) -> Bool = _ => true,
 ) -> MbtiResult {
   let (imports, items) = mbti_items(src)
   // the interface refers to its own imports by its own names, which may be
@@ -508,9 +512,13 @@ pub fn parse_mbti(
   }
   // names of the types of this package
   let locals : Array[String] = []
+  let cons : Array[String] = []
   for r in raw {
     match r.0.inner() {
-      DEnum(ed) => locals.push(ed.name)
+      DEnum(ed) => {
+        locals.push(ed.name)
+        cons.append(ed.cons.map(c => c.name))
+      }
       DStruct(sd) => locals.push(sd.name)
       DTrait(td) => locals.push(td.name)
       DOpaque(_, n, _) if builtin_alias(pkg_path, n) is None => locals.push(n)
@@ -525,6 +533,10 @@ pub fn parse_mbti(
       fns.push(name)
     }
   }
+  let is_local = (n : String) => {
+    locals.contains(n) ||
+    (is_type_name(n) && n != "Self" && !cons.contains(n) && !known(n))
+  }
   let qualify = (self_ty : String?) => {
     (p : Pos, n : String) => {
       let e : Expr = if n == "Self" && self_ty is Some(t) {
@@ -534,11 +546,12 @@ pub fn parse_mbti(
         EVar(p, "Int")
       } else if builtin_alias(pkg_path, n) is Some(b) {
         EVar(p, b)
-      } else if locals.contains(n) ||
-        fns.contains(n) ||
-        (
-          n.find("::") is Some(k) &&
-          locals.contains(n.unsafe_substring(start=0, end=k))
+      } else if fns.contains(n) ||
+        is_local(
+          match n.find("::") {
+            Some(k) => n.unsafe_substring(start=0, end=k)
+            None => n
+          },
         ) {
         // (`T::C` is a constructor of `T`)
         EVar(p, prefix + n)
@@ -587,7 +600,7 @@ pub fn parse_mbti(
     using_items(u.0, u.1, prefix, import_alias, reexports, skipped)
   }
   let qualify_trait = (tr : String) => {
-    if locals.contains(tr) {
+    if is_local(tr) {
       prefix + tr
     } else {
       match map_names(EVar({ line: 0, col: 0, }, tr), qualify(None)) {
@@ -612,7 +625,7 @@ pub fn parse_mbti(
         let (name, self_ty) = match fd.name.find("::") {
           Some(k) => {
             let t = fd.name.unsafe_substring(start=0, end=k)
-            let qt = if locals.contains(t) { prefix + t } else { t }
+            let qt = if is_local(t) { prefix + t } else { t }
             (
               qt + fd.name.unsafe_substring(start=k, end=fd.name.length()),
               Some(qt),

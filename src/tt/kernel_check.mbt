@@ -454,7 +454,7 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
         return (Let(x, a, v, b), ty)
       }
       let (a, v, value, c2) = k_let(c, x, a, v)
-      let (b, r) = k_try(c, x, c.eval(a), () => last(c2, b))
+      let (b, r) = k_try(c, x, c.eval(a), b, () => last(c2, b))
       let r = if goal is None && c2.bound[c.lvl] {
         eval(push1(c.env, value), quote(c2.lvl, r))
       } else {
@@ -747,6 +747,7 @@ fn k_apply(
 ) -> (Tm, Val) raise ElabError {
   let mut t = f
   let mut ty = strip_raises(fty)
+  let done : Array[(Tm, Icit)] = []
   let is_con = f is Global(n) && con_info(n) is Some(_)
   let is_type_head = f is Global(n) && data_info(n) is Some(_)
   let head = if args.is_empty() || f is Global(_) {
@@ -785,6 +786,7 @@ fn k_apply(
         }
         k_index_value(c, f, k, x)
         t = App(t, x, a.1)
+        done.push((x, a.1))
         let r = inst(cl, k_value(c2, x, dom, run))
         if performs(r) || runs_unknown_code(c, t) {
           krun.val.unknown = true
@@ -794,7 +796,13 @@ fn k_apply(
           let state = if run.captures || run.reads {
             InstState::Unknown
           } else {
-            k_loose(c, x).worse(if run.open { Own } else { Known })
+            k_loose(c, x, performs=holds_performer(dom)).worse(
+              if run.open {
+                Own
+              } else {
+                Known
+              },
+            )
           }
           if !(state is Known) {
             k_unknown_call(own=state is Own)
@@ -802,7 +810,16 @@ fn k_apply(
         }
         if force(r) is VRaises(_, _) {
           k_note_row(c, codomain_row(r), call=t)
-          t = mark_unknown(v => c.quote(v), t, codomain_row(r))
+        }
+        let writes = k == args.length() - 1 &&
+          !is_con &&
+          gives_data(f, fty, done, x => c.eval(x))
+        if writes && !proof {
+          krun.val.unknown = true
+        }
+        if writes || force(r) is VRaises(_, _) {
+          let row = with_writes(codomain_row(r), writes)
+          t = mark_unknown(v => c.quote(v), t, row)
         }
         ty = strip_raises(r)
       }

@@ -768,8 +768,7 @@ test "safe, attack: what interfaces leave out" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: bad uses @lib.W, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions impl @lib.Val for Bool, which is not in the interface)
-      #|hint: this is an error because of #extension(safe)
+      #|lib.mbtpp:3:5: error: an impl of Val for a type parameter is for every type: there can be no other one
     ),
   )
   inspect(
@@ -1537,8 +1536,7 @@ test "safe, attack: the instances that an impl uses" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: bad uses impl @lib.B for @lib.T, which cannot be imported: the interface (.mbti) of its package does not say what it is (its source has something else for the instance of the supertrait 0)
-      #|hint: this is an error because of #extension(safe)
+      #|lib.mbtpp:5:5: error: an impl of A for a type parameter is for every type: there can be no other one
     ),
   )
   inspect(
@@ -1600,8 +1598,7 @@ test "safe, attack: the instances that an impl uses" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:1: error: bad uses impl @lib.B for @lib.T, which cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions impl @lib.A for @lib.T, which is not in the interface)
-      #|hint: this is an error because of #extension(safe)
+      #|lib.mbtpp:5:5: error: an impl of A for a type parameter is for every type: there can be no other one
     ),
   )
   inspect(
@@ -1656,9 +1653,7 @@ test "safe, attack: the instances that an impl uses" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:101: error: type mismatch
-      #|  expected: @lib.B::b(mk(true)) === ?885(w)
-      #|  actual:   @lib.B::b(mk(true)) === 1
+      #|lib.mbtpp:3:5: error: an impl of A for a type parameter is for every type: there can be no other one
     ),
   )
 }
@@ -5181,6 +5176,271 @@ test "safe: levels that an interface does not say" {
     content=(
       #|t.mbtpp:3:1: error: in k: the universe levels 0 and 1 differ
       #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+test "safe: functions of another package with levels" {
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn K.{u}(n : Nat) -> Prop
+            #|
+            #|pub fn k1.{u}(n : Nat) -> K.{u}(n)
+          ),
+          (
+            #|pub fn K.{u}(n : Nat) -> Prop { (A : Type(u)) -> n === n }
+            #|pub lemma k1.{u}(n : Nat) -> K.{u}(n) { (A) => Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma t5(n : Nat) -> @m.K.{1}(n) { @m.k1(n) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn K.{u}(n : Nat) -> Prop
+            #|
+            #|pub fn k1(n : Nat) -> K.{1}(n)
+          ),
+          (
+            #|pub fn K.{u}(n : Nat) -> Prop { (A : Type(u)) -> n === n }
+            #|pub lemma k1(n : Nat) -> K.{1}(n) { (A) => Refl }
+          ),
+        ),
+      ],
+      (
+        #|lemma id.{u}(n : Nat, k : @m.K.{u}(n)) -> @m.K.{u}(n) { k }
+        #|lemma t5(n : Nat) -> @m.K.{1}(n) { id(n, @m.k1(n)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// They are not the types of the importer that have the same names.
+test "safe, attack: types that a package keeps for itself" {
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn two() -> Nat
+            #|
+            #|pub fn mk() -> Priv
+          ),
+          (
+            #|enum Priv { A; B }
+            #|pub fn two() -> Nat { 2 }
+            #|pub fn mk() -> Priv { A }
+          ),
+        ),
+      ],
+      (
+        #|enum Priv { C; D }
+        #|let a : Nat = @m.two()
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn two() -> Nat
+            #|
+            #|pub fn foo(h : IsProp(Nat)) -> Nat
+          ),
+          (
+            #|pub fn two() -> Nat { 2 }
+            #|pub fn foo(h : IsProp(Nat)) -> Nat { 1 }
+          ),
+        ),
+      ],
+      (
+        #|let a : Nat = @m.two()
+        #|enum IsProp { A; B }
+      ),
+    ),
+    content=(
+      #|m.mbtpp:2:16: error: unknown name IsProp (for cubical type theory, put `#extension(cubical)` at the top of the file)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn two() -> Nat
+            #|
+            #|pub fn[T : Pt] mk(x : T) -> Nat
+          ),
+          (
+            #|trait Pt { a(Self) -> Nat }
+            #|pub fn two() -> Nat { 2 }
+            #|pub fn[T : Pt] mk(x : T) -> Nat { x.a() }
+          ),
+        ),
+      ],
+      (
+        #|trait Pt { b(Self) -> Nat }
+        #|impl Pt for Nat with b(x) { x }
+        #|fn[T : Pt] f(x : T) -> Nat { x.b() }
+        #|fn main { println(f((3 : Nat))) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub fn two() -> Nat
+            #|
+            #|pub fn[T : Pt] mk(x : T) -> Nat
+          ),
+          (
+            #|trait Pt { a(Self) -> Nat }
+            #|pub fn two() -> Nat { 2 }
+            #|pub fn[T : Pt] mk(x : T) -> Nat { x.a() }
+          ),
+        ),
+      ],
+      (
+        #|trait Pt { b(Self) -> False }
+        #|lemma bad() -> False { (3 : Nat).b() }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:34: error: no instance of Pt(Nat)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(all) enum Tr {
+            #|  Leaf
+            #|  Node(Tr, Priv)
+            #|}
+            #|
+            #|pub fn mk() -> Tr
+            #|
+            #|pub(all) trait Sh {
+            #|  area(Self) -> Nat
+            #|  twice(Self) -> Self
+            #|}
+            #|
+            #|pub impl Sh for Nat
+          ),
+          (
+            #|enum Priv { A; B }
+            #|pub(all) trait Sh { area(Self) -> Nat; twice(Self) -> Self }
+            #|pub impl Sh for Nat with area(x) { x }
+            #|pub impl Sh for Nat with twice(x) { x + x }
+            #|pub(all) enum Tr { Leaf; Node(Tr, Priv) }
+            #|pub fn mk() -> Tr { Node(Leaf, A) }
+          ),
+        ),
+      ],
+      (
+        #|struct Priv { p : False }
+        #|fn f(t : @m.Tr) -> Nat { match t { Node(_, b) => 1; Leaf => 0 } }
+        #|fn[T : @m.Sh] g(x : T) -> Nat { x.twice().area() }
+        #|lemma no(p : Priv) -> False { p.p }
+        #|let a : Nat = f(@m.mk()) + g((3 : Nat))
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/lib"
+            #|
+            #|pub(all) enum Tr {
+            #|  Leaf
+            #|  Node(Tr, Priv)
+            #|}
+            #|
+            #|pub fn mk() -> Tr
+            #|
+            #|pub(all) trait Sh {
+            #|  area(Self) -> Nat
+            #|  twice(Self) -> Self
+            #|}
+            #|
+            #|pub impl Sh for Nat
+          ),
+          (
+            #|enum Priv { A; B }
+            #|pub(all) trait Sh { area(Self) -> Nat; twice(Self) -> Self }
+            #|pub impl Sh for Nat with area(x) { x }
+            #|pub impl Sh for Nat with twice(x) { x + x }
+            #|pub(all) enum Tr { Leaf; Node(Tr, Priv) }
+            #|pub fn mk() -> Tr { Node(Leaf, A) }
+          ),
+        ),
+      ],
+      (
+        #|struct Priv { p : False }
+        #|lemma no(p : Priv) -> False { p.p }
+        #|fn f(t : @m.Tr) -> Nat { match t { Node(_, b) => match no(b) { }; Leaf => 0 } }
+        #|fn[T : @m.Sh] g(x : T) -> Nat { x.twice().area() }
+        #|let a : Nat = f(@m.mk()) + g((3 : Nat))
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:59: error: type mismatch
+      #|  expected: Priv
+      #|  actual:   @m.Priv
     ),
   )
 }

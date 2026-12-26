@@ -316,6 +316,13 @@ fn app_core(
         order,
       ).unwrap_or((cxt, t, t => t))
       note_call(cxt, flatten_app(t).0, ty, lambdas)
+      let writes = !cxt.in_type &&
+        gives_data(
+          t0,
+          ty0,
+          flatten_app(t).1[flatten_app(t0).1.length():].to_owned(),
+          x => cxt.eval(x),
+        )
       match force(ty) {
         VRaises(r, _) => {
           // errors and async are effects of the row (effects.mbt); in a type
@@ -330,14 +337,17 @@ fn app_core(
           // (a call that gives a proof is erased, also as what is matched)
           check_pure_proof(cxt, r, effects)
           let row = codomain_row(ty)
-          (
-            wrap(mark_call(cxt, mark_unknown(v => cxt.quote(v), t, row), row)),
-            r,
+          let marked = mark_unknown(
+            v => cxt.quote(v),
+            t,
+            with_writes(row, writes),
           )
+          (wrap(mark_call(cxt, marked, row)), r)
         }
         _ => {
           check_pure_proof(cxt, ty, effects)
-          (wrap(t), ty)
+          let row = with_writes(row_nil(), writes)
+          (wrap(mark_unknown(v => cxt.quote(v), t, row)), ty)
         }
       }
     }

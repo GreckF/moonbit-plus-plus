@@ -182,11 +182,12 @@ fn[T] k_outside_try(th : () -> T raise ElabError) -> T raise ElabError {
 
 ///|
 /// `th` checks what follows `let x = (a handler of the effect ty)`: the body
-/// of the `try`, or the handler of its next effect (`cap_name`).
+/// `body` of the `try`, or the handler of its next effect (`cap_name`).
 fn[T] k_try(
   c : Cxt,
   x : String,
   ty : Val,
+  body : Tm,
   th : () -> T raise ElabError,
 ) -> T raise ElabError {
   let first = x.has_prefix(cap_name(""))
@@ -198,8 +199,14 @@ fn[T] k_try(
       match l.what.strip_prefix("^") {
         Some(what) if first => Some(l.with_what(what.to_owned()))
         _ => {
-          let outer = l.loose && has_cap(c, c.lvl, ty)
-          unless(l.is_effect(c, eff) && !outer, l)
+          guard l.is_effect(c, eff) else { return Some(l) }
+          if l.loose {
+            if has_cap(c, c.lvl, ty) {
+              return Some(l)
+            }
+            check_performed_here(c, body, 1, ty)
+          }
+          None
         }
       }
     },

@@ -393,6 +393,12 @@ fn elab_handle(
     Some(g) => (check(bc, inner, g), g)
     None => infer_ins(bc, inner)
   }
+  for k = effects; k < run_effects.length(); k = k + 1 {
+    if run_effects[k] is Performs(item, true) &&
+      own.iter().any(h => same_effect(cxt, h.ty, item)) {
+      check_performed_here(cxt, tb, effs.length(), item)
+    }
+  }
   forget_effects(effects, e => {
     e is Performs(item, loose) &&
     own
@@ -463,7 +469,11 @@ fn elab_handle(
           // not handled here: an outer handler's
           None =>
             match lookup_level(cxt, cap_name(e)) {
-              Some(_) => EField(pos, EVar(pos, cap_name(e)), op)
+              Some(_) => {
+                // (the function has this effect, also if the body has not)
+                require_effect(cxt, cap_tys[k])
+                EField(pos, EVar(pos, cap_name(e)), op)
+              }
               None =>
                 cxt.fail(
                   "this handler of " +
@@ -731,7 +741,10 @@ fn is_loose_call(cxt : Cxt, t : Tm, eff : String) -> Bool {
       continue
     }
     if holds_effect(dom, eff) ||
-      (i is Impl && holds_effect(cxt.quote(cxt.eval(a.0)), eff)) {
+      (
+        (i is Impl || dom is U(_)) &&
+        holds_effect(cxt.quote(cxt.eval(a.0)), eff)
+      ) {
       return true
     }
   }
@@ -1375,32 +1388,103 @@ fn dispatch_tm(eff : String, ops : Array[String], arms : Array[Tm]) -> Tm {
 ///|
 /// Can a value of the type `t` contain a function performing the effect `eff`:
 /// does `t`, or a field of a datatype in it, mention the effect? (Of the
-/// arguments of a datatype, `t` itself says it.)
+/// arguments of a datatype, `t` itself says it.) A function in `t` that gives
+/// types may give one that does. (The methods of a trait get the handlers of
+/// their effects when they are called.)
 fn holds_effect(t : Tm, eff : String) -> Bool {
-  if mentions_global(t, eff) {
-    return true
+  reaches_name(t, n => n == eff, field=without_given)
+}
+
+///|
+/// `t` without the effects of functions that get the handlers of these.
+fn without_given(t : Tm) -> Tm {
+  letrec result = (t : Tm) => {
+    match t {
+      Pi(x, Inst, g, _, b) if x.has_prefix(cap_name("")) =>
+        Pi(x, Inst, g, Global("Unit"), result(b))
+      Pi(x, i, g, a, b) => Pi(x, i, g, without_given(a), result(b))
+      Raises(r, _) => without_given(r)
+      _ => without_given(t)
+    }
   }
+  match t {
+    Pi(x, Inst, _, _, _) if x.has_prefix(cap_name("")) => result(t)
+    _ => tm_map(t, without_given)
+  }
+}
+
+///|
+/// Is there a name that `p` says yes to in the type `t`, in the fields of a
+/// datatype in it, or in a function in it that gives types?
+/// (`field`: what to look at in the type of a constructor.)
+fn reaches_name(
+  t : Tm,
+  p : (String) -> Bool,
+  field~ : (Tm) -> Tm = t => t,
+) -> Bool {
   let seen : Map[String, Bool] = Map([])
   collect_globals(t, seen)
   let todo = seen.keys().collect()
-  while todo.pop() is Some(d) {
-    guard data_info(d) is Some(di) && !di.is_prop else { continue }
-    for c in di.cons {
-      guard globals.get(c) is Some(g) else { continue }
-      if mentions_global(g.ty, eff) {
-        return true
-      }
-      let used : Map[String, Bool] = Map([])
-      collect_globals(g.ty, used)
-      for k in used.keys() {
-        if !seen.contains(k) {
-          seen.set(k, true)
-          todo.push(k)
-        }
+  let mut found = false
+  let follow = (t : Tm) => {
+    let used : Map[String, Bool] = Map([])
+    collect_globals(t, used)
+    for k in used.keys() {
+      if !seen.contains(k) {
+        seen.set(k, true)
+        todo.push(k)
       }
     }
   }
-  false
+  while !found && todo.pop() is Some(d) {
+    match globals.get(d) {
+      _ if p(d) => found = true
+      Some({ kind: GData(di), .. }) if !di.is_prop =>
+        for c in di.cons {
+          if globals.get(c) is Some(g) {
+            follow(field(g.ty))
+          }
+        }
+      Some({ kind: GFunc(Some(body), _, _), ty, .. }) if gives_type(ty) =>
+        follow(body)
+      _ => ()
+    }
+  }
+  found
+}
+
+///|
+/// Does a function of the type `ty` give a type, or data with types in it?
+fn gives_type(ty : Tm) -> Bool {
+  let seen : Map[String, Bool] = Map([])
+  letrec go = (t : Tm) => {
+    tm_has(t, x => {
+      match x {
+        U(_) | PropU => Some(true)
+        Global(n) if !seen.contains(n) => {
+          seen.set(n, true)
+          match globals.get(n) {
+            Some({ kind: GData(di), .. }) =>
+              Some(
+                di.cons
+                .iter()
+                .any(c => {
+                  globals.get(c) is Some(g) &&
+                  // (its parameters are in `t`)
+                  tm_result(g.ty, di.nparams) is Some(args) &&
+                  go(args)
+                }),
+              )
+            // (a type that is computed)
+            Some({ kind: GFunc(_, _, _), .. }) => Some(true)
+            _ => None
+          }
+        }
+        _ => None
+      }
+    })
+  }
+  go(pi_result(ty))
 }
 
 ///|
@@ -1458,16 +1542,60 @@ fn check_captured(cxt : Cxt, f : Tm, row : Val) -> Unit raise ElabError {
       }
     }
     if inside {
-      cxt.fail(
-        cxt.names[v] +
-        " performs " +
-        e +
-        " where it was made, outside of this `try`, which does not handle it\nhint: add `!" +
-        e +
-        "` to the effects of the function, and handle it in the caller",
-      )
+      performs_outside(cxt, v, e)
     }
   }
+}
+
+///|
+/// The body `t` of a `try` in `cxt` (it is under `d` more binders) calls
+/// functions that perform the `ctl` effect `item`, maybe closures that it is
+/// given (`is_loose_call`). If one of these comes from outside of the `try`,
+/// where nothing handles the effect, it was made in a `try` around this
+/// function, whose type does not say so.
+fn check_performed_here(
+  cxt : Cxt,
+  t : Tm,
+  d : Int32,
+  item : Val,
+) -> Unit raise ElabError {
+  guard !cxt.in_type &&
+    item_effect(item) is Some(e) &&
+    is_ctl_effect(k_base(e)) &&
+    !has_cap(cxt, cxt.lvl, item) else {
+    return
+  }
+  let asked : Map[Int32, Bool] = Map([])
+  let mut from = -1
+  ignore(
+    var_exists(t, d, ix => {
+      let l = cxt.lvl - 1 - ix
+      if l < 0 || l >= cxt.lvl || asked.contains(l) {
+        return false
+      }
+      asked.set(l, true)
+      if holds_effect(cxt.quote(cxt.types[l]), e) {
+        from = l
+      }
+      from >= 0
+    }),
+  )
+  if from >= 0 {
+    performs_outside(cxt, from, e)
+  }
+}
+
+///|
+fn[T] performs_outside(cxt : Cxt, l : Int32, e : String) -> T raise ElabError {
+  let e = short_name(e)
+  cxt.fail(
+    cxt.names[l] +
+    " performs " +
+    e +
+    " where it was made, outside of this `try`, which does not handle it\nhint: add `!" +
+    e +
+    "` to the effects of the function, and handle it in the caller",
+  )
 }
 
 ///|

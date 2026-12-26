@@ -449,7 +449,9 @@ fn unify_struct(ts : LTypes, t0 : Val, u0 : Val) -> Unit raise UnifyError {
     // (a match on a higher inductive type: its clauses are arguments)
     (VPrim(a, sp1, ..), VPrim(b, sp2, ..)) if a == b && case_infos.contains(a) =>
       under_clause(() => unify_sp(ts, sp1, sp2))
-    (VPrim(a, sp1, ..), VPrim(b, sp2, ..)) if a == b => unify_sp(ts, sp1, sp2)
+    // (a function of another package may have level parameters)
+    (VPrim(a, sp1, ..), VPrim(b, sp2, ..)) if same_global(a, b) =>
+      unify_sp(ts, sp1, sp2)
     (VArrLit(xs), VArrLit(ys)) if xs.length() == ys.length() =>
       for k = 0; k < xs.length(); k = k + 1 {
         unify(ts, xs[k], ys[k])

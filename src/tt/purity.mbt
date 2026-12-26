@@ -8,12 +8,16 @@
 ///|
 /// May a value of the type `ty` contain a function, of a type that `fun` says
 /// yes to, or something else that `data` says yes to (the name of its type)?
-/// `param` is the answer for a type parameter (`type_param`).
+/// `param` is the answer for a type parameter (`type_param`), `unknown` for
+/// other types that are not known, and `hides` for a type whose definition is
+/// not seen.
 fn type_holds(
   ty : Val,
   fun : (Val) -> Bool,
   data : (String) -> Bool,
   param~ : Bool,
+  unknown~ : Bool = true,
+  hides~ : (String) -> Bool = hides_closure,
 ) -> Bool {
   let seen : Array[Tm] = []
   // (no variable is at these levels)
@@ -26,12 +30,12 @@ fn type_holds(
         if says_nothing(d) {
           return false
         }
-        if data(d) || hides_closure(d) {
+        if data(d) || hides(d) {
           return true
         }
         // (a type whose parameters grow)
         if seen.length() > 60 || type_size(t, lvl, 0) > 1000 {
-          return true
+          return unknown
         }
         // (always at the same level: the variables have the same indices)
         let key = quote(2 * type_params, t)
@@ -81,7 +85,7 @@ fn type_holds(
       VRigid(l, []) if l >= type_params => param
       // not computed: a type variable (an equation may say that it is a type of
       // functions), a `match`, a function that gives a type, ..
-      _ => true
+      _ => unknown
     }
   }
   go(ty)
@@ -159,6 +163,45 @@ fn holds_closure(ty : Val) -> Bool {
 }
 
 ///|
+/// May a value of the type `ty` contain a function that performs operations of
+/// a handler around the code that has it? Its calls may give different values,
+/// also those that are made by a function whose type does not say so, as it
+/// handles the effect itself (for what is performed in its own `try`). Not of
+/// a type that is not known: a function that gets a value of such a type can
+/// only give it to others.
+fn holds_performer(ty : Val) -> Bool {
+  letrec performer = (ty : Val, lvl : Int32) => {
+    match force(ty) {
+      VPi(_, _, _, _, cl) => performer(inst(cl, v_var(lvl)), lvl + 1)
+      VRaises(r, _) as t => performs(t) || performer(r, lvl)
+      _ => false
+    }
+  }
+  !effect_ops.is_empty() &&
+  reaches_name(quote(2 * type_params, ty), n => n is ("%Row" | "%Effs")) &&
+  type_holds(
+    ty,
+    t => performer(t, 3000000),
+    _ => false,
+    param=false,
+    unknown=false,
+  )
+}
+
+///|
+/// Can a function change a value of the type `d`?
+fn can_write(d : String) -> Bool {
+  d == "Array" ||
+  (
+    data_info(d) is Some(di) &&
+    (
+      (di.builtin && is_foreign(d)) ||
+      di.fields.unwrap_or([]).any(f => foreign_muts.contains(d + "::" + f))
+    )
+  )
+}
+
+///|
 /// Can a call of a function of the type `ty` tell something about the state
 /// of the program? Not if it gives a type, a proof or `()`, and has no other
 /// way: an effect, a function that it is given, or data that it can write.
@@ -166,15 +209,8 @@ fn says_something(ty : Val, lvl : Int32) -> Bool {
   match force(ty) {
     VPi(_, _, _, a, cl) =>
       type_holds(a, param=true, _ => true, d => {
-        match data_info(d) {
-          Some(di) =>
-            d == "Array" ||
-            (if di.builtin { is_foreign(d) } else { di.cons.is_empty() }) ||
-            di.fields
-            .unwrap_or([])
-            .any(f => foreign_muts.contains(d + "::" + f))
-          None => true
-        }
+        can_write(d) ||
+        data_info(d) is (None | Some({ builtin: false, cons: [], .. }))
       }) ||
       says_something(inst(cl, v_var(lvl)), lvl + 1)
     VRaises(r, _) as t =>
@@ -658,7 +694,9 @@ fn loose_term(cxt : Cxt, t : Tm, d : Int32) -> Bool {
     if !holds_closure(cxt.types[l]) {
       return false
     }
-    if cxt.loose.contains(l) || cxt.muts[l] {
+    if cxt.loose.contains(l) ||
+      cxt.muts[l] ||
+      (cxt.bound[l] && holds_performer(cxt.types[l])) {
       return true
     }
     !cxt.bound[l] && stateful(cxt.quote(cxt.env[l]), 0)
@@ -700,15 +738,42 @@ let ksharing : Map[String, Bool] = @percheck.names()
 /// use one that gives such a closure? (For the elaborator, which does not
 /// compute it then; the kernel finds it as it checks, see `Purity`.)
 fn shares_variable(n : String) -> Bool {
-  match ksharing.get(n) {
-    Some(b) => return b
-    None => ()
+  let seen : Map[String, Bool] = Map([(n, true)])
+  let todo = [n]
+  let mut found = false
+  // (a function that is not defined yet may do more)
+  let mut complete = true
+  while !found && todo.pop() is Some(m) {
+    if ksharing.get(m) is Some(b) {
+      found = b
+      continue
+    }
+    match globals.get(m) {
+      Some({ kind: GFunc(Some(body), _, _), .. }) =>
+        found = shares_itself(m, raw_body(m).unwrap_or(body), used => {
+          if !seen.contains(used) && gives_closure(used) {
+            seen.set(used, true)
+            todo.push(used)
+          }
+        })
+      Some({ kind: GFunc(None, _, _), .. }) => complete = false
+      _ => ()
+    }
   }
-  guard globals.get(n) is Some({ kind: GFunc(Some(body), _, _), .. }) else {
-    return false
+  if found {
+    ksharing.set(n, true)
+  } else if complete {
+    for m in seen.keys() {
+      ksharing.set(m, false)
+    }
   }
-  // (while it is being decided)
-  ksharing.set(n, false)
+  found
+}
+
+///|
+/// Does the function `n` itself, of the body `body`, make closures that share a
+/// `let mut` variable? `uses` gets the globals that it mentions.
+fn shares_itself(n : String, body : Tm, uses : (String) -> Unit) -> Bool {
   let params = k_arity(n)
   // `t` is under `d` binders; `muts`: the levels of the variables, and
   // `own`: that of the first one bound in the closure around it
@@ -723,7 +788,10 @@ fn shares_variable(n : String) -> Bool {
       // the arms of a handler are not closures
       App(_, _, _) if flatten_app(t) is (Global(c), args) && takes_arms(c) =>
         args.iter().any(a => arm(a.0, d, muts, own))
-      Global(m) => shares_variable(m) && gives_closure(m)
+      Global(m) => {
+        uses(m)
+        false
+      }
       _ => tm_any(t, d, types=false, (t, d) => go(t, d, muts, own))
     }
   }
@@ -734,9 +802,7 @@ fn shares_variable(n : String) -> Bool {
       _ => go(t, d, muts, own)
     }
   }
-  let found = go(raw_body(n).unwrap_or(body), 0, [], 0)
-  ksharing.set(n, found)
-  found
+  go(body, 0, [], 0)
 }
 
 ///|

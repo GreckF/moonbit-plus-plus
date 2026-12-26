@@ -718,6 +718,9 @@ fn elab_trait(td : @parser.TraitDecl) -> Unit raise ElabError {
   }
   for m in td.methods {
     let (c1, bs1) = elab_impl_binders(sc.at(m.pos), m.impl_params)
+    // (the handlers of its effects, as for a function)
+    let (c1, caps) = cap_binders(c1, m.raises)
+    let bs1 = concat(bs1, caps)
     let (c2, bs2) = elab_expl_binders(c1, m.params)
     let (r, r_prop) = check_type_sort(c2, m.ret)
     let r = raising_cod(c2, r, r_prop, m.raises)
@@ -827,8 +830,43 @@ fn impl_type(
   let (c1, bs) = elab_impl_binders(cxt, d.impl_params)
   let kind = st.traits.get(d.trait_name).unwrap().kind
   let ty = check(c1.at(d.for_ty.pos()), d.for_ty, eval([], kind))
+  check_impl_head(c1, d, c1.eval(ty))
   let ity = finish(cxt, name, [pis(bs, App(Global(d.trait_name), ty, Expl))])[0]
   (ity, bs.length())
+}
+
+///|
+/// Impls are found, and two for the same type are noticed, by the head that is
+/// written: fail if `ty`, which `d` is for, has another one, as `d` would not
+/// be used, or be another impl for this type. So it is with a type parameter,
+/// which stands for every type.
+fn check_impl_head(
+  cxt : Cxt,
+  d : @parser.ImplDecl,
+  ty : Val,
+) -> Unit raise ElabError {
+  let written = impl_head(d.for_ty)
+  match force(ty) {
+    VData(n, _) if globals.get(written) is Some({ kind: GFunc(_, _, _), .. }) &&
+      k_base(n) != written =>
+      cxt
+      .at(d.for_ty.pos())
+      .fail(
+        written +
+        " is another name for a type\nhint: write the impl for " +
+        short_name(n) +
+        (if n.has_prefix("&") { "" } else { " itself" }),
+      )
+    VRigid(_, []) =>
+      if st.instance_heads.get(d.trait_name) is Some(hs) && hs.length() > 1 {
+        cxt.fail(
+          "an impl of " +
+          d.trait_name +
+          " for a type parameter is for every type: there can be no other one",
+        )
+      }
+    _ => ()
+  }
 }
 
 ///|

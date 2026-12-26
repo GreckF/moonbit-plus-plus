@@ -41,11 +41,11 @@ fn delayed_app(f : Val, a : Val, i : Icit) -> Val {
 let raises_cache : Map[String, Bool] = @percheck.names()
 
 ///|
-/// Does the result type `t` of a function say that a call may not give a
-/// value (calls.mbt), whatever its effect variable is?
-fn has_items(t : Tm) -> Bool {
+/// Does the result type `t` of a function have an effect that `p` says yes to,
+/// whatever its effect variable is?
+fn has_items(t : Tm, p : (String) -> Bool) -> Bool {
   match t {
-    Raises(_, App(App(Global("%Effs"), row, _), _, _)) => tm_row_items(row)
+    Raises(_, App(App(Global("%Effs"), row, _), _, _)) => tm_row_items(row, p)
     _ => false
   }
 }
@@ -62,7 +62,7 @@ fn global_raises(n : String) -> Bool {
         // (a function of another package is a primitive)
         Some({ kind: GFunc(_, _, arity) | GPrim(_, arity), ty, .. }) =>
           fn_raises(n, arity) ||
-          (tm_result(ty, arity) is Some(r) && has_items(r))
+          (tm_result(ty, arity) is Some(r) && has_items(r, may_not_resume))
         _ => false
       }
       // a global without a body yet may get one: only remember defined ones
@@ -131,23 +131,18 @@ fn head_may_raise(v : Val) -> Bool {
     // a call of a function that is not known (calls.mbt)
     VGlobal("%call", [(row, _), _, _, ..], ..) if row_may_raise(row) => true
     VGlobal(n, sp, ..) =>
-      (
-        sp.length() >= global_arity(n) &&
-        (global_raises(n) || call_raises(n, sp))
-      ) ||
+      call_acts(n, sp) ||
       is_performed(n, sp.length()) ||
       writes(n, sp.length()) ||
+      gets_writer(n, sp) ||
       // (a call of the function that `n` gives has no mark when a program runs)
       (unfold_everything.val && result_raises(n, sp))
     // code that is not known yet may raise when it is run (staging.mbt)
     VPrim(n, sp, ..) =>
       splice_may_raise(n, sp) ||
       writes(n, sp.length()) ||
-      (
-        splice_arity(n) is None &&
-        sp.length() >= global_arity(n) &&
-        (global_raises(n) || call_raises(n, sp))
-      )
+      gets_writer(n, sp) ||
+      (splice_arity(n) is None && call_acts(n, sp))
     _ => false
   }
 }
@@ -165,8 +160,60 @@ fn writes(n : String, nargs : Int32) -> Bool {
   !unfold_everything.val &&
   nargs > 0 &&
   nargs >= global_arity(n) &&
+  is_writer(n)
+}
+
+///|
+/// Is `n`, called with the arguments `sp`, given a function or an instance that
+/// writes data (`writes`)? It may call it.
+fn gets_writer(n : String, sp : Spine) -> Bool {
+  calls_given(n, sp.length()) && sp.iter().any(a => a.1 != Impl && writer(a.0))
+}
+
+///|
+/// Is this a call of a function, which may call its arguments?
+fn calls_given(n : String, nargs : Int32) -> Bool {
+  !unfold_everything.val &&
+  nargs > 0 &&
+  nargs >= global_arity(n) &&
+  con_info(n) is None &&
+  !is_type_con(n)
+}
+
+///|
+/// Does `v` have a function in it that writes data when it is called?
+fn writer(v : Val) -> Bool {
+  match v {
+    VLam(_, _, _, { body: Native(_), .. }) => false
+    VLam(_, _, _, cl) => names_writer(cl.body) || captures(cl, writer)
+    // (a constant, an instance, or a function without all its arguments)
+    VGlobal(n, sp, ..) | VPrim(n, sp, ..) =>
+      (
+        (sp.is_empty() || sp.length() < global_arity(n) || is_impl(n)) &&
+        is_writer(n)
+      ) ||
+      sp.iter().any(a => a.1 != Impl && writer(a.0))
+    VCon(_, sp) => sp.iter().any(a => a.1 != Impl && writer(a.0))
+    _ => false
+  }
+}
+
+///|
+/// Does running `n` write data?
+fn is_writer(n : String) -> Bool {
   con_info(n) is None &&
   reaches_prim(n, writing_globals, (n, p) => p != "%print" && acts(n, p))
+}
+
+///|
+/// Does `t` mention a function that writes data?
+fn names_writer(t : Tm) -> Bool {
+  tm_has(t, types=false, x => {
+    match x {
+      Global(n) => Some(is_writer(n))
+      _ => None
+    }
+  })
 }
 
 ///|
@@ -181,6 +228,7 @@ fn computes_only(n : String, nargs : Int32) -> Bool {
   p != "%axiom" &&
   !writes(n, nargs) &&
   !global_raises(n) &&
+  !global_performs(n) &&
   !global_row_has_var(n)
 }
 
@@ -196,7 +244,7 @@ fn tm_may_raise(t : Tm, env : Env, depth : Int32) -> Bool {
     Raise(_) => true
     Global("%raise") => true
     App(App(App(Global("%call"), row, _), f, _), a, _) =>
-      tm_row_may_raise(row, env, depth) || go(f) || go(a)
+      tm_row_has(row, env, depth, is_operating) || go(f) || go(a)
     App(_, _, _) => {
       let (h, args) = flatten_app(t)
       if h is Global(n) && is_type_con(n) {
@@ -205,7 +253,18 @@ fn tm_may_raise(t : Tm, env : Env, depth : Int32) -> Bool {
       (h is Global(n) && args.length() >= global_arity(n) && global_raises(n)) ||
       (
         h is Global(n) &&
-        (is_performed(n, args.length()) || writes(n, args.length()))
+        (
+          (
+            is_performed(n, args.length()) &&
+            !(args.iter().find_first(a => a.1 == Expl) is Some((cap, _)) &&
+            tm_known_handler(cap, env, depth))
+          ) ||
+          writes(n, args.length()) ||
+          (
+            calls_given(n, args.length()) &&
+            args.iter().any(a => a.1 != Impl && tm_writer(a.0, env, depth))
+          )
+        )
       ) ||
       // a splice of code that raises (staging.mbt)
       (
@@ -219,12 +278,41 @@ fn tm_may_raise(t : Tm, env : Env, depth : Int32) -> Bool {
         h is Global(n) &&
         global_row_param(n) is Some(k) &&
         args.length() >= global_arity(n) &&
-        tm_row_may_raise(args[k].0, env, depth)
+        tm_row_has(args[k].0, env, depth, may_not_resume)
+      ) ||
+      (
+        h is Global(n) &&
+        args.length() >= global_arity(n) &&
+        (
+          global_performs(n) ||
+          (
+            global_row_param(n) is Some(k) &&
+            tm_row_has(args[k].0, env, depth, is_operating)
+          )
+        ) &&
+        !args
+        .iter()
+        .all(a => a.1 is (Impl | Inst) || tm_settled(a.0, env, depth))
+      ) ||
+      // a function that is known here
+      (
+        h is Var(ix) &&
+        ix >= depth &&
+        ix - depth < env.length() &&
+        calls_acting(env[env.length() - 1 - (ix - depth)])
       ) ||
       go(h) ||
       args.iter().any(a => a.1 != Impl && go(a.0))
     }
-    Let(_, _, v, b) | LetMut(_, _, v, b) => go(v) || under(b)
+    Let(_, _, v, b) | LetMut(_, _, v, b) =>
+      go(v) ||
+      under(b) ||
+      // (its calls are not known to be calls of it)
+      (
+        v is Lam(_, _, _, _) &&
+        !tm_settled_body(v, env, depth) &&
+        tm_occurs(b, 0)
+      )
     Match(ss, cls) => ss.iter().any(go) || clauses_may_raise(cls, env, depth)
     Try(b, cls) =>
       (go(b) && !catches_all(cls)) || clauses_may_raise(cls, env, depth)
@@ -234,6 +322,15 @@ fn tm_may_raise(t : Tm, env : Env, depth : Int32) -> Bool {
     ArrayLit(es) => es.iter().any(go)
     _ => false
   }
+}
+
+///|
+/// `writer` of the value of `t`, under `depth` binders of `env`.
+fn tm_writer(t : Tm, env : Env, depth : Int32) -> Bool {
+  names_writer(t) ||
+  var_exists(t, depth, ix => {
+    ix >= 0 && ix < env.length() && writer(env[env.length() - 1 - ix])
+  })
 }
 
 ///|
@@ -449,18 +546,142 @@ fn made_may_raise(n : String, sp : Spine) -> Bool {
 }
 
 ///|
-/// Does a call of the effect polymorphic function `n` raise, once its
-/// effect variable is instantiated by the spine `sp` (an argument that
-/// raises makes the call raise)?
-fn call_raises(n : String, sp : Spine) -> Bool {
-  if !global_row_has_var(n) {
+/// Does the call of the function `n` with the arguments `sp` have effects (once
+/// its effect variable is known)? It gives a value if its operations are not
+/// `ctl`, and it does nothing else if their handlers are known, and do nothing.
+fn call_acts(n : String, sp : Spine) -> Bool {
+  if sp.length() < global_arity(n) {
     return false
   }
-  guard globals.get(n) is Some(g) else { return false }
+  if global_raises(n) {
+    return true
+  }
+  let row = call_row(n, sp)
+  if row is Some(r) && row_has(r, may_not_resume) {
+    return true
+  }
+  (global_performs(n) || (row is Some(r) && row_may_raise(r))) &&
+  gets_performer(n, sp)
+}
+
+///|
+/// Does the type of `n` say that its calls perform operations?
+fn global_performs(n : String) -> Bool {
+  !effect_ops.is_empty() &&
+  globals.get(n) is Some({ kind: GFunc(_, _, arity) | GPrim(_, arity), ty, .. }) &&
+  tm_result(ty, arity) is Some(r) &&
+  has_items(r, is_operating)
+}
+
+///|
+/// The effects of a call of the effect polymorphic function `n`.
+fn call_row(n : String, sp : Spine) -> Val? {
+  if !global_row_has_var(n) {
+    return None
+  }
+  guard globals.get(n) is Some(g) else { return None }
   let mut t = g.vty
   for k in 0..<global_arity(n) {
-    guard force(t) is VPi(_, _, _, _, cl) else { return false }
+    guard force(t) is VPi(_, _, _, _, cl) else { return None }
     t = inst(cl, sp[k].0)
   }
-  row_may_raise(codomain_row(t))
+  Some(codomain_row(t))
+}
+
+///|
+/// Does the function `n` get, among its arguments `sp`, a handler that is not
+/// known, or a function whose calls may use one?
+fn gets_performer(n : String, sp : Spine) -> Bool {
+  guard globals.get(n) is Some(g) else { return true }
+  let mut t = g.vty
+  for k in 0..<global_arity(n) {
+    guard force(t) is VPi(_, _, _, dom, cl) else { return true }
+    let known = match force(dom) {
+      VData(e, _) if is_effect(e) => known_handler(sp[k].0)
+      VPi(_, _, _, _, _) as f =>
+        !holds_performer(f) ||
+        (!holds_performer(function_result(f)) && settled(sp[k].0))
+      d => !holds_performer(d)
+    }
+    if !known {
+      return true
+    }
+    t = inst(cl, sp[k].0)
+  }
+  false
+}
+
+///|
+/// What a function of the type `ty` gives in the end.
+fn function_result(ty : Val) -> Val {
+  let mut ty = force(strip_raises(ty))
+  let mut lvl = 2600000
+  while ty is VPi(_, _, _, _, cl) {
+    ty = force(strip_raises(inst(cl, v_var(lvl))))
+    lvl = lvl + 1
+  }
+  ty
+}
+
+///|
+/// Is `v` a handler whose arms are known, and do nothing but give a value?
+fn known_handler(v : Val) -> Bool {
+  match force_meta(v) {
+    VCon(c, sp) =>
+      is_operation(c) && sp.iter().all(a => a.1 == Impl || settled(a.0))
+    _ => false
+  }
+}
+
+///|
+/// Do the calls of the function `v` do nothing but give a value?
+fn settled(v : Val) -> Bool {
+  match force_meta(v) {
+    VLam(_, _, _, { body: Native(_), .. }) => false
+    VLam(_, _, _, cl) => tm_settled_body(cl.body, cl.env, 1)
+    _ => false
+  }
+}
+
+///|
+/// Do the calls of the known function `v` do more than give a value?
+fn calls_acting(v : Val) -> Bool {
+  match force_meta(v) {
+    VLam(_, _, _, { body: Native(_), .. }) => false
+    VLam(_, _, _, _) => !settled(v)
+    VGlobal(n, _, ..) | VPrim(n, _, ..) =>
+      writer(v) || global_raises(n) || global_performs(n)
+    _ => false
+  }
+}
+
+///|
+fn tm_settled_body(t : Tm, env : Env, depth : Int32) -> Bool {
+  match t {
+    Lam(_, _, _, b) => tm_settled_body(b, env, depth + 1)
+    _ => !tm_may_raise(t, env, depth)
+  }
+}
+
+///|
+/// Does the argument `t` (under `depth` binders of `env`) of a function that
+/// performs operations not perform any of an unknown handler?
+fn tm_settled(t : Tm, env : Env, depth : Int32) -> Bool {
+  match t {
+    Lam(_, _, _, _) => tm_settled_body(t, env, depth)
+    Var(ix) if ix >= depth && ix - depth < env.length() => {
+      let v = env[env.length() - 1 - (ix - depth)]
+      settled(v) || known_handler(v)
+    }
+    Lit(_) => true
+    _ => false
+  }
+}
+
+///|
+fn tm_known_handler(t : Tm, env : Env, depth : Int32) -> Bool {
+  t is Var(ix) &&
+  ix >= depth &&
+  ix - depth < env.length() &&
+  known_handler(env[env.length() - 1 - (ix - depth)])
 }

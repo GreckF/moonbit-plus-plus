@@ -7,23 +7,43 @@
 /// `%call[row](u, x)` is `u(x)` once `u` is a function that says itself
 /// what it does, or once the row says that it gives a value; until then it is
 /// not known to have one (raise.mbt). `ctl` operations are like errors here:
-/// their handler may not resume. The other operations always give a value: a
-/// function that performs them has their handler, which ends with `resume`.
+/// their handler may not resume. A call with other operations gives a value,
+/// but it must stay where it is, too: `{ let _ = u(x); 1 }` is not `1`, as the
+/// handler may count the calls, or keep what it is given.
+///
+/// An unknown function that gets data which it can write (an array, a struct with
+/// `mut` fields) may do it, which its type does not say. In `safe` mode, its
+/// calls are marked with the effect `%WriteE`, which is only in these marks.
+/// (It is not so for the data that a variable of a type parameter, or an error,
+/// may contain: no equation with `x == y` would compute.)
 ///
 /// The type checker needs the marks, the kernel puts its own ones
 /// (kernel_check.mbt), and programs do not have them (`drop_call_marks`).
 
 ///|
-/// Could a call with the effects `row` not give a value? An effect variable
-/// (or a meta) may stand for any effect.
+/// Could a call with the effects `row` do more than give a value: give none, or
+/// change what its handler knows? An effect variable (or a meta) may stand for
+/// any effect.
 fn row_may_raise(row : Val) -> Bool {
+  row_has(row, is_operating)
+}
+
+///|
+/// Can a call with the effect `eff` do more than give a value?
+fn is_operating(eff : String) -> Bool {
+  eff != "%AsyncE"
+}
+
+///|
+/// Does the row have an effect that `p` says yes to, or a variable?
+fn row_has(row : Val, p : (String) -> Bool) -> Bool {
   let (items, tail) = row_flat(row)
   !(tail is VData("%RowNil", _)) ||
   items
   .iter()
   .any(it => {
     match force(it) {
-      VData(n, _) => may_not_resume(n)
+      VData(n, _) => p(n)
       _ => true
     }
   })
@@ -38,28 +58,29 @@ fn may_not_resume(n : String) -> Bool {
 }
 
 ///|
-/// Does the row `row` (a term) have such an effect, other than its variable?
-fn tm_row_items(row : Tm) -> Bool {
+/// Does the row `row` (a term) have an effect, other than its variable, that `p`
+/// says yes to?
+fn tm_row_items(row : Tm, p : (String) -> Bool) -> Bool {
   match row {
     App(App(Global("%Row"), item, _), rest, _) =>
       (match flatten_app(item).0 {
-        Global(n) => may_not_resume(n)
+        Global(n) => p(n)
         _ => true
       }) ||
-      tm_row_items(rest)
+      tm_row_items(rest, p)
     _ => false
   }
 }
 
 ///|
-/// `row_may_raise` of a row that is a term under `depth` binders of `env`.
-fn tm_row_may_raise(row : Tm, env : Env, depth : Int32) -> Bool {
+/// `row_has` of a row that is a term under `depth` binders of `env`.
+fn tm_row_has(row : Tm, env : Env, depth : Int32, p : (String) -> Bool) -> Bool {
   match row {
     App(App(Global("%Row"), _, _), rest, _) =>
-      tm_row_items(row) || tm_row_may_raise(rest, env, depth)
+      tm_row_items(row, p) || tm_row_has(rest, env, depth, p)
     Global("%RowNil") => false
     Var(ix) if ix >= depth && ix - depth < env.length() =>
-      row_may_raise(env[env.length() - 1 - (ix - depth)])
+      row_has(env[env.length() - 1 - (ix - depth)], p)
     _ => true
   }
 }
@@ -93,20 +114,81 @@ fn mark_unknown(quote : (Val) -> Tm, t : Tm, row : Val) -> Tm {
 }
 
 ///|
+/// Does the call of `f`, of the type `ty`, with the arguments `args` give a
+/// function that is not known data that it can write?
+fn gives_data(
+  f : Tm,
+  ty : Val,
+  args : Array[(Tm, Icit)],
+  value : (Tm) -> Val,
+) -> Bool {
+  guard checks.val.purity && args.iter().any(a => a.1 == Expl) else {
+    return false
+  }
+  let (h, before) = flatten_app(f)
+  let nargs = before.length() + args.length()
+  match h {
+    Global(n) if says_itself(n, nargs) => return false
+    // (`let f = ..`)
+    Var(_) =>
+      match force_meta(value(h)) {
+        VLam(_, _, _, _) => return false
+        VGlobal(n, sp, ..) if says_itself(n, sp.length() + nargs) =>
+          return false
+        _ => ()
+      }
+    _ => ()
+  }
+  let mut ty = force(strip_raises(ty))
+  for a in args {
+    guard ty is VPi(_, _, _, dom, cl) else { return false }
+    if a.1 == Expl &&
+      type_holds(dom, _ => false, can_write, param=false, unknown=false, hides=_ => {
+        false
+      }) {
+      return true
+    }
+    ty = force(strip_raises(inst(cl, value(a.0))))
+  }
+  false
+}
+
+///|
+/// Is a call of `n` with `nargs` arguments one that `writes` looks at?
+fn says_itself(n : String, nargs : Int32) -> Bool {
+  con_info(n) is Some(_) ||
+  is_type_con(n) ||
+  n.has_prefix("%") ||
+  calls_known(n, nargs) ||
+  // (a local function)
+  lifted_params.get_or_default(k_base(n), 0) >= nargs
+}
+
+///|
+/// The effects `row` of a call, for its mark: `writes` is what `gives_data` says.
+fn with_writes(row : Val, writes : Bool) -> Val {
+  if writes {
+    row_cons(VData("%WriteE", []), row)
+  } else {
+    row
+  }
+}
+
+///|
 /// Is `t` a call of a global function whose type says that this call raises
 /// (`may_raise` looks at it)?
 fn is_known_call(t : Tm) -> Bool {
   let (h, args) = flatten_app(t)
-  match h {
-    Global(n) =>
-      match globals.get(n) {
-        Some({ kind: GFunc(_, _, arity), .. }) => args.length() == arity
-        // (a function of another package)
-        Some({ kind: GPrim(_, arity), .. }) if !is_splice_prim(n) =>
-          args.length() == arity
-        _ => is_splice_prim(n) || n == "%raise"
-      }
-    _ => false
+  h is Global(n) && calls_known(n, args.length())
+}
+
+///|
+fn calls_known(n : String, nargs : Int32) -> Bool {
+  match globals.get(n) {
+    Some({ kind: GFunc(_, _, arity), .. }) => nargs == arity
+    // (a function of another package)
+    Some({ kind: GPrim(_, arity), .. }) if !is_splice_prim(n) => nargs == arity
+    _ => is_splice_prim(n) || n == "%raise"
   }
 }
 

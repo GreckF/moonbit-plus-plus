@@ -31,9 +31,17 @@ fn object_safety_problem(tr : String) -> String? {
     }
   }
   for m in trait_method_names(tr) {
-    // the method's type in the context [Self, inst]
-    match trait_method_type(tr, m) {
-      Some(Pi(_, Expl, _, Var(1), rest)) if !tm_occurs(rest, 2) => ()
+    // the method's type in the context [Self, inst], after the handlers of its
+    // effects
+    let mut ty = trait_method_type(tr, m)
+    let mut caps = 0
+    while ty is Some(Pi(_, Inst, _, _, rest)) {
+      ty = Some(rest)
+      caps = caps + 1
+    }
+    match ty {
+      Some(Pi(_, Expl, _, Var(self_ix), rest)) if self_ix == 1 + caps &&
+        !tm_occurs(rest, 2 + caps) => ()
       Some(Pi(_, Impl, _, _, _)) =>
         return Some("the method " + m + " is generic")
       _ =>
@@ -145,11 +153,17 @@ fn dyn_dict(d : String, tr : String, get_inst : (Tm) -> Tm) -> Tm {
       args.push((dyn_dict(d, s, super_inst(d, tr, s, get_inst)), Expl))
       continue
     }
-    // the number of explicit parameters of the method
+    // the handlers that the method gets, and the number of its explicit
+    // parameters
+    let caps : Array[String] = []
     let mut n = 0
     let mut t = trait_method_type(tr, f).unwrap()
-    while t is Pi(_, Expl, _, _, b) {
-      n = n + 1
+    while t is Pi(x, Inst | Expl as i, _, _, b) {
+      if i is Inst {
+        caps.push(x)
+      } else {
+        n = n + 1
+      }
       t = b
     }
     let a0 = Var(n - 1)
@@ -158,6 +172,9 @@ fn dyn_dict(d : String, tr : String, get_inst : (Tm) -> Tm) -> Tm {
       get_inst(a0),
       Inst,
     )
+    for i = 0; i < caps.length(); i = i + 1 {
+      call = App(call, Var(n + caps.length() - 1 - i), Inst)
+    }
     call = App(call, App(Global(d + "::%val"), a0, Expl), Expl)
     for i = 1; i < n; i = i + 1 {
       call = App(call, Var(n - 1 - i), Expl)
@@ -165,6 +182,9 @@ fn dyn_dict(d : String, tr : String, get_inst : (Tm) -> Tm) -> Tm {
     let mut body = call
     for i = n - 1; i >= 0; i = i - 1 {
       body = Lam("a" + i.to_string(), Expl, i == 0, body)
+    }
+    for i = caps.length() - 1; i >= 0; i = i - 1 {
+      body = Lam(caps[i], Inst, false, body)
     }
     args.push((body, Expl))
   }

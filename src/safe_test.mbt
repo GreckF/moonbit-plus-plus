@@ -1495,7 +1495,8 @@ test "safe: handlers, and functions with `ctl` operations" {
       ),
     ),
     content=(
-      #|runtime error: an operation was performed after the `try` that handles it had ended
+      #|t.mbtpp:9:10: error: fs performs C where it was made, outside of this `try`, which does not handle it
+      #|hint: add `!C` to the effects of the function, and handle it in the caller
     ),
   )
 }

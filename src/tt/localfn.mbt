@@ -17,6 +17,11 @@ let lifted : Array[(String, String, Tm, Tm, Int32)] = @percheck.array()
 let lifted_fns : Map[String, Int32] = @percheck.names()
 
 ///|
+/// How many parameters the lifted functions have, with the variables that they
+/// use and those of the functions that they give.
+let lifted_params : Map[String, Int32] = @percheck.names()
+
+///|
 let lifted_count : Ref[Int32] = @percheck.cell(0)
 
 ///|
@@ -190,6 +195,11 @@ fn elab_local_rec(
   }
   lifted.push((owner, g, gty, gbody, ctx.length()))
   lifted_fns.set(g, ctx.length())
+  let mut params = 0
+  for b = gbody; b is Lam(_, _, _, rest); b = rest {
+    params = params + 1
+  }
+  lifted_params.set(g, params)
   (call, fty, Global(g))
 }
 

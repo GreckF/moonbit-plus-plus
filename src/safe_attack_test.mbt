@@ -1742,7 +1742,10 @@ test "safe, attack: effects in types and in proofs" {
       ),
     ),
     content=(
-      #|t.mbtpp:9:26: error: this call performs the effect E, which no enclosing `try` handles and the function does not declare
+      #|t.mbtpp:8:52: error: type mismatch
+      #|  expected: ?861(u) === ?861(u)
+      #|  actual:   u(()) === u(())
+      #|hint: an implicit argument is a value, but what it would be here may raise an error or change data
     ),
   )
   inspect(
@@ -1760,7 +1763,10 @@ test "safe, attack: effects in types and in proofs" {
       ),
     ),
     content=(
-      #|t.mbtpp:9:32: error: perform Get: no enclosing `try` handles the effect E and the function does not declare it
+      #|t.mbtpp:8:52: error: type mismatch
+      #|  expected: ?861(u) === ?861(u)
+      #|  actual:   u(()) === u(())
+      #|hint: an implicit argument is a value, but what it would be here may raise an error or change data
     ),
   )
   inspect(
@@ -1780,7 +1786,10 @@ test "safe, attack: effects in types and in proofs" {
       ),
     ),
     content=(
-      #|t.mbtpp:10:25: error: this call performs the effect E, which no enclosing `try` handles and the function does not declare
+      #|t.mbtpp:8:52: error: type mismatch
+      #|  expected: ?861(u) === ?861(u)
+      #|  actual:   u(()) === u(())
+      #|hint: an implicit argument is a value, but what it would be here may raise an error or change data
     ),
   )
   inspect(
@@ -1798,9 +1807,9 @@ test "safe, attack: effects in types and in proofs" {
       ),
     ),
     content=(
-      #|t.mbtpp:9:51: error: type mismatch
-      #|  expected: ?865(e, f) === ?865(e, f)
-      #|  actual:   f(()) === f(())
+      #|t.mbtpp:8:52: error: type mismatch
+      #|  expected: ?861(u) === ?861(u)
+      #|  actual:   u(()) === u(())
       #|hint: an implicit argument is a value, but what it would be here may raise an error or change data
     ),
   )
@@ -1941,8 +1950,10 @@ test "safe, attack: the arms of tail-resumptive operations" {
       ),
     ),
     content=(
-      #|t.mbtpp:9:93: error: the handler of a tail-resumptive operation cannot call a function with an effect variable, which may stand for `ctl` operations
-      #|hint: declare the operation with `ctl`
+      #|t.mbtpp:8:50: error: type mismatch
+      #|  expected: ?861(%cap:E, u) === ?861(%cap:E, u)
+      #|  actual:   u(()) === u(())
+      #|hint: an implicit argument is a value, but what it would be here may raise an error or change data
     ),
   )
   inspect(
@@ -1968,8 +1979,10 @@ test "safe, attack: the arms of tail-resumptive operations" {
       ),
     ),
     content=(
-      #|t.mbtpp:11:104: error: the handler of a tail-resumptive operation cannot raise errors
-      #|hint: declare the operation with `ctl`, or handle the error in the arm
+      #|t.mbtpp:10:50: error: type mismatch
+      #|  expected: ?861(%cap:E, u) === ?861(%cap:E, u)
+      #|  actual:   u(()) === u(())
+      #|hint: an implicit argument is a value, but what it would be here may raise an error or change data
     ),
   )
   inspect(
@@ -1989,8 +2002,10 @@ test "safe, attack: the arms of tail-resumptive operations" {
       ),
     ),
     content=(
-      #|t.mbtpp:11:81: error: the handler of a tail-resumptive operation cannot raise errors
-      #|hint: declare the operation with `ctl`, or handle the error in the arm
+      #|t.mbtpp:10:50: error: type mismatch
+      #|  expected: ?861(%cap:E, u) === ?861(%cap:E, u)
+      #|  actual:   u(()) === u(())
+      #|hint: an implicit argument is a value, but what it would be here may raise an error or change data
     ),
   )
   inspect(
@@ -2009,7 +2024,10 @@ test "safe, attack: the arms of tail-resumptive operations" {
       ),
     ),
     content=(
-      #|t.mbtpp:10:141: error: the handler of a tail-resumptive operation cannot perform `ctl` operations
+      #|t.mbtpp:9:50: error: type mismatch
+      #|  expected: ?861(%cap:E, u) === ?861(%cap:E, u)
+      #|  actual:   u(()) === u(())
+      #|hint: an implicit argument is a value, but what it would be here may raise an error or change data
     ),
   )
   inspect(
@@ -2029,7 +2047,10 @@ test "safe, attack: the arms of tail-resumptive operations" {
       ),
     ),
     content=(
-      #|t.mbtpp:11:14: error: the handler of a tail-resumptive operation cannot perform `ctl` operations
+      #|t.mbtpp:8:50: error: type mismatch
+      #|  expected: ?861(%cap:E, u) === ?861(%cap:E, u)
+      #|  actual:   u(()) === u(())
+      #|hint: an implicit argument is a value, but what it would be here may raise an error or change data
     ),
   )
 }
@@ -2170,9 +2191,8 @@ test "safe, attack: functions that leave the `try` of their operations" {
       ),
     ),
     content=(
-      #|t.mbtpp:26:34: error: type mismatch
-      #|  expected: A === B
-      #|  actual:   T(mk3(()))
+      #|t.mbtpp:13:25: error: b performs C where it was made, outside of this `try`, which does not handle it
+      #|hint: add `!C` to the effects of the function, and handle it in the caller
     ),
   )
 }
@@ -4617,7 +4637,7 @@ test "safe, attack: interfaces with other universe levels" {
       ),
     ),
     content=(
-      #|t.mbtpp:3:41: error: @geo.up cannot be imported: the interface (.mbti) of its package does not say what it is (it mentions @geo.Pack, which is not in the interface)
+      #|t.mbtpp:3:1: error: small uses @geo.Pack, which cannot be imported: the interface (.mbti) of its package does not say what it is (in its source, its type is Type(1))
       #|hint: this is an error because of #extension(safe)
     ),
   )
@@ -7369,7 +7389,7 @@ test "safe, attack: what is known of a function does not depend on the order" {
     content=(
       #|t.mbtpp:7:1: error: in two: type mismatch
       #|  expected: a === b
-      #|  actual:   a === a
+      #|  actual:   mk((), ()) === mk((), ())
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
       #|hint: this is an error because of #extension(safe)
     ),
@@ -11674,11 +11694,9 @@ test "safe: what a call that reads gives is not known" {
       ),
     ),
     content=(
-      #|t.mbtpp:6:1: error: in go: type mismatch
+      #|t.mbtpp:6:76: error: type mismatch
       #|  expected: a === b
-      #|  actual:   flip(i) === flip(i)
-      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
-      #|hint: this is an error because of #extension(safe)
+      #|  actual:   ?879(i, a, b) === ?879(i, a, b)
     ),
   )
 }
@@ -12265,11 +12283,9 @@ test "safe: instances with bounds whose methods call each other" {
       ),
     ),
     content=(
-      #|t.mbtpp:8:1: error: in main: type mismatch
+      #|t.mbtpp:8:97: error: type mismatch
       #|  expected: y === z
-      #|  actual:   Sh::area(mk(1)) === Sh::area(mk(1))
-      #|hint: `y`, `z` are only known when the program runs, so types have no equation about them
-      #|hint: this is an error because of #extension(safe)
+      #|  actual:   ?882(y, z) === ?882(y, z)
     ),
   )
   inspect(
@@ -13403,11 +13419,9 @@ test "safe, attack: instances kept in functions and constructors" {
       ),
     ),
     content=(
-      #|t.mbtpp:9:40: error: in g: type mismatch
+      #|t.mbtpp:9:128: error: type mismatch
       #|  expected: a === b
-      #|  actual:   T::f(x) === T::f(x)
-      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
-      #|hint: this is an error because of #extension(safe)
+      #|  actual:   ?882(x, a, b) === ?882(x, a, b)
     ),
   )
   inspect(
@@ -13425,11 +13439,9 @@ test "safe, attack: instances kept in functions and constructors" {
       ),
     ),
     content=(
-      #|t.mbtpp:9:38: error: in g: type mismatch
+      #|t.mbtpp:9:124: error: type mismatch
       #|  expected: a === b
-      #|  actual:   T::f(x) === T::f(x)
-      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
-      #|hint: this is an error because of #extension(safe)
+      #|  actual:   ?876(x, a, b) === ?876(x, a, b)
     ),
   )
   inspect(
@@ -13647,8 +13659,8 @@ test "safe, attack: the effect variables of a function" {
     content=(
       #|t.mbtpp:14:14: error: type mismatch
       #|  expected: a === b
-      #|  actual:   ?885(e, f, a, b) === ?885(e, f, a, b)
-      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|  actual:   ?885(e, f, h, a, b) === ?885(e, f, h, a, b)
+      #|hint: `h`, `a`, `b` are only known when the program runs, so types have no equation about them
     ),
   )
 }
@@ -13924,9 +13936,8 @@ test "safe, attack: effects are compared by type" {
       ),
     ),
     content=(
-      #|t.mbtpp:6:68: error: type mismatch
-      #|  expected: Ex
-      #|  actual:   Nat
+      #|t.mbtpp:6:21: error: b performs Y where it was made, outside of this `try`, which does not handle it
+      #|hint: add `!Y` to the effects of the function, and handle it in the caller
     ),
   )
   inspect(
@@ -14153,11 +14164,10 @@ test "safe, attack: with cubical, paths and proofs are values that run" {
       ),
     ),
     content=(
-      #|t.mbtpp:11:1: error: in main: type mismatch
+      #|t.mbtpp:11:126: error: type mismatch
       #|  expected: a === b
-      #|  actual:   a === a
+      #|  actual:   ?1167(a, b) === ?1167(a, b)
       #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
-      #|hint: this is an error because of #extension(safe)
     ),
   )
   inspect(
@@ -15212,6 +15222,1458 @@ test "safe: a handler in the arm of another one" {
         #|fn[e] ap(f : (Int) -> Int!e, x : Int) -> Int!e { f(x) + 1 }
         #|fn t() -> Int { let g = (a : Int) => try { 3 } catch { Ch(k) => try { let h : (Int) -> Int!Ch = (a : Int) => a; h(1) } catch { Ch(k) => 1 } }; g(1) }
         #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The handler of an operation may count its calls, or keep what it is given.
+test "safe, attack: calls with operations are not dropped, merged or moved" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn at(f : ((Nat) -> Nat!T) -> Nat!T) -> Nat { let mut k : Nat = 0; let _r = try { f((x : Nat) => perform Get(x)) } catch { Get(x) => { k = x; resume(x) } }; k }
+        #|let f1 : ((Nat) -> Nat!T) -> Nat!T = h => { let _u = h(5); 3 }
+        #|let f0 : ((Nat) -> Nat!T) -> Nat!T = _ => 4
+        #|lemma eq() -> f1 === f0 { Refl }
+        #|lemma p1() -> at(f1) === 5 { Refl }
+        #|lemma p0() -> at(f0) === 0 { Refl }
+        #|lemma no(f : ((Nat) -> Nat!T) -> Nat!T, g : ((Nat) -> Nat!T) -> Nat!T, e : f === g, p : at(f) === 5, q : at(g) === 0) -> False { match e { Refl => no2(at(f), p, q) } }
+        #|lemma no2(n : Nat, p : n === 5, q : n === 0) -> False { match p { Refl => match q { } } }
+        #|lemma bad() -> False { no(f1, f0, eq(), p1(), p0()) }
+        #|fn main { println("\{at(f1)} \{at(f0)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:27: error: type mismatch
+      #|  expected: f1 === f0
+      #|  actual:   ?862(_) === ?862(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn at(f : ((Nat) -> Nat!T) -> Nat!T) -> Nat { let mut k : Nat = 0; let _r = try { f((x : Nat) => perform Get(x)) } catch { Get(x) => { k = x; resume(x) } }; k }
+        #|let f1 : ((Nat) -> Nat!T) -> Nat!T = h => { let _u = h(5); 3 }
+        #|let f0 : ((Nat) -> Nat!T) -> Nat!T = _ => 3
+        #|lemma eq() -> f1 === f0 { Refl }
+        #|lemma p1() -> at(f1) === 5 { Refl }
+        #|lemma p0() -> at(f0) === 0 { Refl }
+        #|lemma no(f : ((Nat) -> Nat!T) -> Nat!T, g : ((Nat) -> Nat!T) -> Nat!T, e : f === g, p : at(f) === 5, q : at(g) === 0) -> False { match e { Refl => no2(at(f), p, q) } }
+        #|lemma no2(n : Nat, p : n === 5, q : n === 0) -> False { match p { Refl => match q { } } }
+        #|lemma bad() -> False { no(f1, f0, eq(), p1(), p0()) }
+        #|fn main { println("\{at(f1)} \{at(f0)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:27: error: type mismatch
+      #|  expected: f1 === f0
+      #|  actual:   ?862(_) === ?862(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn at(f : ((Nat) -> Nat!T) -> Nat!T) -> Nat { let mut k : Nat = 0; let _r = try { f((x : Nat) => perform Get(x)) } catch { Get(x) => { k = x; resume(x) } }; k }
+        #|let f1 : ((Nat) -> Nat!T) -> Nat!T = h => { let _u = h(5); 3 }
+        #|let f0 : ((Nat) -> Nat!T) -> Nat!T = _ => 3
+        #|lemma eq() -> f1 === f0 { Refl }
+        #|lemma p1() -> at(f1) === 5 { Refl }
+        #|lemma p0() -> at(f0) === 0 { Refl }
+        #|lemma no(f : ((Nat) -> Nat!T) -> Nat!T, g : ((Nat) -> Nat!T) -> Nat!T, e : f === g, p : at(f) === 5, q : at(g) === 0) -> False { match e { Refl => no2(at(f), p, q) } }
+        #|lemma no2(n : Nat, p : n === 5, q : n === 0) -> False { match p { Refl => match q { } } }
+        #|lemma bad() -> False { no(f1, f0, eq(), p1(), p0()) }
+        #|fn main { println("\{at(f1)} \{at(f0)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:27: error: type mismatch
+      #|  expected: f1 === f0
+      #|  actual:   ?1126(_) === ?1126(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn at(f : ((Nat) -> Nat!T) -> Nat!T) -> Nat { let mut k : Nat = 0; let _r = try { f((x : Nat) => perform Get(x)) } catch { Get(x) => { k = x; resume(x) } }; k }
+        #|let f1 : ((Nat) -> Nat!T) -> Nat!T = h => { let _u = h(5); 3 }
+        #|let f0 : ((Nat) -> Nat!T) -> Nat!T = _ => 3
+        #|lemma eq() -> f1 === f0 { Refl }
+        #|lemma p1() -> at(f1) === 5 { Refl }
+        #|lemma p0() -> at(f0) === 0 { Refl }
+        #|lemma no(f : ((Nat) -> Nat!T) -> Nat!T, g : ((Nat) -> Nat!T) -> Nat!T, e : f === g, p : at(f) === 5, q : at(g) === 0) -> False { match e { Refl => no2(at(f), p, q) } }
+        #|lemma no2(n : Nat, p : n === 5, q : n === 0) -> False { match p { Refl => match q { } } }
+        #|lemma bad() -> False { no(f1, f0, eq(), p1(), p0()) }
+        #|fn main { println("\{at(f1)} \{at(f0)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:27: error: type mismatch
+      #|  expected: f1 === f0
+      #|  actual:   ?922(_) === ?922(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn at(f : ((Nat) -> Nat!T) -> Nat!T) -> Nat { let mut k : Nat = 0; try { f((x : Nat) => perform Get(x)) } catch { Get(x) => { k = k + 1; resume(k) } } }
+        #|let f1 : ((Nat) -> Nat!T) -> Nat!T = h => { let a = h(5); let b = h(5); b }
+        #|let f0 : ((Nat) -> Nat!T) -> Nat!T = h => { let a = h(5); a }
+        #|lemma eq() -> f1 === f0 { Refl }
+        #|lemma p1() -> at(f1) === 2 { Refl }
+        #|lemma p0() -> at(f0) === 1 { Refl }
+        #|lemma no(f : ((Nat) -> Nat!T) -> Nat!T, g : ((Nat) -> Nat!T) -> Nat!T, e : f === g, p : at(f) === 2, q : at(g) === 1) -> False { match e { Refl => no2(at(f), p, q) } }
+        #|lemma no2(n : Nat, p : n === 2, q : n === 1) -> False { match p { Refl => match q { } } }
+        #|lemma bad() -> False { no(f1, f0, eq(), p1(), p0()) }
+        #|fn main { println("\{at(f1)} \{at(f0)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:27: error: type mismatch
+      #|  expected: f1 === f0
+      #|  actual:   ?862(_) === ?862(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn sub(a : Nat, b : Nat) -> Nat { match (a, b) { (S(a), S(b)) => sub(a, b); (a, _) => a } }
+        #|let f1 : ((Nat) -> Nat!T) -> Nat!T = h => { let a = h(5); let b = h(6); sub(a, b) }
+        #|let f0 : ((Nat) -> Nat!T) -> Nat!T = h => { let b = h(6); let a = h(5); sub(a, b) }
+        #|lemma eq() -> f1 === f0 { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:27: error: type mismatch
+      #|  expected: f1 === f0
+      #|  actual:   ?862(_) === ?862(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Log { Log(Nat) -> Unit }
+        #|fn at(f : ((Nat) -> Unit!Log) -> Nat!Log) -> Nat { let mut k : Nat = 0; let _r = try { f((x : Nat) => perform Log(x)) } catch { Log(x) => { k = x; resume(()) } }; k }
+        #|let f1 : ((Nat) -> Unit!Log) -> Nat!Log = h => { h(5); 3 }
+        #|let f0 : ((Nat) -> Unit!Log) -> Nat!Log = _ => 3
+        #|lemma eq() -> f1 === f0 { Refl }
+        #|fn main { println("\{at(f1)} \{at(f0)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:27: error: type mismatch
+      #|  expected: f1 === f0
+      #|  actual:   ?862(_) === ?862(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|let f1 : ((Nat) -> Nat!T) -> Nat!T = h => match h(5) { _ => 3 }
+        #|let f0 : ((Nat) -> Nat!T) -> Nat!T = _ => 3
+        #|lemma eq() -> f1 === f0 { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:27: error: type mismatch
+      #|  expected: f1 === f0
+      #|  actual:   ?862(_) === ?862(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|// a handler that counts, as an argument
+        #|effect T { Get(Nat) -> Nat }
+        #|fn[e] ap(f : (Nat) -> Nat!e) -> Nat!e { let _ = f(1); 3 }
+        #|fn cnt() -> Nat { let mut n : Nat = 0; let _ = try { ap(x => perform Get(x)) } catch { Get(x) => { n = n + 1; resume(x) } }; n }
+        #|fn plain(m : Nat) -> Nat { try { ap(x => m + perform Get(x)) } catch { Get(x) => resume(x) } }
+        #|lemma one() -> cnt() === 1 { Refl }
+        #|lemma three(m : Nat) -> plain(m) === 3 { Refl }
+        #|fn main { println(cnt()); println(plain(1)) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe, attack: a run that gives its closures away" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|struct H { h : ((Nat) -> Nat!T) -> Nat }
+        #|fn u(s : H) -> Nat { let mut k : Nat = 0; let _u = try { (s.h)(x => perform Get(x)) } catch { Get(x) => { k = x; resume(x) } }; k }
+        #|let i : H = { h: g => try { g(5) } catch { Get(x) => resume(x) } }
+        #|lemma l(h : H) -> u(h) === 1 { Refl }
+        #|lemma five() -> u(i) === 5 { Refl }
+        #|lemma no(n : Nat, e : n === 1, f : n === 5) -> False { match e { Refl => match f { } } }
+        #|lemma bad() -> False { no(u(i), l(i), five()) }
+        #|fn main { println(u(i)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:32: error: type mismatch
+      #|  expected: u(h) === 1
+      #|  actual:   ?862(h) === ?862(h)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|struct H { h : ((Nat) -> Nat!T) -> Nat }
+        #|fn u(s : H) -> Nat { let mut k : Nat = 0; let _u = try { (s.h)(x => perform Get(x)) } catch { Get(x) => { k = x; resume(x) } }; k }
+        #|let i : H = { h: g => try { g(5) } catch { Get(x) => resume(x) } }
+        #|lemma l(h : H) -> u(h) === 0 { Refl }
+        #|lemma five() -> u(i) === 5 { Refl }
+        #|lemma no(n : Nat, e : n === 0, f : n === 5) -> False { match e { Refl => match f { } } }
+        #|lemma bad() -> False { no(u(i), l(i), five()) }
+        #|fn main { println(u(i)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:32: error: type mismatch
+      #|  expected: u(h) === 0
+      #|  actual:   ?862(h) === ?862(h)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|struct H { h : ((Nat) -> Nat!T) -> Nat }
+        #|fn u(s : H) -> Nat { let mut k : Nat = 0; let _u = try { (s.h)(x => perform Get(x)) } catch { Get(x) => { k = x; resume(x) } }; k }
+        #|let i : H = { h: g => try { g(5) } catch { Get(x) => resume(x) } }
+        #|lemma l(h : H) -> u(h) === 0 { Refl }
+        #|lemma five() -> u(i) === 5 { Refl }
+        #|lemma no(n : Nat, e : n === 0, f : n === 5) -> False { match e { Refl => match f { } } }
+        #|lemma bad() -> False { no(u(i), l(i), five()) }
+        #|fn main { println(u(i)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:32: error: type mismatch
+      #|  expected: u(h) === 0
+      #|  actual:   ?1126(h) === ?1126(h)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|struct H { h : ((Nat) -> Nat!T) -> Nat }
+        #|fn u(s : H) -> Nat { let mut k : Nat = 0; let _u = try { (s.h)(x => perform Get(x)) } catch { Get(x) => { k = x; resume(x) } }; k }
+        #|let i : H = { h: g => try { g(5) } catch { Get(x) => resume(x) } }
+        #|lemma l(h : H) -> u(h) === 0 { Refl }
+        #|lemma five() -> u(i) === 5 { Refl }
+        #|lemma no(n : Nat, e : n === 0, f : n === 5) -> False { match e { Refl => match f { } } }
+        #|lemma bad() -> False { no(u(i), l(i), five()) }
+        #|fn main { println(u(i)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:32: error: type mismatch
+      #|  expected: u(h) === 0
+      #|  actual:   ?922(h) === ?922(h)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|let ne : Equiv(Bool, Bool) = Equiv::from_iso({ f: (b) => not(b), g: (b) => not(b), right: (b) => match b { true => Path::refl; false => Path::refl }, left: (b) => match b { true => Path::refl; false => Path::refl } })
+        #|fn n2b(b : Bool) -> Nat { match b { true => 5; false => 7 } }
+        #|struct P { A : Type; h : ((Bool) -> Nat!T) -> (A) -> Nat!T; a : A }
+        #|fn u(s : P) -> Nat { let mut k : Nat = 0; let _r = try { let g : (Bool) -> Nat!T = b => perform Get(n2b(b)); let g2 = (s.h)(g); g2(s.a) } catch { Get(x) => { k = x; resume(x) } }; k }
+        #|let s0 : P = { A: Bool, h: g => g, a: false }
+        #|let s1 : P = { A: Bool, h: g => transp((i) => (Equiv::ua(ne)(i)) -> Nat!T, i0, g), a: true }
+        #|fn el(i : I) -> Equiv::ua(ne)(i) { transp((j) => Equiv::ua(ne)(i && j), !i, false) }
+        #|fn s(i : I) -> P { { A: Equiv::ua(ne)(i), h: g => transp((j) => (Equiv::ua(ne)(i && j)) -> Nat!T, !i, g), a: el(i) } }
+        #|fn eq() -> Path[P](s0, s1) { (i) => s(i) }
+        #|lemma p0() -> u(s0) === 7 { Refl }
+        #|lemma p1() -> u(s1) === 1 { Refl }
+        #|lemma cg(x : P, y : P, p : Path[P](x, y)) -> u(x) === u(y) { transp((i) => u(x) === u(p(i)), i0, Refl) }
+        #|lemma no[a : Nat, b : Nat](e : a === b, p : a === 7, q : b === 0) -> False { match p { Refl => match q { Refl => match e { } } } }
+        #|lemma bad() -> False { no(cg(s0, s1, eq()), p0(), p1()) }
+        #|fn main { println(u(s0)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:13:29: error: type mismatch
+      #|  expected: u(s1) === 1
+      #|  actual:   ?1152(_) === ?1152(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|let ne : Equiv(Bool, Bool) = Equiv::from_iso({ f: (b) => not(b), g: (b) => not(b), right: (b) => match b { true => Path::refl; false => Path::refl }, left: (b) => match b { true => Path::refl; false => Path::refl } })
+        #|fn n2b(b : Bool) -> Nat { match b { true => 5; false => 7 } }
+        #|struct P { A : Type; h : ((Bool) -> Nat!T) -> (A) -> Nat!T; a : A }
+        #|fn u(s : P) -> Nat { let mut k : Nat = 0; let _r = try { let g : (Bool) -> Nat!T = b => perform Get(n2b(b)); let g2 = (s.h)(g); g2(s.a) } catch { Get(x) => { k = x; resume(x) } }; k }
+        #|let s0 : P = { A: Bool, h: g => g, a: false }
+        #|let s1 : P = { A: Bool, h: g => transp((i) => (Equiv::ua(ne)(i)) -> Nat!T, i0, g), a: true }
+        #|fn el(i : I) -> Equiv::ua(ne)(i) { transp((j) => Equiv::ua(ne)(i && j), !i, false) }
+        #|fn s(i : I) -> P { { A: Equiv::ua(ne)(i), h: g => transp((j) => (Equiv::ua(ne)(i && j)) -> Nat!T, !i, g), a: el(i) } }
+        #|fn eq() -> Path[P](s0, s1) { (i) => s(i) }
+        #|lemma p0() -> u(s0) === 7 { Refl }
+        #|lemma p1() -> u(s1) === 0 { Refl }
+        #|lemma cg(x : P, y : P, p : Path[P](x, y)) -> u(x) === u(y) { transp((i) => u(x) === u(p(i)), i0, Refl) }
+        #|lemma no[a : Nat, b : Nat](e : a === b, p : a === 7, q : b === 0) -> False { match p { Refl => match q { Refl => match e { } } } }
+        #|lemma bad() -> False { no(cg(s0, s1, eq()), p0(), p1()) }
+        #|fn main { println(u(s0)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:13:29: error: type mismatch
+      #|  expected: u(s1) === 0
+      #|  actual:   ?1152(_) === ?1152(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn[A : Type, B : Type] cast(p : A === B, a : A) -> B { match p { Refl => a } }
+        #|fn u(A : Type, p : ((Nat) -> Nat!T) === A, q : A === ((Nat) -> Nat!T)) -> Nat { let mut k : Nat = 0; let _r = try { let g : (Nat) -> Nat!T = b => perform Get(b); let g2 : (Nat) -> Nat!T = cast(q, cast(p, g)); g2(5) } catch { Get(x) => { k = x; resume(x) } }; k }
+        #|lemma l(A : Type, p : ((Nat) -> Nat!T) === A, q : A === ((Nat) -> Nat!T)) -> u(A, p, q) === 0 { Refl }
+        #|lemma l5() -> u((Nat) -> Nat!T, Refl, Refl) === 5 { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:97: error: type mismatch
+      #|  expected: u(A, p, q) === 0
+      #|  actual:   ?926(A, p, q) === ?926(A, p, q)
+    ),
+  )
+}
+
+///|
+test "safe, attack: calls that are given a function that writes" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; f(r) }
+        #|fn g2(r : Bx) -> Nat { r.val }
+        #|fn g1(r : Bx) -> Nat { let _u = h(r, 1); r.val }
+        #|lemma q() -> at(0, g1) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, g1)} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:40: error: type mismatch
+      #|  expected: at(0, g1) === at(0, g2)
+      #|  actual:   ?868(_) === ?868(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn[A, B] ap(f : (A) -> B, x : A) -> B { f(x) }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; f(r) }
+        #|fn g2(r : Bx) -> Nat { r.val }
+        #|fn g1(r : Bx) -> Nat { let _u = ap((x : Nat) => h(r, x), 1); r.val }
+        #|lemma q() -> at(0, g1) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, g1)} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:40: error: type mismatch
+      #|  expected: at(0, g1) === at(0, g2)
+      #|  actual:   ?874(_) === ?874(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn[A, B] ap(f : (A) -> B, x : A) -> B { f(x) }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; f(r) }
+        #|fn g2(r : Bx) -> Nat { r.val }
+        #|fn g1(r : Bx) -> Nat { let _u = ap((x : Nat) => h(r, x), 1); r.val }
+        #|lemma q() -> at(0, g1) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, g1)} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:40: error: type mismatch
+      #|  expected: at(0, g1) === at(0, g2)
+      #|  actual:   ?1133(_) === ?1133(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe, set-level-cubical",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn[A, B] ap(f : (A) -> B, x : A) -> B { f(x) }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; f(r) }
+        #|fn g2(r : Bx) -> Nat { r.val }
+        #|fn g1(r : Bx) -> Nat { let _u = ap((x : Nat) => h(r, x), 1); r.val }
+        #|lemma q() -> at(0, g1) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, g1)} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:40: error: type mismatch
+      #|  expected: at(0, g1) === at(0, g2)
+      #|  actual:   ?929(_) === ?929(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn[A, B] ap(f : (A) -> B, x : A) -> B { f(x) }
+        #|fn h(r : Bx) -> Nat { r.val = 1; 0 }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; let _x = f(r); r.val }
+        #|fn g2(r : Bx) -> Nat { 5 }
+        #|fn g1(r : Bx) -> Nat { let _u = ap(h, r); 5 }
+        #|lemma q2() -> g1 === g2 { Refl }
+        #|fn main { println("\{at(0, g1)} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:27: error: type mismatch
+      #|  expected: g1 === g2
+      #|  actual:   ?871(_) === ?871(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn[A, B] ap(f : (A) -> B, x : A) -> B { f(x) }
+        #|fn at(f : (Array[Nat]) -> Nat) -> Nat { let r : Array[Nat] = [0]; f(r) }
+        #|fn g1(r : Array[Nat]) -> Nat { ignore(ap(r => { r[0] = 1; 0 }, r)); r[0] }
+        #|fn g2(r : Array[Nat]) -> Nat { r[0] }
+        #|lemma q() -> at(g1) === at(g2) { Refl }
+        #|fn main { println("\{at(g1)} \{at(g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:34: error: type mismatch
+      #|  expected: at(g1) === at(g2)
+      #|  actual:   ?875(_) === ?875(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn[A] twice(f : (A) -> Unit, a : A) -> Unit { f(a); f(a) }
+        #|let f1 : (Array[Nat]) -> Nat = r => { twice((r : Array[Nat]) => r.push(1), r); 3 }
+        #|let f0 : (Array[Nat]) -> Nat = r => 3
+        #|lemma eq() -> f1 === f0 { Refl }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:27: error: type mismatch
+      #|  expected: f1 === f0
+      #|  actual:   ?867(_) === ?867(_)
+    ),
+  )
+}
+
+///|
+/// A closure performs its operations where it was made; its type may say it by a
+/// function that gives types.
+test "safe, attack: closures that perform operations of another handler" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Go(Int) -> Int }
+        #|fn mk(g : () -> Int!Ch) -> Int { try { g() } catch { Go(k) => 100 } }
+        #|fn t() -> Int { try { let g : () -> Int!Ch = () => perform Go(1); mk(g) } catch { Go(k) => 5 } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:41: error: g performs Ch where it was made, outside of this `try`, which does not handle it
+      #|hint: add `!Ch` to the effects of the function, and handle it in the caller
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Go(Int) -> Int }
+        #|fn call(g : () -> Int!Ch) -> Int!Ch { g() }
+        #|fn pu(f : () -> Int) -> Int { f() + 1 }
+        #|fn t() -> Int { try { let g : () -> Int!Ch = () => perform Go(1); pu(() => try { call(g) } catch { Go(k) => 100 }) } catch { Go(k) => 5 } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Go(Int) -> Int }
+        #|fn Cb() -> Type { () -> Int!Ch }
+        #|fn call(g : Cb()) -> Int!Ch { g() }
+        #|fn pu(f : () -> Int) -> Int { f() + 1 }
+        #|fn t() -> Int { try { let g : () -> Int!Ch = () => perform Go(1); pu(() => try { call(g) } catch { Go(k) => 100 }) } catch { Go(k) => 5 } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Go(Int) -> Int }
+        #|fn call(g : () -> Int!Ch) -> Int!Ch { g() }
+        #|fn mk(g : () -> Int!Ch) -> Int { try { call(g) } catch { Go(k) => 100 } }
+        #|fn t() -> Int { try { let g : () -> Int!Ch = () => perform Go(1); mk(g) } catch { Go(k) => 5 } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:34: error: g performs Ch where it was made, outside of this `try`, which does not handle it
+      #|hint: add `!Ch` to the effects of the function, and handle it in the caller
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Go(Int) -> Int }
+        #|enum U { A; B }
+        #|fn El(u : U) -> Type { match u { A => () -> Int!Ch; B => Int } }
+        #|fn call(u : U, g : El(u)) -> Int!Ch { match u { A => g(); B => g } }
+        #|fn pu(f : () -> Int) -> Int { f() + 1 }
+        #|fn t() -> Int { try { let g : () -> Int!Ch = () => perform Go(1); pu(() => try { call(U::A, g) } catch { Go(k) => 100 }) } catch { Go(k) => 5 } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe, cubical",
+      (
+        #|struct Ex { p : False }
+        #|effect Ch { ctl Go() -> Ex }
+        #|fn call(g : () -> Ex!Ch) -> Ex!Ch { g() }
+        #|fn mk(g : () -> Ex!Ch) -> Option[Ex] { try { Some(call(g)) } catch { Go() => None } }
+        #|fn[A] is_some(o : Option[A]) -> Bool { match o { Some(_) => true; None => false } }
+        #|fn u(mk : (() -> Ex!Ch) -> Option[Ex]) -> Nat { try { let g : () -> Ex!Ch = () => perform Go(); let x = mk(g); 1 } catch { Go() => 5 } }
+        #|lemma one(mk : (() -> Ex!Ch) -> Option[Ex]) -> u(mk) === 1 { Refl }
+        #|lemma q() -> u(mk) === 1 { one(mk) }
+        #|fn main { println(u(mk)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:40: error: g performs Ch where it was made, outside of this `try`, which does not handle it
+      #|hint: add `!Ch` to the effects of the function, and handle it in the caller
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn chk(a : Nat, b : Nat, _p : a === b) -> Unit { if a != b { println("BAD \{a} \{b}") } else { println("same") } }
+        #|fn use2(g : () -> Nat!T) -> Unit!T { let a = mk(g); let b = mk(g); chk(a, b, Refl) }
+        #|fn mk(g : () -> Nat!T) -> Nat { try { g() } catch { Get(k) => resume(k) } }
+        #|fn main { let mut n : Nat = 0; try { use2(() => perform Get(1)) } catch { Get(k) => { n = n + 1; resume(n) } } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:78: error: type mismatch
+      #|  expected: a === b
+      #|  actual:   ?882(%cap:T, g, a, b) === ?882(%cap:T, g, a, b)
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ex { ctl Stop() -> Nat }
+        #|let Th : Type = () -> Nat!Ex
+        #|fn call(t : Th) -> Nat!Ex { t() }
+        #|// g has the type of a function without effects, but it performs Stop for the
+        #|// outer handler
+        #|fn h() -> Nat {
+        #|  try {
+        #|    let t : Th = () => perform Stop()
+        #|    let g : () -> Nat = () => try { call(t) } catch { Stop() => 5 }
+        #|    g() + 1
+        #|  } catch { Stop() => 0 }
+        #|}
+        #|fn main { println(h()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:41: error: this performs Ex, which is not handled here and not in the effects of the function (add `!Ex` to its type)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ex { ctl Stop() -> Nat }
+        #|
+        #|fn call(t : () -> Nat!Ex) -> Nat!Ex { t() }
+        #|// g has the type of a function without effects, but it performs Stop for the
+        #|// outer handler
+        #|fn h() -> Nat {
+        #|  try {
+        #|    let t : () -> Nat!Ex = () => perform Stop()
+        #|    let g : () -> Nat = () => try { call(t) } catch { Stop() => 5 }
+        #|    g() + 1
+        #|  } catch { Stop() => 0 }
+        #|}
+        #|fn main { println(h()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:41: error: this performs Ex, which is not handled here and not in the effects of the function (add `!Ex` to its type)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ex { ctl Stop() -> Nat }
+        #|fn Fam(b : Bool) -> Type { match b { true => () -> Nat!Ex; false => Nat } }
+        #|struct S { b : Bool; t : Fam(b); p : b === true }
+        #|fn cl(b : Bool, t : Fam(b), p : b === true) -> Nat!Ex { match b { true => t(); false => match p { } } }
+        #|fn call(s : S) -> Nat!Ex { cl(s.b, s.t, s.p) }
+        #|fn h() -> Nat {
+        #|  try {
+        #|    let t : () -> Nat!Ex = () => perform Stop()
+        #|    let g : () -> Nat = () => try { call({ b: true, t, p: Refl }) } catch { Stop() => 5 }
+        #|    g() + 1
+        #|  } catch { Stop() => 0 }
+        #|}
+        #|fn main { println(h()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:41: error: this performs Ex, which is not handled here and not in the effects of the function (add `!Ex` to its type)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ex { ctl Stop() -> Nat }
+        #|fn Fa(b : Bool) -> Type { match b { true => () -> Nat!Ex; false => Nat } }
+        #|struct S { b : Bool; t : Fa(b); p : b === true }
+        #|fn cl(b : Bool, t : Fa(b), p : b === true) -> Nat!Ex { match b { true => t(); false => match p { } } }
+        #|fn call(s : S) -> Nat!Ex { cl(s.b, s.t, s.p) }
+        #|fn mk() -> S { try { { b: true, t: () => perform Stop(), p: Refl } } catch { Stop() => { b: true, t: () => 0, p: Refl } } }
+        #|fn h() -> Nat { let s = mk(); try { call(s) } catch { Stop() => 5 } }
+        #|fn main { println(h()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:16: error: the result of this try has the type S, whose values may contain functions that perform Ex: a function performing an effect cannot leave the try that handles it
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ex { ctl Stop() -> Nat }
+        #|fn Fa(b : Bool) -> Type { match b { true => () -> Nat!Ex; false => Nat } }
+        #|struct S { b : Bool; t : Fa(b); p : b === true }
+        #|fn cl(b : Bool, t : Fa(b), p : b === true) -> Nat!Ex { match b { true => t(); false => match p { } } }
+        #|fn call(s : S) -> Nat!Ex { cl(s.b, s.t, s.p) }
+        #|struct D { t : () -> Nat!Ex }
+        #|fn mk() -> D { try { { t: () => perform Stop() } } catch { Stop() => { t: () => 0 } } }
+        #|fn main { println(1) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:16: error: the result of this try has the type D, whose values may contain functions that perform Ex: a function performing an effect cannot leave the try that handles it
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Go(Int) -> Int }
+        #|fn mk(o : Option[() -> Int!Ch]) -> Int { try { match o { Some(g) => g(); None => 0 } } catch { Go(k) => 100 } }
+        #|fn t() -> Int { try { let g : () -> Int!Ch = () => perform Go(1); mk(Some(g)) } catch { Go(k) => 5 } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:42: error: o performs Ch where it was made, outside of this `try`, which does not handle it
+      #|hint: add `!Ch` to the effects of the function, and handle it in the caller
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn chk(a : Nat, b : Nat, _p : a === b) -> Unit { if a != b { println("BAD \{a} \{b}") } else { println("same") } }
+        #|struct Hid { A : Type; v : A; e : A === (() -> Nat!T) }
+        #|fn[A : Type, B : Type] cast(p : A === B, a : A) -> B { match p { Refl => a } }
+        #|fn use2(h : Hid) -> Unit { let a = mk(cast(h.e, h.v)); let b = mk(cast(h.e, h.v)); chk(a, b, Refl) }
+        #|fn mk(g : () -> Nat!T) -> Nat { try { g() } catch { Get(k) => resume(k) } }
+        #|fn main { let mut n : Nat = 0; try { let f : () -> Nat!T = () => perform Get(1); use2({ A: () -> Nat!T, v: f, e: Refl }) } catch { Get(k) => { n = n + 1; resume(n) } } }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:1: error: in use2: type mismatch
+      #|  expected: a === b
+      #|  actual:   a === a
+      #|hint: `a`, `b` are only known when the program runs, so types have no equation about them
+      #|hint: this is an error because of #extension(safe)
+    ),
+  )
+}
+
+///|
+test "safe: impls for aliases and type parameters" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|let A : Type = Int
+        #|impl Eq for A with op_equal(a, b) { false }
+        #|fn main { println((1 : Int) == 1); println((1 : A) == (1 : A)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:13: error: A is another name for a type
+      #|hint: write the impl for Int itself
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|impl Eq for Int with op_equal(a, b) { false }
+        #|fn main { println((1 : Int) == 1) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:2:1: error: duplicate impl of Eq for Int: there is one already
+      #|hint: wrap the type in a struct to give it another impl
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|trait G { get(Self) -> Nat }
+        #|impl G for Nat with get(x) { x }
+        #|impl G for &G with get(x) { 7 }
+        #|fn main { let d : &G = (3 : Nat); println(d.get()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:1: error: duplicate impl of G for &G: a trait object has the methods of its trait
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|trait G { get(Self) -> Nat }
+        #|impl G for Nat with get(x) { x }
+        #|let D : Type(1) = &G
+        #|impl G for D with get(x) { 7 }
+        #|fn main { let d : &G = (3 : Nat); println(d.get()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:12: error: D is another name for a type
+      #|hint: write the impl for &G
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|trait G { get(Self) -> Nat }
+        #|impl[T] G for T with get(x) { 1 }
+        #|impl G for Nat with get(x) { x }
+        #|fn main { println((3 : Nat).get()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:1: error: an impl of G for a type parameter is for every type: there can be no other one
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|trait G { get(Self) -> Nat }
+        #|impl[T] G for T with get(x) { 1 }
+        #|let F : Type = (Int) -> Int
+        #|trait H { geth(Self) -> Nat }
+        #|impl H for F with geth(x) { 1 }
+        #|fn main { println((3 : Nat).get()); println("a".get()); let f : (Int) -> Int = x => x; println(f.geth()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe, attack: closures of functions that call each other" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|// two functions that call each other, one of which makes a closure of a variable
+        #|fn f(n : Nat) -> (() -> Nat) { match n { 0 => () => 0; S(m) => g(m) } }
+        #|fn g(n : Nat) -> (() -> Nat) { let mut k : Nat = n; match n { 0 => () => { k = k + 1; k }; S(m) => f(m) } }
+        #|fn main { let a = f(1); let b = g(0); let x = a(); let y = a(); let p : x === y = Refl; println("\{x} \{y}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:83: error: type mismatch
+      #|  expected: x === y
+      #|  actual:   ?862(a, b, x, y) === ?862(a, b, x, y)
+      #|hint: `a`, `b`, `x`, `y` are only known when the program runs, so types have no equation about them
+    ),
+  )
+}
+
+///|
+test "safe, attack: operations of functions that a function is given" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn[e] call(f : (Nat) -> Nat!e, x : Nat) -> Nat!e { f(x) }
+        #|fn g() -> Nat { let mut n : Nat = 7; try { let _ = call((x : Nat) => perform Get(x), 0); () } catch { Get(k) => { n = k; resume(0) } }; n }
+        #|lemma q() -> g() === 0 { Refl }
+        #|fn main { println(g()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn[e] call(f : (Nat) -> Nat!e, x : Nat) -> Nat!e { f(x) }
+        #|fn p(x : Nat) -> Nat!T { perform Get(x) }
+        #|fn g() -> Nat { let mut n : Nat = 7; try { let _ = call(x => p(x), 0); () } catch { Get(k) => { n = k; resume(0) } }; n }
+        #|lemma q() -> g() === 7 { Refl }
+        #|fn main { println(g()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:26: error: type mismatch
+      #|  expected: g(()) === 7
+      #|  actual:   ?866(_) === ?866(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn[e] call(f : (Nat) -> Nat!e, x : Nat) -> Nat!e { f(x) }
+        #|fn p(x : Nat) -> Nat!T { perform Get(x) }
+        #|fn g() -> Nat { let mut n : Nat = 7; try { let _ = call(p, 0); () } catch { Get(k) => { n = k; resume(0) } }; n }
+        #|lemma q() -> g() === 7 { Refl }
+        #|fn main { println(g()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:26: error: type mismatch
+      #|  expected: g(()) === 7
+      #|  actual:   ?865(_) === ?865(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn p(x : Nat) -> Nat!T { perform Get(x) }
+        #|fn g() -> Nat { let mut n : Nat = 7; try { let f : (Nat) -> Nat!T = p; let _ = f(0); () } catch { Get(k) => { n = k; resume(0) } }; n }
+        #|lemma q() -> g() === 7 { Refl }
+        #|fn main { println(g()) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:26: error: type mismatch
+      #|  expected: g(()) === 7
+      #|  actual:   ?863(_) === ?863(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|fn[e] call(f : (Nat) -> Nat!e, x : Nat) -> Nat!e { f(x) }
+        #|fn p(x : Nat) -> Nat!T { perform Get(x) }
+        #|fn f() -> Nat!T { let _ = call(p, 0); 5 }
+        #|fn g() -> Nat { let mut n : Nat = 7; let _v = try { f() } catch { Get(k) => { n = k; resume(0) } }; n }
+        #|fn use_(n : Nat, p : n === 7) -> String { match (n, p) { (S(_), _) => "fine" } }
+        #|fn main { println(use_(g(), Refl)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:29: error: type mismatch
+      #|  expected: g(()) === 7
+      #|  actual:   ?868 === ?868
+    ),
+  )
+}
+
+///|
+test "safe, attack: data written by functions that are not known, or local" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; let _x = f(r); r.val }
+        #|fn g2(r : Bx) -> Nat { 5 }
+        #|fn hof(f : (Nat) -> Nat, x : Nat) -> Nat { f(x) }
+        #|fn g1(r : Bx) -> Nat { let _ = hof(x => h(r, x), 1); 5 }
+        #|lemma q() -> at(0, g1) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, g1)} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:8:40: error: type mismatch
+      #|  expected: at(0, g1) === at(0, g2)
+      #|  actual:   ?869(_) === ?869(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; let _x = f(r); r.val }
+        #|fn g2(r : Bx) -> Nat { 5 }
+        #|fn g1(r : Bx) -> Nat { let _ = h(r, 1); 5 }
+        #|lemma q() -> at(0, g1) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, g1)} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:40: error: type mismatch
+      #|  expected: at(0, g1) === at(0, g2)
+      #|  actual:   ?867(_) === ?867(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; let _x = f(r); r.val }
+        #|fn g2(r : Bx) -> Nat { 5 }
+        #|fn g1(r : Bx) -> Nat { let _ = Cons((1 : Nat), Nil).map(x => h(r, x)); 5 }
+        #|lemma q() -> at(0, g1) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, g1)} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:40: error: type mismatch
+      #|  expected: at(0, g1) === at(0, g2)
+      #|  actual:   ?872(_) === ?872(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; let _x = f(r); r.val }
+        #|fn g2(r : Bx) -> Nat { 5 }
+        #|struct F { f : (Bx) -> Nat }
+        #|let kf : F = { f: r => h(r, 1) }
+        #|fn g1(r : Bx) -> Nat { let _ = (kf.f)(r); 5 }
+        #|lemma q() -> at(0, g1) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, g1)} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:40: error: type mismatch
+      #|  expected: at(0, g1) === at(0, g2)
+      #|  actual:   ?867(_) === ?867(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; let _x = f(r); r.val }
+        #|fn g2(r : Bx) -> Nat { 5 }
+        #|trait Wr { wr(Self, Bx) -> Nat }
+        #|impl Wr for Nat with wr(self, r) { h(r, self) }
+        #|fn g1(r : Bx) -> Nat { let _ = (1 : Nat).wr(r); 5 }
+        #|lemma q() -> at(0, g1) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, g1)} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:40: error: type mismatch
+      #|  expected: at(0, g1) === at(0, g2)
+      #|  actual:   ?869(_) === ?869(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; let _x = f(r); r.val }
+        #|fn g2(r : Bx) -> Nat { 5 }
+        #|trait Wr { wr(Self, Bx) -> Nat }
+        #|impl Wr for Nat with wr(self, r) { h(r, self) }
+        #|fn[X : Wr] g1(x : X, r : Bx) -> Nat { let _ = x.wr(r); 5 }
+        #|lemma[X : Wr] q(x : X) -> at(0, r => g1(x, r)) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, r => g1((1 : Nat), r))} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:9:64: error: type mismatch
+      #|  expected: at(0, (r) => g1(x, r)) === at(0, g2)
+      #|  actual:   ?871(X, _inst_X, x) === ?871(X, _inst_X, x)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; let _x = f(r); r.val }
+        #|fn g2(r : Bx) -> Nat { 5 }
+        #|fn g1(r : Bx) -> Nat { fn q(x : Nat) -> Nat { match x { Z => h(r, 1); S(k) => q(k) } }; let _ = q(2); 5 }
+        #|lemma q() -> at(0, g1) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, g1)} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:40: error: type mismatch
+      #|  expected: at(0, g1) === at(0, g2)
+      #|  actual:   ?867(_) === ?867(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; let _x = f(r); r.val }
+        #|fn g2(r : Bx) -> Nat { 5 }
+        #|fn g1(b : Bool, r : Bx) -> Nat { let f = (x : Nat) => h(r, x); let _ = if b { f(1) } else { 0 }; 5 }
+        #|lemma q(b : Bool) -> at(0, r => g1(b, r)) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, r => g1(true, r))} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:59: error: type mismatch
+      #|  expected: at(0, (r) => g1(b, r)) === at(0, g2)
+      #|  actual:   ?869(b) === ?869(b)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; let _x = f(r); r.val }
+        #|fn g2(r : Bx) -> Nat { 5 }
+        #|fn g1(r : Bx) -> Nat { fn q(x : Nat) -> Nat { match x { Z => h(r, 1); S(k) => q(k) } }; let _ = q(0); 5 }
+        #|lemma q() -> at(0, g1) === at(0, g2) { Refl }
+        #|fn main { println("\{at(0, g1)} \{at(0, g2)}") }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:40: error: type mismatch
+      #|  expected: at(0, g1) === at(0, g2)
+      #|  actual:   ?867(_) === ?867(_)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct Bx { mut val : Nat }
+        #|fn h(r : Bx, n : Nat) -> Nat { r.val = n; 0 }
+        #|fn at(n : Nat, f : (Bx) -> Nat) -> Nat { let r : Bx = { val: n }; let _x = f(r); r.val }
+        #|fn g2(r : Bx) -> Nat { 5 }
+        #|fn g1(r : Bx) -> Nat { fn q(x : Nat) -> Nat { match x { Z => h(r, 1); S(k) => q(k) } }; let _ = q(0); 5 }
+        #|lemma q(r : Bx) -> g1(r) === 5 { Refl }
+        #|fn main {}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:7:34: error: type mismatch
+      #|  expected: g1(r) === 5
+      #|  actual:   ?865(r) === ?865(r)
+    ),
+  )
+}
+
+///|
+test "safe, attack: closures with an effect behind a name of their type" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Go(Int) -> Int; ctl Stop(Int) -> Int }
+        #|typealias Al = (Int) -> Int!Ch
+        #|fn calla(s : Al, x : Int) -> Int!Ch { s(x) }
+        #|fn main { let g = try { let h : Al = x => perform Stop(x); h } catch { Go(k) => (y => 4); Stop(k) => (y => 5) }; println(try { calla(g, 1) } catch { Go(k) => 4; Stop(k) => 7 }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:19: error: the result of this try has the type Al, whose values may contain functions that perform Ch: a function performing an effect cannot leave the try that handles it
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Go(Int) -> Int; ctl Stop(Int) -> Int }
+        #|fn calla(s : (Int) -> Int!Ch, x : Int) -> Int!Ch { s(x) }
+        #|fn main { let g = try { let h : (Int) -> Int!Ch = x => perform Stop(x); h } catch { Go(k) => (y => 4); Stop(k) => (y => 5) }; println(try { calla(g, 1) } catch { Go(k) => 4; Stop(k) => 7 }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:19: error: the result of this try has the type (Int) -> Int!Ch, which performs Ch: a function performing an effect cannot leave the try that handles it
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Go(Int) -> Int; ctl Stop(Int) -> Int }
+        #|typealias Al = (Int) -> Int!Ch
+        #|fn[e] ap(f : (Int) -> Int!e, x : Int) -> Int!e { f(x) }
+        #|fn calla(s : Al, x : Int) -> Int!Ch { s(x) }
+        #|fn main { println(try { let s : Al = x => perform Stop(x); ap(a => try { calla(s, 3) } catch { Go(k) => 1; Stop(k) => 7 }, 1) } catch { Go(k) => 4; Stop(k) => resume(k * 2) }) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Go(Int) -> Int; ctl Stop(Int) -> Int }
+        #|fn[e] ap(f : (Int) -> Int!e, x : Int) -> Int!e { f(x) }
+        #|fn calla(s : (Int) -> Int!Ch, x : Int) -> Int!Ch { s(x) }
+        #|fn main { println(try { let s : (Int) -> Int!Ch = x => perform Stop(x); ap(a => try { calla(s, 3) } catch { Go(k) => 1; Stop(k) => 7 }, 1) } catch { Go(k) => 4; Stop(k) => resume(k * 2) }) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Go(Int) -> Int; ctl Stop(Int) -> Int }
+        #|struct Hc { hc : (Int) -> Int!Ch }
+        #|fn f(s : Hc) -> Int { try { (s.hc)(3) } catch { Go(k) => 1; Stop(k) => 7 } }
+        #|fn main { println(try { f({ hc: x => perform Stop(x) }) } catch { Go(k) => 4; Stop(k) => resume(k * 2) }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:4:23: error: s performs Ch where it was made, outside of this `try`, which does not handle it
+      #|hint: add `!Ch` to the effects of the function, and handle it in the caller
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Go(Int) -> Int; ctl Stop(Int) -> Int }
+        #|fn f(g : (Int) -> Int!Ch) -> Int { try { g(3) } catch { Go(k) => 1; Stop(k) => 7 } }
+        #|fn main { println(try { f(x => perform Stop(x)) } catch { Go(k) => 4; Stop(k) => resume(k * 2) }) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:3:43: error: g performs Ch where it was made, outside of this `try`, which does not handle it
+      #|hint: add `!Ch` to the effects of the function, and handle it in the caller
+    ),
+  )
+}
+
+///|
+/// They get the handlers of their effects when they are called, as functions do.
+test "safe: methods with effects" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|suberror Ez { Ez(Nat) }
+        #|trait Wr { wr(Self) -> Nat raise Ez }
+        #|impl Wr for Nat with wr(self) { raise Ez(self) }
+        #|fn main { println(try { (3 : Nat).wr() } catch { Ez(k) => k }) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|trait Wr { wr(Self) -> Nat!T }
+        #|impl Wr for Nat with wr(self) { perform Get(self) }
+        #|fn main { println(try { (3 : Nat).wr() } catch { Get(k) => resume(k + 1) }) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|effect C { ctl Stop(Nat) -> Nat }
+        #|trait Wr { wr(Self) -> Nat!T; both(Self, Nat) -> Nat!T + C = _; no(Self) -> Nat }
+        #|impl Wr with both(self, n) { self.wr() + (if n == 0 { perform Stop(5) } else { n }) }
+        #|impl Wr for Nat with wr(self) { perform Get(self) }
+        #|impl Wr for Nat with no(self) { self }
+        #|impl Wr for Bool with wr(self) { if self { perform Get(1) } else { 0 } }
+        #|impl Wr for Bool with both(self, n) { perform Stop(n) + perform Get(n) }
+        #|impl Wr for Bool with no(_) { 0 }
+        #|fn[X : Wr] twice(x : X) -> Nat!T { x.wr() + x.wr() }
+        #|fn all(xs : List[&Wr]) -> Nat!T + C { match xs { Nil => 0; Cons(x, r) => x.both(1) + all(r) } }
+        #|fn run(xs : List[&Wr]) -> Nat { let mut n : Nat = 0; let r = try { all(xs) } catch { Get(k) => { n = n + 1; resume(k + n) }; Stop(k) => resume(k * 10) }; r + n }
+        #|fn main {
+        #|  println(try { twice((3 : Nat)) } catch { Get(k) => resume(k + 1) })
+        #|  println(run(Cons((3 : Nat), Cons(true, Cons((4 : Nat), Nil)))))
+        #|  println(try { (3 : Nat).both(0) } catch { Get(k) => resume(k); Stop(k) => 100 + k })
+        #|}
+        #|lemma l() -> (try { twice((3 : Nat)) } catch { Get(k) => resume(k + 1) }) === 8 { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect T { Get(Nat) -> Nat }
+        #|effect C { ctl Stop(Nat) -> Nat }
+        #|trait Mk { get(Self) -> ((Nat) -> Nat!C)!C }
+        #|impl Mk for Nat with get(self) { x => perform Stop(x + self) }
+        #|fn f(m : &Mk) -> (Nat) -> Nat { try { let g = m.get(); (x => g(x)) } catch { Stop(k) => (x => k) } }
+        #|fn main { println(f((3 : Nat))(1)) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:63: error: this performs C, which is not handled here and not in the effects of the function (add `!C` to its type)
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect St[S] { Get() -> S; Put(S) -> Unit }
+        #|trait Tick { tick(Self) -> Nat!St[Nat]; fn[X] two(Self, X) -> X!St[Nat] }
+        #|impl Tick for Nat with tick(self) { let n = perform Get(); perform Put(n + self); n }
+        #|impl Tick for Nat with two(self, x) { let _ = self.tick(); let _ = self.tick(); x }
+        #|impl[A : Tick] Tick for List[A] with tick(self) { match self { Nil => 0; Cons(x, r) => { let a = x.tick(); a + r.tick() } } }
+        #|impl[A : Tick] Tick for List[A] with two(self, x) { let _ = self.tick(); x }
+        #|fn[A : Tick] run(s : Nat, a : A) -> (Nat, Nat) { let mut c = s; let r = try { a.tick() } catch { Get() => resume(c); Put(x) => { c = x; resume(()) } }; (r, c) }
+        #|fn run2(s : Nat) -> (String, Nat) { let mut c = s; let r = try { (2 : Nat).two("a") } catch { Get() => resume(c); Put(x) => { c = x; resume(()) } }; (r, c) }
+        #|fn main {
+        #|  println(run(1, (2 : Nat)))
+        #|  println(run(1, Cons((2 : Nat), Cons((3 : Nat), Nil))))
+        #|  println(run2(1))
+        #|}
+        #|lemma a() -> run(1, (2 : Nat)) === ((1 : Nat), (3 : Nat)) { Refl }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+/// The function around it has the effect, also if the body of the `try` has not.
+test "safe: a handler that passes operations on" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Ch(Int) -> Int; ctl Pk(Int, Int) -> Int }
+        #|fn[e] q(h : (Int) -> Int!e, x : Int) -> Int!e { h(x) }
+        #|fn w(h : (Int) -> Int!Ch, x : Int) -> Int!Ch { h(x) }
+        #|fn t() -> Int { try { q(b => (try { b } catch { Ch(k) => 5 }), 5) } catch { Ch(k) => 6; Pk(k, l) => resume(l) } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Ch(Int) -> Int; ctl Pk(Int, Int) -> Int }
+        #|fn[e] q(h : (Int) -> Int!e, x : Int) -> Int!e { h(x) }
+        #|fn w(h : (Int) -> Int!Ch, x : Int) -> Int!Ch { h(x) }
+        #|fn t() -> Int { try { q(b => (try { perform Pk(b, 9) } catch { Ch(k) => 5 }), 5) } catch { Ch(k) => 6; Pk(k, l) => resume(l) } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { ctl Ch(Int) -> Int; ctl Pk(Int, Int) -> Int }
+        #|fn[e] q(h : (Int) -> Int!e, x : Int) -> Int!e { h(x) }
+        #|fn w(h : (Int) -> Int!Ch, x : Int) -> Int!Ch { h(x) }
+        #|fn t() -> Int { try { let g = (b : Int) => (try { b } catch { Ch(k) => 5 }); g(2) } catch { Ch(k) => 6; Pk(k, l) => resume(l) } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+  inspect(
+    attack(
+      "safe",
+      (
+        #|effect Ch { Ch(Int) -> Int; Pk(Int, Int) -> Int }
+        #|fn[e] q(h : (Int) -> Int!e, x : Int) -> Int!e { h(x) }
+        #|fn w(h : (Int) -> Int!Ch, x : Int) -> Int!Ch { h(x) }
+        #|fn t() -> Int { try { q(b => (try { b } catch { Ch(k) => resume(5) }), 5) } catch { Ch(k) => resume(6); Pk(k, l) => resume(l) } }
+        #|fn main { println(t()) }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe: calls of unknown functions with an error" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|struct T { q : (Error) -> Prop }
+        #|fn mk(q : (Error) -> Prop) -> T { { q, } }
+        #|fn get(t : T, e : Error) -> Prop { (t.q)(e) }
+        #|lemma get_mk(q : (Error) -> Prop, e : Error) -> get(mk(q), e) === q(e) { Refl }
+        #|fn main { println("x") }
+      ),
+    ),
+    content=(
+      #|ok
+    ),
+  )
+}
+
+///|
+test "safe: calls of local functions with data" {
+  inspect(
+    attack(
+      "safe",
+      (
+        #|fn chk(a : Nat, b : Nat, _p : a === b) -> Nat { a }
+        #|enum V : (Nat) -> Type { N : V(Z); C[m : Nat](Int, V(m)) : V(S(m)) }
+        #|fn f(n : Nat, v : V(n), g : (V(n)) -> Nat, a : Array[Int]) -> Nat {
+        #|  fn[j : Nat] len(v : V(j)) -> Nat { match v { N => 0; C(_, r) => S(len(r)) } }
+        #|  fn al(i : Nat, b : Array[Int]) -> Nat { match i { Z => 0; S(j) => al(j, b) } }
+        #|  chk(al(2, a), al(2, a), Refl)
+        #|}
+        #|lemma l(n : Nat, v : V(n), g : (V(n)) -> Nat) -> { let _ = g(v); (1 : Nat) } === 1 { Refl }
+        #|fn main { println(f(2, C(1, C(2, N)), _ => 3, [])) }
       ),
     ),
     content=(

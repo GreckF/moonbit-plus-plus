@@ -534,6 +534,17 @@ fn elab_impl_binders(
 let instance_prefix : String = "_inst_"
 
 ///|
+/// The name, in the body of a function, of the instance parameter `x` of its
+/// type: operations find the handlers of a trait's method by their names.
+fn instance_name_of(x : String) -> String {
+  if x.has_prefix(cap_name("")) {
+    x
+  } else {
+    instance_prefix + x
+  }
+}
+
+///|
 /// `Tr` or `Tr1 + Tr2 + ...` where every `Tr` is a trait.
 fn trait_bounds(cxt : Cxt, e : @parser.Expr) -> Array[String]? raise ElabError {
   match e {
@@ -776,7 +787,7 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
     }
     (_, VPi(x, i, _, a, cl)) if i != Expl => {
       let v = v_var(cxt.lvl)
-      let name = if i == Inst { instance_prefix + x } else { "?" + x }
+      let name = if i == Inst { instance_name_of(x) } else { "?" + x }
       let c2 = cxt.bind(name, a)
       Lam(x, i, false, check(c2, e, inst(cl, v)))
     }
@@ -970,7 +981,7 @@ fn check_lam(
   let mut k = 0
   while ty is VPi(x, i, _, a, cl) && i != Expl {
     let name = if i == Inst {
-      instance_prefix + x
+      instance_name_of(x)
     } else if k < impls.length() {
       let b = impls[k]
       k = k + 1

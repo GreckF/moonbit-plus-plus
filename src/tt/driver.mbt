@@ -113,6 +113,8 @@ fn check_src(
       // errors and async as items of effect rows (effects.mbt)
       @parser.DOpaque({ line: 0, col: 0, }, "%Exn", 1),
       @parser.DOpaque({ line: 0, col: 0, }, "%AsyncE", 0),
+      // what an unknown function that gets data may do (calls.mbt)
+      @parser.DOpaque({ line: 0, col: 0, }, "%WriteE", 0),
       comp_decl(),
       ..decls,
     ]
@@ -528,8 +530,14 @@ fn load_imports(imports : Array[Import]) -> Unit raise CheckError {
   let usings : Array[@parser.MbtiUsing] = []
   // the items, with what their packages say of them
   let items : Array[(String, Meaning?)] = []
+  let is_con = constructor_names([])
   for im in imports {
-    let r = @parser.parse_mbti(im.mbti, im.pkg_alias, im.path, aliases)
+    let r = @parser.parse_mbti(im.mbti, im.pkg_alias, im.path, aliases, known=n => {
+      im.extensions is None ||
+      globals.contains(n) ||
+      is_con(n) ||
+      (cubical() && cubical_names.contains(n))
+    })
     let item = (n : String) => {
       if im.meanings is Some(ms) && takes_name(n, im.path) {
         items.push((n, ms.get(item_name(n, im.path))))
