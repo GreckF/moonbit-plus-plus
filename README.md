@@ -62,7 +62,7 @@ compiling and dependencies. Install a release (see
 [Releases](https://github.com/GreckF/moonbit-plus-plus/releases) for the versions):
 
 ```sh
-npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v0.8.0/moonpp-0.8.0.tgz
+npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v0.9.0/moonpp-0.9.0.tgz
 ```
 
 or, from a checkout, build it once with

@@ -55,7 +55,7 @@ curl -fsSLo /tmp/mbtpp-vscode.vsix https://github.com/GreckF/moonbit-plus-plus/r
 [Releases](https://github.com/GreckF/moonbit-plus-plus/releases)）：
 
 ```sh
-npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v0.8.0/moonpp-0.8.0.tgz
+npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v0.9.0/moonpp-0.9.0.tgz
 ```
 
 或者在仓库中先构建一次：

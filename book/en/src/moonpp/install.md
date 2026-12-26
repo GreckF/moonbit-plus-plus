@@ -11,7 +11,7 @@ Every version on the [Releases](https://github.com/GreckF/moonbit-plus-plus/rele
 package:
 
 ```bash
-npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v0.8.0/moonpp-0.8.0.tgz
+npm install -g https://github.com/GreckF/moonbit-plus-plus/releases/download/v0.9.0/moonpp-0.9.0.tgz
 moonpp version
 ```
 
