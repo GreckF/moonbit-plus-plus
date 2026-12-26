@@ -21,9 +21,8 @@
 /// function bodies `%mbody[row](body)`; a `try` with `ctl` arms is
 /// `%handle(marker, dispatch, body)`. When a body is stored, the marks are
 /// lowered (`lower`): bodies whose row has a `ctl` effect are translated,
-/// the others keep direct code. A function with an effect variable gets a
-/// translated version `f$m`, used where the variable stands for `ctl`
-/// effects.
+/// the others keep direct code. A function with effect variables gets other
+/// versions, used where these stand for `ctl` effects (`ensure_m`).
 
 // ---------------------------------------------------------------------------
 // Named terms, to write the runtime
@@ -443,29 +442,25 @@ fn is_ctl_effect(name : String) -> Bool {
 }
 
 ///|
-/// Is a (marked) row `ctl`? Effect variables are when `vars` is set (in the
-/// translated version of a function).
-fn row_is_ctl(row : Tm, vars : Bool) -> Bool {
+/// Is a (marked) row `ctl`? Effect variables are not: a function called where
+/// they are has another version (`translated`).
+fn row_is_ctl(row : Tm) -> Bool {
   let mut r = row
   while r is App(App(Global("%Row"), item, _), rest, _) {
-    match flatten_app(item).0 {
-      Global(n) if is_ctl_effect(n) => return true
-      Var(_) => if vars { return true }
-      _ => ()
+    if (flatten_app(item).0 is Global(n) && is_ctl_effect(n)) ||
+      row_is_ctl(item) {
+      return true
     }
     r = rest
   }
-  match flatten_app(r).0 {
-    Var(_) => vars
-    _ => false
-  }
+  false
 }
 
 ///|
 /// Do the effects `e` of a codomain (`%Effs[row, err]`) have `ctl` operations?
 /// A function of such a type returns a computation.
 pub fn has_ctl_effect(e : Tm) -> Bool {
-  e is App(App(Global("%Effs"), row, _), _, _) && row_is_ctl(row, false)
+  e is App(App(Global("%Effs"), row, _), _, _) && row_is_ctl(row)
 }
 
 ///|
@@ -508,8 +503,100 @@ fn global_row_param(name : String) -> Int32? {
 // Lowering
 
 ///|
-/// Marked bodies of functions, for their translated versions.
+/// The parameters of definitions that are effect variables (`row_params`).
+let known_row_params : Map[String, Array[Int32]] = @percheck.names()
+
+///|
+/// The parameters of `n` that its type has as an effect: of a function that it
+/// takes or gives, of its own calls, or of a datatype (`Box[e]`, with a function
+/// of the effects `e` in it).
+fn row_params(n : String) -> Array[Int32] {
+  if known_row_params.get(n) is Some(ps) {
+    return ps
+  }
+  // (while it is being computed)
+  known_row_params.set(n, [])
+  guard globals.get(n) is Some(g) else { return [] }
+  let found : Array[Int32] = []
+  let note = (t : Tm, lvl : Int32) => {
+    if t is Var(ix) && ix < lvl && !found.contains(lvl - 1 - ix) {
+      found.push(lvl - 1 - ix)
+    }
+  }
+  letrec row = (r : Tm, lvl : Int32) => {
+    match r {
+      App(App(Global("%Row"), item, _), rest, _) => {
+        row(item, lvl)
+        row(rest, lvl)
+      }
+      _ => note(r, lvl)
+    }
+  }
+  and go = (t : Tm, lvl : Int32) => {
+    match t {
+      App(App(Global("%Effs"), r, _), _, _) => row(r, lvl)
+      App(_, _, _) if flatten_app(t) is (Global(d), args) =>
+        for k in row_params(d) {
+          if k < args.length() {
+            row(args[k].0, lvl)
+          }
+        }
+      _ => ()
+    }
+    tm_any(t, lvl, types=true, (t, lvl) => {
+      go(t, lvl)
+      false
+    })
+    |> ignore
+  }
+  go(g.ty, 0)
+  // (those of a datatype are in its constructors)
+  if data_info(n) is Some(di) {
+    for c in di.cons {
+      if globals.get(c) is Some(g) {
+        go(g.ty, 0)
+      }
+    }
+    found.retain(k => k < di.nparams)
+  } else {
+    // the parameters come first: the other variables are bound in the types
+    let mut arity = 0
+    let mut t = g.ty
+    while t is Pi(_, _, _, _, b) {
+      arity = arity + 1
+      t = b
+    }
+    found.retain(k => k < arity)
+  }
+  known_row_params.set(n, found)
+  found
+}
+
+///|
+/// The parameters of `n`, applied to `args`, that are `ctl` effects here: its
+/// code calls functions that return computations.
+fn ctl_params(n : String, args : Array[(Tm, Icit)]) -> Array[Int32] {
+  if translated.contains(n) ||
+    !(globals.get(n) is Some({ kind: GFunc(_, _, _) | GPrim(_, _), .. })) ||
+    is_operation(n) {
+    return []
+  }
+  // (a field is what the struct has: only its own parameters count)
+  let from = if is_field(Global(n)) { global_arity(n) } else { 0 }
+  row_params(n).filter(k => {
+    k >= from && k < args.length() && row_is_ctl(args[k].0)
+  })
+}
+
+///|
+/// The bodies of functions before they are lowered, for their translated
+/// versions.
 let marked_bodies : Map[String, Tm] = @percheck.names()
+
+///|
+/// The translated versions: the function, and its parameters that are `ctl`
+/// effects.
+let translated : Map[String, (String, Array[Int32])] = @percheck.names()
 
 ///|
 /// Translated versions waiting for the body of their function.
@@ -522,32 +609,34 @@ let ctl_error : Ref[String?] = @percheck.cell(None)
 ///|
 /// The body to store for the function `name` (marked `body`).
 fn lower_body(name : String, body : Tm) -> Tm {
-  if has_marks(body) {
+  if has_marks(body) || !row_params(name).is_empty() {
     marked_bodies.set(name, body)
   }
-  let out = lower(body, false)
-  if pending_m.contains(name) {
-    pending_m.retain(n => n != name)
-    make_m(name)
-  }
+  let out = lower(body)
+  let waiting = pending_m.filter(m => translated[m].0 == name)
+  pending_m.retain(m => !waiting.contains(m))
+  waiting.each(make_m)
   out
 }
 
 ///|
+/// Does `t` have something that `lower` changes?
 fn has_marks(t : Tm) -> Bool {
   tm_has(t, types=false, x => {
     match x {
       Global(n) => Some(n is ("%mcall" | "%mbody" | "%marm" | "%handle"))
+      App(_, _, _) if flatten_app(x) is (Global(n), args) &&
+        !ctl_params(n, args).is_empty() => Some(true)
       _ => None
     }
   })
 }
 
 ///|
-/// Make the translated version `name$m` of a function with an effect
-/// variable, now or once its body is known.
-fn ensure_m(name : String) -> String {
-  let m = name + "$m"
+/// The version of the function `name` where its parameters `ks` are `ctl`
+/// effects, made now or once its body is known.
+fn ensure_m(name : String, ks : Array[Int32]) -> String {
+  let m = name + "$" + ks.map(k => k.to_string()).join("_") + "$m"
   if globals.contains(m) {
     return m
   }
@@ -556,51 +645,83 @@ fn ensure_m(name : String) -> String {
     GFunc(_, _, n) => n
     _ => 0
   }
-  register(m, g.ty, GFunc(None, false, n))
+  register(m, with_ctl(g.ty, ks, 0), GFunc(None, false, n))
+  translated.set(m, (name, ks))
   if marked_bodies.contains(name) {
-    make_m(name)
-  } else if !pending_m.contains(name) {
-    pending_m.push(name)
+    make_m(m)
+  } else {
+    pending_m.push(m)
   }
   m
 }
 
 ///|
-fn make_m(name : String) -> Unit {
-  let m = name + "$m"
-  match (marked_bodies.get(name), globals.get(m)) {
-    (Some(body), Some(g)) =>
-      match g.kind {
-        GFunc(_, _, n) => {
-          let t = lower(body, true)
-          g.set_kind(GFunc(Some(t), contains_imperative(t), n))
-          // unfolded where the function is (controlled unfolding)
-          unfold_deps.set(m, [name])
-        }
-        _ => ()
-      }
-    _ => ()
+/// Its body: that of the function, with `ctl` effects for these parameters.
+fn make_m(m : String) -> Unit {
+  let (name, ks) = translated[m]
+  guard marked_bodies.get(name) is Some(body) &&
+    globals.get(m) is Some({ kind: GFunc(_, _, n), .. } as g) else {
+    return
+  }
+  let mut lambdas = 0
+  let mut t = body
+  while t is Lam(_, _, _, b) {
+    lambdas = lambdas + 1
+    t = b
+  }
+  if ks.any(k => k >= lambdas) {
+    no_ctl_version("a function that " + show_def(name) + " returns")
+    return
+  }
+  let t = lower(with_ctl(body, ks, 0))
+  g.set_kind(GFunc(Some(t), contains_imperative(t), n))
+  // unfolded where the function is (controlled unfolding)
+  unfold_deps.set(m, [name])
+}
+
+///|
+/// `t`, a function or its type under `k` of its parameters, with `ctl` effects
+/// for the parameters `ks`.
+fn with_ctl(t : Tm, ks : Array[Int32], k : Int32) -> Tm {
+  let body = (b : Tm) => {
+    let b = with_ctl(b, ks, k + 1)
+    if ks.contains(k) {
+      tm_subst(b, 0, (ix, d) => if ix == 0 { some_ctl() } else { Var(ix + d) })
+    } else {
+      b
+    }
+  }
+  match t {
+    Lam(x, i, g, b) if ks.any(j => j >= k) => Lam(x, i, g, body(b))
+    Pi(x, i, g, a, b) if ks.any(j => j >= k) => Pi(x, i, g, a, body(b))
+    _ => t
   }
 }
 
 ///|
+/// A row that is `ctl`.
+fn some_ctl() -> Tm {
+  App(App(Global("%Row"), Global("%Resume"), Impl), Global("%RowNil"), Impl)
+}
+
+///|
 /// Remove the marks of direct code, translating the bodies of `ctl`
-/// functions and the `try`s with `ctl` arms. `vars`: effect variables stand
-/// for `ctl` effects.
-fn lower(t : Tm, vars : Bool) -> Tm {
-  let go = (x : Tm) => lower(x, vars)
+/// functions and the `try`s with `ctl` arms. A function that gets a `ctl`
+/// effect becomes the version for it, also where it is not called.
+fn lower(t : Tm) -> Tm {
+  let go = (x : Tm) => lower(x)
   match t {
     App(App(Global("%mcall"), _, _), c, _) => go(c)
     App(App(Global("%mbody"), row, _), b, _) =>
-      if row_is_ctl(row, vars) {
-        App(Global("%eff_fn"), m_tr(b, vars, []), Expl)
+      if row_is_ctl(row) {
+        App(Global("%eff_fn"), m_tr(b, []), Expl)
       } else {
         go(b)
       }
     // the body of a `ctl` arm: its `return` goes on to the function
-    App(App(Global("%marm"), _, _), b, _) => m_tr(b, vars, [])
+    App(App(Global("%marm"), _, _), b, _) => m_tr(b, [])
     App(App(App(Global("%handle"), marker, _), dispatch, _), body, _) => {
-      let h = handle_tm(marker, dispatch, body, vars)
+      let h = handle_tm(marker, dispatch, body)
       // `return`, `break` and `continue` in the body or the arms leave the
       // `try`: done here, in direct code
       let ret = has_jump(body, true, false) || has_jump(dispatch, true, false)
@@ -630,7 +751,15 @@ fn lower(t : Tm, vars : Bool) -> Tm {
       })
       Match([h], cls)
     }
-    App(f, a, i) => App(go(f), go(a), i)
+    App(f, a, i) =>
+      if flatten_app(t) is (Global(n), args) && ctl_version(n, args) is Some(m) {
+        apps(Global(m), args.map(a => (go(a.0), a.1)))
+      } else {
+        if i == Impl && flatten_app(f).0 is Var(_) && row_is_ctl(a) {
+          no_ctl_version("a function that is not known")
+        }
+        App(go(f), go(a), i)
+      }
     Lam(x, i, g, b) => Lam(x, i, g, go(b))
     Let(x, a, v, b) => Let(x, a, go(v), go(b))
     LetMut(x, a, v, b) => LetMut(x, a, go(v), go(b))
@@ -648,15 +777,34 @@ fn lower(t : Tm, vars : Bool) -> Tm {
 }
 
 ///|
+/// The version of `n` for its arguments `args`, if it needs one.
+fn ctl_version(n : String, args : Array[(Tm, Icit)]) -> String? {
+  let ks = ctl_params(n, args)
+  if ks.is_empty() {
+    return None
+  }
+  if is_field(Global(n)) || globals[n].kind is GPrim(_, _) {
+    no_ctl_version(show_def(n))
+    return None
+  }
+  Some(ensure_m(n, ks))
+}
+
+///|
+fn no_ctl_version(what : String) -> Unit {
+  ctl_error.val = Some(
+    "`ctl` operations cannot be performed through the effect variable of " +
+    what +
+    ": only a top-level function has another version for them",
+  )
+}
+
+///|
 /// A handler: its body is translated (a new function frame).
-fn handle_tm(marker : Tm, dispatch : Tm, body : Tm, vars : Bool) -> Tm {
+fn handle_tm(marker : Tm, dispatch : Tm, body : Tm) -> Tm {
   App(
-    App(
-      App(Global("%eff_handle"), m_tr(body, vars, []), Expl),
-      lower(marker, vars),
-      Expl,
-    ),
-    lower(dispatch, vars),
+    App(App(Global("%eff_handle"), m_tr(body, []), Expl), lower(marker), Expl),
+    lower(dispatch),
     Expl,
   )
 }
@@ -667,15 +815,15 @@ fn handle_tm(marker : Tm, dispatch : Tm, body : Tm, vars : Bool) -> Tm {
 ///|
 /// Can `t` be evaluated directly in translated code: no `ctl` call, no
 /// `return`, no `break`/`continue` out of `t`?
-fn is_direct(t : Tm, vars : Bool, loops : Int32) -> Bool {
-  let go = (x : Tm) => is_direct(x, vars, loops)
+fn is_direct(t : Tm, loops : Int32) -> Bool {
+  let go = (x : Tm) => is_direct(x, loops)
   match t {
-    App(App(Global("%mcall"), row, _), c, _) => !row_is_ctl(row, vars) && go(c)
+    App(App(Global("%mcall"), row, _), c, _) => !row_is_ctl(row) && go(c)
     App(App(App(Global("%handle"), _, _), _, _), _, _) => false
     Return(_) => false
     Break | Continue => loops > 0
     While(a, b, s) =>
-      go(a) && is_direct(b, vars, loops + 1) && is_direct(s, vars, loops + 1)
+      go(a) && is_direct(b, loops + 1) && is_direct(s, loops + 1)
     // a lambda is a value; its body is lowered on its own
     Lam(_, _, _, _) => true
     App(f, a, _) => go(f) && go(a)
@@ -702,6 +850,17 @@ fn pure_tm(t : Tm) -> Tm {
 /// variables of the frame, where the bind is.
 fn bind_tm(c : Tm, f : Tm, muts : Array[Int32]) -> Tm {
   App(App(App(Global("%eff_bind"), c, Expl), f, Expl), save_tm(muts), Expl)
+}
+
+///|
+/// The computation `c` in tail position: a bind, if it is needed to save the
+/// `let mut` variables here too.
+fn saving(c : Tm, muts : Array[Int32]) -> Tm {
+  if muts.is_empty() {
+    c
+  } else {
+    bind_tm(c, Lam("v", Expl, true, pure_tm(Var(0))), muts)
+  }
 }
 
 ///|
@@ -737,44 +896,37 @@ fn shift_muts(muts : Array[Int32], d : Int32) -> Array[Int32] {
 ///|
 /// The translation of `t`: a term whose value is a computation. `muts`:
 /// indices of the `let mut` variables of the current function.
-fn m_tr(t : Tm, vars : Bool, muts : Array[Int32]) -> Tm {
-  if is_direct(t, vars, 0) {
-    return pure_tm(lower(t, vars))
+fn m_tr(t : Tm, muts : Array[Int32]) -> Tm {
+  if is_direct(t, 0) {
+    return pure_tm(lower(t))
   }
   match t {
     App(App(Global("%mcall"), row, _), c, _) =>
-      if row_is_ctl(row, vars) && muts.length() > 0 {
-        // a bind, so that the `let mut` variables are saved here too
-        bind_tm(
-          call_tr(c, vars, muts),
-          Lam("v", Expl, true, pure_tm(Var(0))),
-          muts,
-        )
-      } else if row_is_ctl(row, vars) {
-        call_tr(c, vars, muts)
+      if row_is_ctl(row) {
+        saving(call_tr(c, muts), muts)
       } else {
-        m_tr(c, vars, muts)
+        m_tr(c, muts)
       }
     App(App(App(Global("%handle"), marker, _), dispatch, _), body, _) =>
-      handle_tm(marker, dispatch, body, vars)
+      saving(handle_tm(marker, dispatch, body), muts)
     Let(x, a, v, b) =>
-      if is_direct(v, vars, 0) {
-        Let(x, a, lower(v, vars), m_tr(b, vars, shift_muts(muts, 1)))
+      if is_direct(v, 0) {
+        Let(x, a, lower(v), m_tr(b, shift_muts(muts, 1)))
       } else {
         bind_tm(
-          m_tr(v, vars, muts),
-          Lam(x, Expl, true, m_tr(b, vars, shift_muts(muts, 1))),
+          m_tr(v, muts),
+          Lam(x, Expl, true, m_tr(b, shift_muts(muts, 1))),
           muts,
         )
       }
     LetMut(x, a, v, b) =>
-      if is_direct(v, vars, 0) {
-        LetMut(x, a, lower(v, vars), m_tr(b, vars, [0, ..shift_muts(muts, 1)]))
+      if is_direct(v, 0) {
+        LetMut(x, a, lower(v), m_tr(b, [0, ..shift_muts(muts, 1)]))
       } else {
         // under the value's binder `v`: `let mut x = v`
         let b2 = shift_tm(b, 1, 1)
         bind_tm(
-          m_tr(v, vars, muts),
+          m_tr(v, muts),
           Lam(
             "v",
             Expl,
@@ -783,44 +935,35 @@ fn m_tr(t : Tm, vars : Bool, muts : Array[Int32]) -> Tm {
               x,
               shift_tm(a, 1, 0),
               Var(0),
-              m_tr(b2, vars, [0, ..shift_muts(muts, 2)]),
+              m_tr(b2, [0, ..shift_muts(muts, 2)]),
             ),
           ),
           muts,
         )
       }
     Seq(a, b) =>
-      if is_direct(a, vars, 0) {
-        Seq(lower(a, vars), m_tr(b, vars, muts))
+      if is_direct(a, 0) {
+        Seq(lower(a), m_tr(b, muts))
       } else {
         bind_tm(
-          m_tr(a, vars, muts),
-          Lam(
-            "_",
-            Expl,
-            true,
-            m_tr(shift_tm(b, 1, 0), vars, shift_muts(muts, 1)),
-          ),
+          m_tr(a, muts),
+          Lam("_", Expl, true, m_tr(shift_tm(b, 1, 0), shift_muts(muts, 1))),
           muts,
         )
       }
     Assign(ix, v) =>
       bind_tm(
-        m_tr(v, vars, muts),
+        m_tr(v, muts),
         Lam("v", Expl, true, Seq(Assign(ix + 1, Var(0)), pure_tm(Lit(LUnit)))),
         muts,
       )
     Return(v) =>
-      bind_tm(
-        m_tr(v, vars, muts),
-        Lam("v", Expl, true, comp("Ret", [Var(0)])),
-        muts,
-      )
+      bind_tm(m_tr(v, muts), Lam("v", Expl, true, comp("Ret", [Var(0)])), muts)
     Break => comp("Brk", [])
     Continue => comp("Cont", [])
     While(c, b, s) => {
       let thunk = (x : Tm) => {
-        Lam("_", Expl, true, m_tr(shift_tm(x, 1, 0), vars, shift_muts(muts, 1)))
+        Lam("_", Expl, true, m_tr(shift_tm(x, 1, 0), shift_muts(muts, 1)))
       }
       App(
         App(App(Global("%eff_while"), thunk(c), Expl), thunk(b), Expl),
@@ -829,77 +972,64 @@ fn m_tr(t : Tm, vars : Bool, muts : Array[Int32]) -> Tm {
       )
     }
     Match(ss, cls) =>
-      seq_tr(ss, vars, muts, (vs, d) => {
+      seq_tr(ss, muts, (vs, d) => {
         let cls2 = cls.map(cl => {
           let k = pats_slots(cl.pats)
           match cl.cond {
-            Some(g) if !is_direct(g, vars, 0) =>
+            Some(g) if !is_direct(g, 0) =>
               ctl_error.val = Some("a guard cannot perform `ctl` operations")
             _ => ()
           }
           {
             pats: cl.pats,
-            cond: cl.cond.map(g => lower(shift_tm(g, d, k), vars)),
-            body: m_tr(shift_tm(cl.body, d, k), vars, shift_muts(muts, d + k)),
+            cond: cl.cond.map(g => lower(shift_tm(g, d, k))),
+            body: m_tr(shift_tm(cl.body, d, k), shift_muts(muts, d + k)),
           }
         })
         Match(vs, cls2)
       })
-    App(_, _, _) => seq_call(t, vars, muts, h => h, pure_tm)
-    ArrayLit(es) => seq_tr(es, vars, muts, (vs, _) => pure_tm(ArrayLit(vs)))
+    App(_, _, _) => seq_call(t, muts, pure_tm)
+    ArrayLit(es) => seq_tr(es, muts, (vs, _) => pure_tm(ArrayLit(vs)))
     Raise(v) =>
-      bind_tm(m_tr(v, vars, muts), Lam("v", Expl, true, Raise(Var(0))), muts)
+      bind_tm(m_tr(v, muts), Lam("v", Expl, true, Raise(Var(0))), muts)
     Try(_, _) | Defer(_, _) => {
       ctl_error.val = Some(
         "`try` and `defer` around code that performs `ctl` operations are not supported yet",
       )
-      pure_tm(lower(t, vars))
+      pure_tm(lower(t))
     }
     // (the others are direct)
     _ => {
       ctl_error.val = Some(
         "internal error: a `ctl` operation is not translated",
       )
-      pure_tm(lower(t, vars))
+      pure_tm(lower(t))
     }
   }
 }
 
 ///|
-/// A call that returns a computation: its arguments are evaluated first; a
-/// function with an effect variable is replaced by its translated version.
-fn call_tr(c : Tm, vars : Bool, muts : Array[Int32]) -> Tm {
-  seq_call(
-    c,
-    vars,
-    muts,
-    h => {
-      match h {
-        Global(n) if global_row_has_var(n) => Global(ensure_m(n))
-        _ => h
-      }
-    },
-    r => r,
-  )
+/// A call that returns a computation: its arguments are evaluated first.
+fn call_tr(c : Tm, muts : Array[Int32]) -> Tm {
+  seq_call(c, muts, r => r)
 }
 
 ///|
 /// `build` of the call `c`, whose function and arguments are evaluated from
 /// left to right. The mark `%call[row](f, a)` stays on the call (calls.mbt).
-fn seq_call(
-  c : Tm,
-  vars : Bool,
-  muts : Array[Int32],
-  head : (Tm) -> Tm,
-  build : (Tm) -> Tm,
-) -> Tm {
+fn seq_call(c : Tm, muts : Array[Int32], build : (Tm) -> Tm) -> Tm {
   let (row, c) = match c {
     App(App(App(Global("%call"), row, _), f, _), a, i) =>
       (Some(row), App(f, a, i))
     _ => (None, c)
   }
   let (h, args) = flatten_app(c)
-  seq_tr([head(h), ..args.map(a => a.0)], vars, muts, (vs, d) => {
+  let h = if h is Global(n) && ctl_version(n, args) is Some(m) {
+    Global(m)
+  } else {
+    h
+  }
+  seq_tr([h, ..args.map(a => a.0)], muts, (vs, d) => {
     let mut r = vs[0]
     for k = 0; k < args.length(); k = k + 1 {
       r = App(r, vs[k + 1], args[k].1)
@@ -924,28 +1054,26 @@ fn seq_call(
 /// Direct parts stay in place when no later part needs a bind.
 fn seq_tr(
   parts : Array[Tm],
-  vars : Bool,
   muts : Array[Int32],
   build : (Array[Tm], Int32) -> Tm,
 ) -> Tm {
   // the last part that is not direct
   let mut last = -1
   for k = 0; k < parts.length(); k = k + 1 {
-    if !is_direct(parts[k], vars, 0) {
+    if !is_direct(parts[k], 0) {
       last = k
     }
   }
   if last < 0 {
-    return build(parts.map(p => lower(p, vars)), 0)
+    return build(parts.map(p => lower(p)), 0)
   }
   // parts 0..=last are bound in order; the others stay in place
-  seq_go(parts, vars, muts, 0, last + 1, build)
+  seq_go(parts, muts, 0, last + 1, build)
 }
 
 ///|
 fn seq_go(
   parts : Array[Tm],
-  vars : Bool,
   muts : Array[Int32],
   k : Int32,
   n : Int32,
@@ -958,18 +1086,18 @@ fn seq_go(
       if j < n {
         vs.push(Var(n - 1 - j))
       } else {
-        vs.push(lower(shift_tm(parts[j], n, 0), vars))
+        vs.push(lower(shift_tm(parts[j], n, 0)))
       }
     }
     return build(vs, n)
   }
   let p = shift_tm(parts[k], k, 0)
   let m = shift_muts(muts, k)
-  let rest = seq_go(parts, vars, muts, k + 1, n, build)
-  if is_direct(p, vars, 0) {
-    Let("p", any_ty(), lower(p, vars), rest)
+  let rest = seq_go(parts, muts, k + 1, n, build)
+  if is_direct(p, 0) {
+    Let("p", any_ty(), lower(p), rest)
   } else {
-    bind_tm(m_tr(p, vars, m), Lam("p", Expl, true, rest), m)
+    bind_tm(m_tr(p, m), Lam("p", Expl, true, rest), m)
   }
 }
 

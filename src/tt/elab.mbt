@@ -110,12 +110,36 @@ fn ensure(cxt : Cxt, name : String) -> Unit raise ElabError {
     Some(th) => {
       st.thunks.remove(name)
       st.running.push(name)
-      errdefer ignore(st.running.pop())
-      th()
-      ignore(st.running.pop())
+      defer ignore(st.running.pop())
+      as_declaration(th)
     }
     None => ()
   }
+}
+
+///|
+/// Elaborate a declaration inside of another one, where instances, effects and
+/// types that are not known yet wait.
+fn as_declaration(th : () -> Unit raise ElabError) -> Unit raise ElabError {
+  let pending = take(st.pending)
+  let defaults = take(st.type_defaults)
+  let rows = take(open_rows)
+  let props = take(prop_args)
+  defer {
+    st.pending.append(pending)
+    st.type_defaults.append(defaults)
+    open_rows.append(rows)
+    prop_args.append(props)
+  }
+  th()
+}
+
+///|
+/// The elements of `xs`, which is empty then.
+fn[T] take(xs : Array[T]) -> Array[T] {
+  let out = xs.copy()
+  xs.clear()
+  out
 }
 
 ///|
@@ -295,6 +319,7 @@ priv struct Attempt {
   later_checks : Int32
   run_effects : Int32
   lambda_effects : Int32
+  prop_args : Int32
 }
 
 ///|
@@ -307,12 +332,19 @@ fn start_attempt() -> Attempt {
     later_checks: later_checks.length(),
     run_effects: run_effects.length(),
     lambda_effects: lambda_effects.length(),
+    prop_args: prop_args.length(),
   }
 }
 
 ///|
 fn Attempt::undo(self : Attempt) -> Unit {
   restore_metas(self.metas)
+  self.forget()
+}
+
+///|
+/// Forget what the attempt did, but for the metavariables that it solved.
+fn Attempt::forget(self : Attempt) -> Unit {
   st.pending.clear()
   st.pending.append(self.pending)
   st.type_defaults.truncate(self.type_defaults)
@@ -320,6 +352,7 @@ fn Attempt::undo(self : Attempt) -> Unit {
   later_checks.truncate(self.later_checks)
   run_effects.truncate(self.run_effects)
   lambda_effects.truncate(self.lambda_effects)
+  prop_args.truncate(self.prop_args)
 }
 
 ///|
@@ -821,12 +854,14 @@ pub fn check(cxt0 : Cxt, e : @parser.Expr, ty0 : Val) -> Tm raise ElabError {
     }
     (ERaise(_, x), _) => elab_raise(cxt, x)
     (EReturn(_, x), _) => elab_return(cxt, x)
-    (EBreak(_, Some(l), _), _) | (EContinue(_, Some(l), _), _) =>
-      cxt.fail("no enclosing loop has the label " + l + "~")
+    (EBreak(_, Some(l), _), _) | (EContinue(_, Some(l), _), _) if l !=
+      leave_loop => cxt.fail("no enclosing loop has the label " + l + "~")
     (EBreak(_, None, Some(_)), _) =>
       cxt.fail("`break` with a value can only leave a `for`, `while` or `loop`")
     (EContinue(_, None, [_, ..]), _) =>
-      cxt.fail("`continue` with values can only be used in a `loop`")
+      cxt.fail(
+        "`continue` with values can only be used in a `loop`, or in a `for` with as many variables",
+      )
     (EBreak(_, _, _), _) | (EContinue(_, _, _), _) => {
       if !cxt.in_loop {
         cxt.fail("break/continue outside of a loop")
@@ -1010,6 +1045,7 @@ fn check_lam(
       ret_ty: Some(body_ty),
       in_loop: false,
       arm_lams: false,
+      in_fun: true,
       in_fun_arm: true,
       splice_note: "",
     }
@@ -1083,8 +1119,9 @@ fn infer_lam_type(
 }
 
 ///|
-/// The type of an inferred lambda once its body is checked: without the
-/// effect row `row` when it is empty.
+/// The type of an inferred lambda once its body is checked: without its effect
+/// row, if that is empty. (`row` is found then, unless the lambda says itself
+/// which effects it has.)
 fn infer_lam_type_again(
   cxt : Cxt,
   impls : Array[@parser.Binder],
@@ -1094,26 +1131,24 @@ fn infer_lam_type_again(
 ) -> (Tm, Val) {
   ignore(impls)
   ignore(ps)
-  match force(cxt.eval(row)) {
-    VData("%Row", _) => (cxt.quote(ty), ty)
-    r => {
-      if r is VFlex(_, _) {
-        cxt.unify(r, VData("%RowNil", [])) catch {
-          _ => ()
-        }
-      }
-      // drop the empty row from the codomain
-      let t = drop_empty_row(cxt.quote(ty))
-      (t, cxt.eval(t))
+  let r = force(cxt.eval(row))
+  if r is VFlex(_, _) {
+    cxt.unify(r, VData("%RowNil", [])) catch {
+      _ => ()
     }
   }
+  let t = drop_empty_row(cxt.quote(ty))
+  (t, cxt.eval(t))
 }
 
 ///|
 fn drop_empty_row(t : Tm) -> Tm {
   match t {
     Pi(x, i, g, a, b) => Pi(x, i, g, a, drop_empty_row(b))
-    Raises(r, App(App(Global("%Effs"), _, _), Global("%NoRaise"), _)) => r
+    Raises(
+      r,
+      App(App(Global("%Effs"), Global("%RowNil"), _), Global("%NoRaise"), _)
+    ) => r
     _ => t
   }
 }

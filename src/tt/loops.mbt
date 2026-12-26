@@ -6,9 +6,10 @@
 /// - `break e` of the loop `L` stores `Some(e)` in a result variable and
 ///   breaks; after `L`, the result is `e`, or the `nobreak` block (or `()`)
 ///   when the loop ended without a `break`;
-/// - from a nested loop, `break L~` and `continue L~` set a flag and break
-///   the nested loop; after each nested loop, the flag breaks (or continues)
-///   the enclosing one, up to `L`;
+/// - from a nested loop, `break L~` and `continue L~` set a flag and leave
+///   the nested loop (`leave_loop`: it has no value then); after each nested
+///   loop, before its `nobreak` block, the flag leaves (or continues) the
+///   enclosing one, up to `L`;
 /// - `loop a, b { arms }` keeps its arguments in a state variable: an arm's
 ///   value ends the loop, `continue x, y` sets the state and runs the arms
 ///   again.
@@ -25,7 +26,17 @@ priv struct LoopRw {
   s : String?
   /// The depths of the references to the loop that were rewritten.
   refs : Array[Int32]
+  /// Does a `break` give the loop a value?
+  mut valued : Bool
+  /// Of a `for` loop, for each of its variables, a variable where `continue a, b`
+  /// puts its next value, and whether there is such a `continue`.
+  next : Array[String]
+  mut continued : Bool
 }
+
+///|
+/// The label of a `break` that leaves the innermost loop, for an outer one.
+let leave_loop : String = "%leave"
 
 ///|
 fn LoopRw::targets(self : LoopRw, label : String?, d : Int32) -> Bool {
@@ -69,12 +80,13 @@ fn LoopRw::expr(self : LoopRw, e : @parser.Expr, d : Int32) -> @parser.Expr {
   match e {
     EBreak(p, label, v) if self.targets(label, d) => {
       self.refs.push(d)
+      self.valued = self.valued || v is Some(_)
       let v = v.map(go).unwrap_or(ELit(p, LUnit))
       let stmts = [assign(p, self.r, some_of(p, v))]
       if d > 0 {
         stmts.push(assign(p, self.b, ELit(p, LBool(true))))
       }
-      stmts.push(SExpr(p, EBreak(p, None, None)))
+      stmts.push(SExpr(p, EBreak(p, Some(leave_loop), None)))
       EBlock(p, stmts)
     }
     EContinue(p, label, args) if self.targets(label, d) => {
@@ -82,11 +94,25 @@ fn LoopRw::expr(self : LoopRw, e : @parser.Expr, d : Int32) -> @parser.Expr {
       let stmts : Array[@parser.Stmt] = []
       match self.s {
         Some(s) => stmts.push(assign(p, s, tuple_of(p, args.map(go))))
-        None => ()
+        None if args.is_empty() => ()
+        // (an error, see `check`)
+        None if args.length() != self.next.length() =>
+          return EContinue(p, None, args.map(go))
+        None => {
+          self.continued = true
+          let values = args.map(e => {
+            let x = fresh_name_gen("__loop_v")
+            stmts.push(SLet(p, PVar(p, x), None, go(e)))
+            some_of(p, EVar(p, x))
+          })
+          for k, value in values {
+            stmts.push(assign(p, self.next[k], value))
+          }
+        }
       }
       if d > 0 {
         stmts.push(assign(p, self.c, ELit(p, LBool(true))))
-        stmts.push(SExpr(p, EBreak(p, None, None)))
+        stmts.push(SExpr(p, EBreak(p, Some(leave_loop), None)))
       } else {
         stmts.push(SExpr(p, EContinue(p, None, [])))
       }
@@ -94,7 +120,18 @@ fn LoopRw::expr(self : LoopRw, e : @parser.Expr, d : Int32) -> @parser.Expr {
     }
     EBreak(p, l, v) => EBreak(p, l, v.map(go))
     EContinue(p, l, args) => EContinue(p, l, args.map(go))
-    ELoop(p, l, args, xs) => ELoop(p, l, args.map(go), arms(xs, d + 1))
+    ELoop(p, l, args, xs) => {
+      let args = args.map(go)
+      let before = self.refs.length()
+      let xs = arms(xs, d + 1)
+      if self.left_since(before, d) {
+        self.refs.truncate(before)
+        self.refs.push(d)
+        rewrite_loop_expr(p, l, args, xs, exits=self.exits(p, d))
+      } else {
+        ELoop(p, l, args, xs)
+      }
+    }
     EBlock(p, stmts) => EBlock(p, self.stmts(stmts, d))
     // break and continue do not cross functions
     ELam(_, _, _, _, _) => e
@@ -134,6 +171,33 @@ fn LoopRw::expr(self : LoopRw, e : @parser.Expr, d : Int32) -> @parser.Expr {
 }
 
 ///|
+/// Have loops nested in depth `d` referred to the loop since `refs` had the
+/// length `before`?
+fn LoopRw::left_since(self : LoopRw, before : Int32, d : Int32) -> Bool {
+  self.refs[before:].iter().any(k => k > d)
+}
+
+///|
+/// The tests of the flags after a loop at depth `d`.
+fn LoopRw::exits(self : LoopRw, p : Pos, d : Int32) -> Array[@parser.Stmt] {
+  let leave : @parser.Expr = EBlock(p, [
+    SExpr(p, EBreak(p, Some(leave_loop), None)),
+  ])
+  let cont : @parser.Expr = if d == 0 {
+    EBlock(p, [
+      assign(p, self.c, ELit(p, LBool(false))),
+      SExpr(p, EContinue(p, None, [])),
+    ])
+  } else {
+    leave
+  }
+  [
+    SExpr(p, EIf(p, EVar(p, self.b), leave, None)),
+    SExpr(p, EIf(p, EVar(p, self.c), cont, None)),
+  ]
+}
+
+///|
 /// A statement list at depth `d`: after a statement whose nested loops
 /// referred to the loop, the flags are tested.
 fn LoopRw::stmts(
@@ -145,20 +209,8 @@ fn LoopRw::stmts(
   for s in stmts {
     let before = self.refs.length()
     out.push(self.stmt(s, d))
-    let deep = self.refs[before:].iter().any(k => k > d)
-    if deep {
-      let p = stmt_pos(s)
-      let brk : @parser.Expr = EBlock(p, [SExpr(p, EBreak(p, None, None))])
-      out.push(SExpr(p, EIf(p, EVar(p, self.b), brk, None)))
-      let cont : @parser.Expr = if d == 0 {
-        EBlock(p, [
-          assign(p, self.c, ELit(p, LBool(false))),
-          SExpr(p, EContinue(p, None, [])),
-        ])
-      } else {
-        brk
-      }
-      out.push(SExpr(p, EIf(p, EVar(p, self.c), cont, None)))
+    if self.left_since(before, d) {
+      out.append(self.exits(stmt_pos(s), d))
     }
   }
   out
@@ -167,6 +219,7 @@ fn LoopRw::stmts(
 ///|
 fn LoopRw::stmt(self : LoopRw, s : @parser.Stmt, d : Int32) -> @parser.Stmt {
   let go = (x : @parser.Expr) => self.expr(x, d)
+  let s = with_loop_values(s)
   match s {
     SLet(p, pat, t, e) => SLet(p, pat, t, go(e))
     SLetMut(p, x, t, e) => SLetMut(p, x, t, go(e))
@@ -176,6 +229,35 @@ fn LoopRw::stmt(self : LoopRw, s : @parser.Stmt, d : Int32) -> @parser.Stmt {
     SExpr(p, e) => SExpr(p, go(e))
     SGuard(p, c, el) => SGuard(p, go(c), el.map(go))
     SDefer(p, e) => SDefer(p, go(e))
+    SWhile(_, _, _) | SFor(_, _, _, _, _) | SForIn(_, _, _, _) =>
+      self.plain_loop(s, d)
+    SLoopX(p, l, inner, nb) => {
+      let before = self.refs.length()
+      let inner = self.plain_loop(inner, d)
+      let nb = nb.map(go)
+      if self.left_since(before, d) {
+        // (its value is not used then: the tests are before it)
+        self.refs.truncate(before)
+        self.refs.push(d)
+        let value = nb.unwrap_or(ELit(p, LUnit))
+        let nb = @parser.EBlock(p, [..self.exits(p, d), SExpr(p, value)])
+        SLoopX(p, l, inner, Some(nb))
+      } else {
+        SLoopX(p, l, inner, nb)
+      }
+    }
+  }
+}
+
+///|
+/// The loop `s`, without its label and `nobreak` block.
+fn LoopRw::plain_loop(
+  self : LoopRw,
+  s : @parser.Stmt,
+  d : Int32,
+) -> @parser.Stmt {
+  let go = (x : @parser.Expr) => self.expr(x, d)
+  match s {
     SWhile(p, c, b) => SWhile(p, self.expr(c, d + 1), self.expr(b, d + 1))
     SFor(p, inits, c, ups, b) =>
       SFor(
@@ -186,7 +268,7 @@ fn LoopRw::stmt(self : LoopRw, s : @parser.Stmt, d : Int32) -> @parser.Stmt {
         self.expr(b, d + 1),
       )
     SForIn(p, xs, e, b) => SForIn(p, xs, go(e), self.expr(b, d + 1))
-    SLoopX(p, l, inner, nb) => SLoopX(p, l, self.stmt(inner, d), nb.map(go))
+    _ => s
   }
 }
 
@@ -209,7 +291,7 @@ fn stmt_pos(s : @parser.Stmt) -> Pos {
 }
 
 ///|
-fn new_loop_rw(label : String?, state : Bool) -> LoopRw {
+fn new_loop_rw(label : String?, state : Bool, vars~ : Int32 = 0) -> LoopRw {
   {
     label,
     r: fresh_name_gen("__loop_r"),
@@ -221,7 +303,16 @@ fn new_loop_rw(label : String?, state : Bool) -> LoopRw {
       None
     },
     refs: [],
+    valued: false,
+    next: Array::makei(vars, _ => fresh_name_gen("__loop_n")),
+    continued: false,
   }
+}
+
+///|
+fn never(p : Pos) -> @parser.Expr {
+  let why : @parser.Expr = ELit(p, LStr("unreachable"))
+  EApp(p, EVar(p, prelude_fn("abort")), None, Some([why]))
 }
 
 ///|
@@ -273,7 +364,8 @@ fn rewrite_loop(
   lp : @parser.Stmt,
   no_break : @parser.Expr?,
 ) -> @parser.Expr {
-  let rw = new_loop_rw(label, false)
+  let vars = if lp is SFor(_, inits, _, _, _) { inits.length() } else { 0 }
+  let rw = new_loop_rw(label, false, vars~)
   let pre : Array[@parser.Stmt] = []
   let mut lp = lp
   let mut no_break = no_break
@@ -316,16 +408,59 @@ fn rewrite_loop(
     SForIn(q, xs, e, b) => @parser.SForIn(q, xs, e, rw.expr(b, 0))
     other => other
   }
+  let lp2 = if rw.continued {
+    for x in rw.next {
+      pre.push(SLetMut(p, x, None, EVar(p, "Option::None")))
+    }
+    with_next_values(lp2, rw.next)
+  } else {
+    lp2
+  }
+  // (a loop without a condition only ends with a `break`)
+  if no_break is None &&
+    rw.valued &&
+    lp is (SFor(_, _, None, _, _) | SWhile(_, ELit(_, LBool(true)), _)) {
+    no_break = Some(never(p))
+  }
   loop_block(p, rw, pre, lp2, no_break)
 }
 
 ///|
-/// `loop a, b { arms }`
+/// The `for` loop `lp`, where `continue a, b` puts `Some(a)` and `Some(b)` in the
+/// variables `next`: these are the next values of the variables, instead of the
+/// updates.
+fn with_next_values(lp : @parser.Stmt, next : Array[String]) -> @parser.Stmt {
+  guard lp is SFor(p, inits, cond, updates, body) else { return lp }
+  let arm = (con, args : Array[@parser.Pat], rhs) => @parser.Arm::{
+    pos: p,
+    pat: PCon(p, con, None, args),
+    cond: None,
+    rhs: Some(rhs),
+  }
+  let updates = inits.mapi((k, init) => {
+    let update = updates.iter().find_first(u => u.0 == init.0)
+    let v = fresh_name_gen("__loop_v")
+    let arms = [
+      arm("Option::Some", [PVar(p, v)], EVar(p, v)),
+      arm("Option::None", [], update.map(u => u.1).unwrap_or(EVar(p, init.0))),
+    ]
+    (init.0, @parser.EMatch(p, EVar(p, next[k]), None, arms))
+  })
+  let body : @parser.Expr = EBlock(
+    p,
+    [..next.map(x => assign(p, x, EVar(p, "Option::None"))), SExpr(p, body)],
+  )
+  SFor(p, inits, cond, updates, body)
+}
+
+///|
+/// `loop a, b { arms }`. `exits`: what is done when a loop around it is left.
 fn rewrite_loop_expr(
   p : Pos,
   label : String?,
   args : Array[@parser.Expr],
   arms : Array[@parser.Arm],
+  exits~ : Array[@parser.Stmt] = [],
 ) -> @parser.Expr {
   let rw = new_loop_rw(label, true)
   let s = rw.s.unwrap()
@@ -346,24 +481,34 @@ fn rewrite_loop_expr(
     rw,
     [SLetMut(p, s, None, tuple_of(p, args))],
     SWhile(p, ELit(p, LBool(true)), body),
-    Some(
-      EApp(
-        p,
-        EVar(p, prelude_fn("abort")),
-        None,
-        Some([ELit(p, LStr("unreachable"))]),
-      ),
-    ),
+    Some(EBlock(p, [..exits, SExpr(p, never(p))])),
   )
 }
 
 ///|
-/// Does a loop body `break` its loop with a value (so that the loop must be
-/// rewritten)?
-fn has_break_value(e : @parser.Expr, d : Int32) -> Bool {
-  let go = (x : @parser.Expr) => has_break_value(x, d)
+/// `s`, to be rewritten if a `break` or `continue` has values.
+fn with_loop_values(s : @parser.Stmt) -> @parser.Stmt {
+  let has_values = match s {
+    SWhile(_, _, body) | SForIn(_, _, _, body) => has_loop_values(body, 0)
+    SFor(_, inits, _, _, body) => has_loop_values(body, inits.length())
+    _ => false
+  }
+  if has_values {
+    SLoopX(stmt_pos(s), None, s, None)
+  } else {
+    s
+  }
+}
+
+///|
+/// Does a loop body `break` or `continue` its loop with values (so that the loop
+/// must be rewritten)? `vars`: the number of variables that `continue` can give
+/// values.
+fn has_loop_values(e : @parser.Expr, vars : Int32) -> Bool {
+  let go = (x : @parser.Expr) => has_loop_values(x, vars)
   match e {
-    EBreak(_, None, Some(_)) => d == 0
+    EBreak(_, None, Some(_)) => true
+    EContinue(_, None, args) => !args.is_empty() && args.length() == vars
     EBlock(_, stmts) =>
       stmts
       .iter()

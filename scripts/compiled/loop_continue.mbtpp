@@ -1,0 +1,21 @@
+fn g(n : Int) -> Int { n * 2 }
+fn main {
+  let r = out~: for i in 0..<5 {
+    for j in 0..<5 { if i * j == 6 { break out~ i } }
+  } nobreak { 9 }
+  println(r)
+  let u = l~: for i = 0; i < 6; i = i + 1 { if i == 4 { break l~ i } } nobreak { 0 }; println(g(u))
+  let s = l~: loop 5, 0 { 0, acc => acc; k, acc => { for i in 0..<9 { if i > 2 { continue l~ k - 1, acc + k } }; -1 } }
+  println(s)
+  // `continue` with the next values of the variables
+  let out : Array[(Int, Int)] = []
+  for i = 0, j = 10; i < j; i = i + 1 { if i == 2 { continue j - 3, i + 6 }; out.push((i, j)) }
+  for p in out { print("\{p.0},\{p.1} ") }; println("")
+  let q = for i = 0; i < 9; i = i + 2 { if i == 4 { continue 7 } } nobreak { 100 }
+  println(q)
+  let fs : Array[() -> Int] = []
+  for i = 0; { fs.push(() => i); i < 3 }; i = i + 1 { fs.push(() => i * 10) }
+  for f in fs { print("\{f()} ") }; println("")
+  for i = 0; ; { if i > 2 { break }; print(i); continue i + 1 }
+  println("")
+}

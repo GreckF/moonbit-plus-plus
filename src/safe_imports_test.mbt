@@ -4999,3 +4999,89 @@ test "safe: calls of imported functions in proofs" {
     ),
   )
 }
+
+///|
+test "safe, attack: closures and errors of imported types" {
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/m"
+            #|
+            #|pub(all) struct P[A] { a : A; b : A }
+            #|
+            #|pub fn f(x : Nat) -> (Nat) -> P[Nat] raise Failure
+            #|
+            #|pub fn l() -> f(0) === ((y) => raise Failure(""))
+          ),
+          (
+            #|pub(all) struct P[A] { a : A; b : A }
+            #|pub fn f(x : Nat) -> (Nat) -> P[Nat] raise Failure { (y) => raise Failure("") }
+            #|pub lemma l() -> f(0) === ((y) => raise Failure("")) { Refl }
+          ),
+        ),
+      ],
+      exts=_ => ["safe", "cubical"],
+      (
+        #|typealias T = (Nat) -> @m.P[Nat] raise Failure
+        #|fn val(h : T) -> Bool { try { let _ = h(0); true } catch { _ => false } }
+        #|lemma s(h : T, g : T, e : h === g, q : val(h) === true) -> val(g) === true { match e { Refl => q } }
+        #|lemma a() -> val(transp((i) => T, i0, @m.f(0))) === true { Refl }
+        #|lemma pe(h : T) -> transp((i) => T, i0, h) === h { Path::to_id[T, transp((i) => T, i0, h), h](((i) => transp((j) => T, i, h) : Path(transp((i) => T, i0, h), h))) }
+        #|lemma b() -> val(@m.f(0)) === true { s(transp((i) => T, i0, @m.f(0)), @m.f(0), pe(@m.f(0)), a()) }
+        #|lemma c(e : false === true) -> False { match e { } }
+        #|fn g0(y : Nat) -> @m.P[Nat] raise Failure { raise Failure("") }
+        #|lemma bad() -> False { c(s(@m.f(0), g0, @m.l(), b())) }
+      ),
+    ),
+    content=(
+      #|t.mbtpp:5:60: error: type mismatch
+      #|  expected: val(transp((i) => T, i0, @m.f(0))) === true
+      #|  actual:   ?1128(_) === ?1128(_)
+    ),
+  )
+  inspect(
+    imports(
+      [
+        (
+          "m",
+          (
+            #|package "u/geo/m"
+            #|
+            #|type Both
+            #|pub fn mk(f : () -> Nat) -> Both
+            #|pub fn get(b : Both) -> Nat
+          ),
+          (
+            #|pub enum Ty : Type(1) { T[A : Type] : Ty }
+            #|pub fn El(c : Ty) -> Type { match c { T[a] => a } }
+            #|pub(all) struct W(c : Ty) { v : El(c) }
+            #|struct Both { a : W(T[Nat]); b : W(T[() -> Nat]) }
+            #|pub fn mk(f : () -> Nat) -> Both { { a: { v: (0 : Nat) }, b: { v: f } } }
+            #|pub fn get(b : Both) -> Nat { (b.b.v)() }
+          ),
+        ),
+      ],
+      (
+        #|fn same(y : Nat, z : Nat, p : y === z) -> Int { match (y, z, p) { (Z, Z, _) => 1; (S(_), S(_), _) => 2 } }
+        #|lemma rfl(a : Nat) -> a === a { Refl }
+        #|fn main {
+        #|  let mut x : Nat = 0
+        #|  let b = @m.mk(() => x)
+        #|  let p = @m.get(b)
+        #|  x = 1
+        #|  let q = @m.get(b)
+        #|  println(same(p, q, rfl(p)))
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:10:25: error: type mismatch
+      #|  expected: p === q
+      #|  actual:   p === p
+      #|hint: `p`, `q` are only known when the program runs, so types have no equation about them
+    ),
+  )
+}

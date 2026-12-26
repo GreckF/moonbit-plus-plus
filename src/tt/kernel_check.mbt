@@ -100,7 +100,10 @@ fn strip_raises(v : Val) -> Val {
 /// The sort of the type `t`.
 fn k_sort(c : Cxt, t : Tm) -> (Tm, KSort) raise ElabError {
   // (types do not run, but the type checker computes them)
-  let ((t, a), run) = k_running(() => k_infer(c, t), keep=false)
+  let ((t, a), run) = k_running(
+    () => k_infer({ ..c, in_type: true, }, t),
+    keep=false,
+  )
   if checks.val.purity && run.captures {
     c.fail(
       "a type cannot have a function that shares a `let mut` variable: " +
@@ -336,19 +339,27 @@ fn k_infer(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       k_shares(c.lvl - 1 - ix)
       (Assign(ix, k_check(c, e, c.types[c.lvl - 1 - ix])), VData("Unit", []))
     }
-    While(a, b, s) => {
-      let a = k_check(c, a, VData("Bool", []))
-      let (b, _) = k_infer(c, b)
-      let (s, _) = k_infer(c, s)
-      (While(a, b, s), VData("Unit", []))
+    While(a, b, s) =>
+      k_handling(l => unless(l == leaves_break(), l), () => {
+        let a = k_check(c, a, VData("Bool", []))
+        let (b, _) = k_infer(c, b)
+        let (s, _) = k_infer(c, s)
+        (While(a, b, s), VData("Unit", []))
+      })
+    Break | Continue => {
+      k_note_leaves(leaves_break())
+      (t, any_val())
     }
-    Break | Continue => (t, any_val())
     Return(e) =>
       match c.ret_ty {
         Some(r) => (Return(k_check(c, e, r)), any_val())
         None => (Return(k_infer(c, e).0), any_val())
       }
-    Raise(e) => (Raise(k_infer(c, e).0), any_val())
+    Raise(e) => {
+      let (e, ty) = k_infer(c, e)
+      k_note_row(exn_item(ty))
+      (Raise(e), any_val())
+    }
     Meta(_) | InsertedMeta(_, _) | Native(_) =>
       c.fail(
         "internal error: a term that the kernel does not know: " +
@@ -441,7 +452,7 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
         return (Let(x, a, v, b), ty)
       }
       let (a, v, value, c2) = k_let(c, x, a, v)
-      let (b, r) = last(c2, b)
+      let (b, r) = k_try(x, () => last(c2, b))
       let r = if goal is None && c2.bound[c.lvl] {
         eval(push1(c.env, value), quote(c2.lvl, r))
       } else {
@@ -476,7 +487,9 @@ fn k_block(c : Cxt, t : Tm, goal : Val?) -> (Tm, Val) raise ElabError {
       (Defer(a, b), r)
     }
     Try(b, cls) => {
-      let (b, r) = last(c, b)
+      let (b, r) = k_handling(l => unless(catches(c, l, cls), l), () => {
+        last(c, b)
+      })
       let r = if goal is None && is_any(r) {
         // (the body only raises)
         k_catch_type(c, cls)
@@ -574,8 +587,12 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       ])
       k_apply(c, t, ty, more.to_owned())
     }
-    (Global("%raise"), _) =>
-      (apps(h, args.map(a => (k_infer(c, a.0).0, a.1))), any_val())
+    (Global("%raise"), [(e, i), ..]) => {
+      let (e, ty) = k_infer(c, e)
+      k_note_row(exn_item(ty))
+      let more = rest(1).map(a => (k_infer(c, a.0).0, a.1))
+      (apps(h, [(e, i), ..more]), any_val())
+    }
     // a redex (`match` on an expression, see `with_motive`)
     (Lam(x, _, _, b), [(a, i), ..]) => {
       let ((a, ty), run) = k_running(() => k_infer(c, a))
@@ -611,6 +628,14 @@ fn k_infer_app(c : Cxt, t : Tm) -> (Tm, Val) raise ElabError {
       }
       if is_op {
         krun.val.unknown = true
+        // (`con_info`: the handler itself, made of the operations it is for)
+        if con_info(n) is None &&
+          k_base(n) is op &&
+          op.rev_find("::") is Some(at) &&
+          op.unsafe_substring(start=0, end=at) is eff &&
+          may_not_resume(eff) {
+          k_note_leaves(eff)
+        }
       }
       let (t, ty) = k_apply(
         c,
@@ -661,13 +686,6 @@ fn[T] k_no_raises(c : Cxt, t : Tm) -> T raise ElabError {
 }
 
 ///|
-/// Does `t` take the type of code, which may raise when it runs
-/// (`Code[Nat raise E]`)?
-fn is_code_head(t : Tm) -> Bool {
-  t is Global("Code" | "%quote" | "%splice" | "Code::run")
-}
-
-///|
 /// The argument `x` number `k` of `f`, if `f` is a type constructor, may be an
 /// error, like any index of a type. But the types of the indices after it were
 /// checked for its values: `P(n, a) === P(n, true)` says nothing about `a` for
@@ -685,11 +703,25 @@ fn k_index_value(c : Cxt, f : Tm, k : Int32, x : Tm) -> Unit raise ElabError {
         short_name(n) +
         " depend on this one, so it has to be a value, but " +
         show_tm(c.names, x) +
-        " may raise an error\nhint: give the value a name with `let` before",
+        " may raise an error\nhint: give the value a name with `let` before; a function whose type has `!pure` does not raise",
       )
     }
     t = b
     lvl = lvl + 1
+  }
+}
+
+///|
+/// The argument `x` of `f`, of the type `dom`.
+fn k_arg(c : Cxt, f : Tm, x : Tm, dom : Val) -> Tm raise ElabError {
+  let check = () => k_check(c, x, dom)
+  match flatten_app(f).0 {
+    Global("Code" | "%quote" | "%splice" | "Code::run") if x is Raises(_, _) =>
+      // (the type of code, which may raise when it runs: `Code[Nat raise E]`)
+      k_infer(c, x).0
+    Global("%quote") => k_quote(check)
+    Global("%splice") => k_splice(check)
+    _ => check()
   }
 }
 
@@ -709,6 +741,7 @@ fn k_apply(
   let mut t = f
   let mut ty = strip_raises(fty)
   let is_con = f is Global(n) && con_info(n) is Some(_)
+  let is_type_head = f is Global(n) && data_info(n) is Some(_)
   let head = if args.is_empty() || f is Global(_) {
     InstState::Known
   } else {
@@ -717,36 +750,35 @@ fn k_apply(
   for k, a in args {
     match ty {
       VPi(_, _, _, dom, cl) => {
-        // (types do not run)
-        let is_type = force(dom) is (VU(_) | VProp)
+        // (types do not run, nor do their arguments)
+        let is_type = is_type_head || force(dom) is (VU(_) | VProp)
         if !(head is Known) && !proof {
           k_unknown_call(own=head is Own)
         }
+        // (`Refl[raise e]` and lemmas about equations are erased)
+        let erased = is_type || (a.1 == Impl && takes_errors(t))
+        let c2 = if proof || is_type { { ..c, in_type: true, } } else { c }
         let (x, run) = k_running(
-          () => {
-            if arms {
-              k_arm(c, a.0, dom)
-            } else if a.0 is Raises(_, _) && is_code_head(t) {
-              k_infer(c, a.0).0
-            } else {
-              k_check(c, a.0, dom)
-            }
-          },
-          keep=!(proof || is_type),
+          () => if arms { k_arm(c, a.0, dom) } else { k_arg(c2, t, a.0, dom) },
+          keep=!(proof || erased),
         )
+        if (is_type_head || erased) && run.captures {
+          // (`k_sort` says that a type cannot have such a function)
+          krun.val.captures = true
+        }
         if a.1 == Impl {
           check_implicit_value(c, t, x)
         }
+        if !erased {
+          if a.1 == Impl {
+            k_gives_value(c, "an implicit argument", run)
+          }
+          // (a proof has no value if what it is given has none)
+          run.leaves.each((l, _) => k_note_leaves(l))
+        }
         k_index_value(c, f, k, x)
         t = App(t, x, a.1)
-        let r = inst(
-          cl,
-          if (proof || is_type) && !run.captures {
-            c.eval(x)
-          } else {
-            k_value(c, x, dom, run)
-          },
-        )
+        let r = inst(cl, k_value(c2, x, dom, run))
         if performs(r) || runs_unknown_code(c, t) {
           krun.val.unknown = true
         }
@@ -762,6 +794,7 @@ fn k_apply(
           }
         }
         if force(r) is VRaises(_, _) {
+          k_note_row(codomain_row(r))
           t = mark_unknown(v => c.quote(v), t, codomain_row(r))
         }
         ty = strip_raises(r)
@@ -797,10 +830,11 @@ fn k_check(c : Cxt, t : Tm, ty0 : Val) -> Tm raise ElabError {
       k_with(c, f, e, hyps.length(), ty) is Some(t) => t
     App(App(App(Global("%handle"), m, _), d, _), b, _) => {
       k_dispatch(c, m, d, ty)
+      let b = k_check(c, b, ty)
       apps(Global("%handle"), [
         (erase_levels(m), Expl),
         (erase_levels(d), Expl),
-        (k_check(c, b, ty), Expl),
+        (b, Expl),
       ])
     }
     Global("%nil") if ty is VPi(_, _, _, dom, _) => {
@@ -836,14 +870,17 @@ fn k_check(c : Cxt, t : Tm, ty0 : Val) -> Tm raise ElabError {
           if i != j {
             c.fail("a function against " + c.show(ty))
           }
-          let r = strip_raises(inst(cl, v_var(c.lvl)))
+          let result = inst(cl, v_var(c.lvl))
+          let r = strip_raises(result)
           let c2 = { ..c.bind(x, dom), ret_ty: Some(r), }
           // the parameters of the definition itself come first
-          let b = if c.lvl < k_arity(kcurrent.val) {
-            k_check(c2, b, r)
-          } else {
-            k_closure(c.lvl, () => k_check(c2, b, r))
-          }
+          let b = k_function(c2, result, () => {
+            if c.lvl < k_arity(kcurrent.val) {
+              k_check(c2, b, r)
+            } else {
+              k_closure(c.lvl, () => k_check(c2, b, r))
+            }
+          })
           Lam(x, i, g, b)
         }
         VData("%Any", _) => t
@@ -912,9 +949,10 @@ fn k_with(
 fn k_arm(c : Cxt, t : Tm, ty : Val) -> Tm raise ElabError {
   match (t, strip_raises(ty)) {
     (Lam(x, i, g, b), VPi(_, _, _, dom, cl)) => {
-      let r = strip_raises(inst(cl, v_var(c.lvl)))
+      let result = inst(cl, v_var(c.lvl))
+      let r = strip_raises(result)
       let c2 = k_unknown_vars({ ..c.bind(x, dom), ret_ty: Some(r), }, c.lvl)
-      Lam(x, i, g, k_arm(c2, b, r))
+      Lam(x, i, g, k_function(c2, result, () => k_arm(c2, b, r)))
     }
     (_, ty) => k_check(c, t, ty)
   }
@@ -959,7 +997,7 @@ fn k_dispatch(c : Cxt, m : Tm, d : Tm, ans : Val) -> Unit raise ElabError {
       },
       keep=false,
     )
-    k_ctl_arm(c2, f, fty, ans)
+    k_outside_try(() => k_ctl_arm(c2, f, fty, ans))
   }
 }
 
@@ -990,7 +1028,7 @@ fn k_ctl_arm(c : Cxt, f : Tm, fty : Val, ans : Val) -> Unit raise ElabError {
   ])
   let c = c.bind(x, VPi("v", Expl, true, t, native(_ => VRaises(ans, row))))
   // (`return` leaves the function of the handler)
-  ignore(k_check(c, b, ans))
+  ignore(k_handling(l => unless(l == "%Resume", l), () => k_check(c, b, ans)))
 }
 
 // ---------------------------------------------------------------------------
@@ -1281,7 +1319,13 @@ fn k_pat(
         }
         // the levels of the datatype are those of its parameters
         if levels {
-          ignore(k_check(cxt, cxt.quote(sp[k].0), dom))
+          // (an index is in a type, which does not run)
+          ignore(
+            k_running(
+              () => k_check({ ..cxt, in_type: true, }, cxt.quote(sp[k].0), dom),
+              keep=false,
+            ),
+          )
         }
         args.push((sp[k].0, i))
         cty = inst(cl, sp[k].0)

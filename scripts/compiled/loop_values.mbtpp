@@ -1,0 +1,20 @@
+fn bound(s : String, n : Int) -> Int { println(s); n }
+fn main {
+  for i = 0, f = () => -1; i < 3; i = i + 1, f = () => i { println(f()) }
+  for i = 0, j = 5; i < 3; i = i + 1, j = i { println(j) }
+  let mut n = 3
+  for i in 0..<n { n = n - 1; println("r\{i}") }
+  for i in bound("lo", 1)..=bound("hi", 3) { if i == 2 { continue }; println(i) }
+  let a = [1, 2, 3]
+  for x in a { if x < 3 { a.push(x + 10) }; println("x\{x}") }
+  for k, x in a { println("\{k}y\{x}") }
+  let mut s = "abc"
+  for c in s { s = s + "d"; println(c) }
+  let mut b = [1, 2]
+  for x in b { b = [7, 8, 9]; println("b\{x}") }
+  let fs : Array[() -> Int] = []
+  for i in 0..<a.length() { fs.push(() => i) }
+  for f in fs { println(f()) }
+  let mut lo = 0
+  for i in { lo = 5; lo }..<{ lo = lo + 2; lo } { println(i) }
+}

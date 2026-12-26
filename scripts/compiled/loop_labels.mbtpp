@@ -1,0 +1,45 @@
+fn trace(s : String) -> Unit { println(s) }
+fn main {
+  out~: for i in 0..<3 {
+    let v = for j = 0; j < 2; j = j + 1 {
+      if i == 0 { continue out~ }
+      if j == 1 { break 5 }
+      if i == 2 && j == 0 { break out~ }
+    } nobreak { trace("no break"); 0 }
+    println("v \{v}")
+  } nobreak { println("never") }
+  // three levels
+  let r = { out~: for i in 0..<5 {
+    let a = { mid~: for j in 0..<5 {
+      let b = for k in 0..<5 {
+        if k == 3 { break k * 10 }
+        if j == 2 && i == 1 { break out~ i * 100 + j }
+        if j == 3 { continue out~ }
+        if k == 1 && j == 1 { continue mid~ }
+      } nobreak { trace("inner nobreak"); 1 }
+      println("b \{b}")
+    } nobreak { trace("mid nobreak"); 7 } }
+    println("a \{a}")
+  } nobreak { -1 } }
+  println(r)
+  // `loop` inside
+  let s = { out~: for i in 0..<4 {
+    let t = loop i {
+      0 => continue out~
+      1 => break 11
+      2 => 22
+      n => break out~ n
+    }
+    println("t \{t}")
+  } nobreak { 0 } }
+  println(s)
+  // a while with a value
+  let mut o : Option[Int] = Some(3)
+  let w = while o is Some(n) { if n == 1 { break "one" }; o = Some(n - 1) } nobreak { "none" }
+  println(w)
+  out~: while true {
+    println({ let z = for i in 0..<3 { if i == 2 { break out~ } }; z })
+  }
+  out~: for i in 0..<2 { for j in 0..<2 { for k in 0..<2 { if k == 1 { continue out~ }; println("\{i}\{j}\{k}") } } }
+  println(1 + { for i in 0..<3 { if i == 1 { break i } } nobreak { 4 } })
+}

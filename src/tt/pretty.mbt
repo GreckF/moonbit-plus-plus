@@ -303,7 +303,7 @@ fn show_prec(names : Array[String], t : Tm, prec : Int32) -> String {
         match i {
           Expl => expls.push(ann)
           // the capability of an effect is in the codomain's row
-          _ if x.has_prefix("%cap:") => ()
+          _ if x.has_prefix("%cap") => ()
           _ => impls.push(ann)
         }
         ns = push1(ns, y)

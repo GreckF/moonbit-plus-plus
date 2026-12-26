@@ -347,7 +347,7 @@ fn check_partial(
   phi : Val,
   a : (Val) -> Val,
 ) -> Tm raise ElabError {
-  let cxt = { ..cxt, in_fun: true, }
+  let cxt = cxt.pure_scope()
   match (system_of(e), e) {
     (Some(cls), _) => {
       let ty = a(v_prim("%one", []))
@@ -392,6 +392,7 @@ fn elab_tube(
   e : @parser.Expr,
   ty : (Val) -> Val,
 ) -> (Tm, Tm) raise ElabError {
+  let cxt = cxt.pure_scope()
   match e {
     ELam(_, [], [p], None, body) if system_of(body) is Some(cls) => {
       match p.ty {
@@ -443,16 +444,7 @@ fn check_path_lam(
     Some(t) => cxt.unify(cxt.eval(check_type(cxt, t)), interval())
     None => ()
   }
-  let c = {
-    ..cxt.bind(p.name, interval()),
-    in_fun: true,
-    can_raise: false,
-    can_async: false,
-    ret_ty: None,
-    in_loop: false,
-    eff_row: VData("%RowNil", []),
-    handled: [],
-  }
+  let c = cxt.bind(p.name, interval()).pure_scope()
   let bty = ap(a, v_var(cxt.lvl))
   let t = if ps.length() == 1 {
     match ret {
@@ -693,7 +685,8 @@ fn elab_cubical_op(
         Some(cls) => cls
         None => cxt.fail("Glue is used as `Glue(A, [face => (T, e), ..])`")
       }
-      let cls = elab_clauses(cxt, check_faces(cxt, cls), (c, x) => {
+      let pure = cxt.pure_scope()
+      let cls = elab_clauses(pure, check_faces(pure, cls), (c, x) => {
         match x {
           ETuple(_, [t, e]) => {
             let tt = check(c, t, VU(LAny))

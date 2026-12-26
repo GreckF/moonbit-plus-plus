@@ -58,16 +58,18 @@ fn ensure_dyn(cxt : Cxt, tr : String) -> Unit raise ElabError {
     None => ()
   }
   let p = cxt.pos
-  elab_struct_decl({
-    pos: p,
-    name: d,
-    impl_params: [],
-    params: None,
-    fields: [
-      (p, "%ty", EType(p)),
-      (p, "%inst", EApp(p, EVar(p, tr), None, Some([EVar(p, "%ty")]))),
-      (p, "%val", EVar(p, "%ty")),
-    ],
+  as_declaration(() => {
+    elab_struct_decl({
+      pos: p,
+      name: d,
+      impl_params: [],
+      params: None,
+      fields: [
+        (p, "%ty", EType(p)),
+        (p, "%inst", EApp(p, EVar(p, tr), None, Some([EVar(p, "%ty")]))),
+        (p, "%val", EVar(p, "%ty")),
+      ],
+    })
   })
   // the instances of `tr` and of its supertraits
   let top = (a0 : Tm) => App(Global(d + "::%inst"), a0, Expl)

@@ -34,7 +34,7 @@ fn row_may_raise(row : Val) -> Bool {
 /// and the operations of a handler that does not resume; the handler of an
 /// operation that is not `ctl` always ends with `resume`, and cannot raise.
 fn may_not_resume(n : String) -> Bool {
-  n == "%Exn" || is_ctl_effect(n)
+  n == "%Exn" || is_ctl_effect(k_base(n))
 }
 
 ///|
@@ -115,13 +115,14 @@ fn known_call(row : Val, f : Val, a : Val) -> Val? {
     VLam(_, _, _, _) as f => Some(app_val(f, a, Expl))
     VPrim("%raise", _, ..) as f => Some(f)
     // (a primitive gives a value when a program runs, unless it is a function
-    // of another package)
-    VPrim(n, _, ..) as f => {
+    // of another package: `may_raise` looks at the calls of these with all
+    // their arguments, not at those of the functions that they give)
+    VPrim(n, sp, ..) as f => {
       let r = app_val(f, a, Expl)
       if r is VPrim(m, _, ..) &&
         m == n &&
         !is_splice_prim(n) &&
-        !foreign.contains(n) {
+        !(foreign.contains(n) && sp.length() < global_arity(n)) {
         None
       } else {
         Some(r)

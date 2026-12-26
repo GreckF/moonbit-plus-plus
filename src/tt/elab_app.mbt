@@ -357,7 +357,7 @@ fn is_value_tm(cxt : Cxt, t : Tm) -> Bool {
       (
         con_info(n) is Some(_) ||
         data_info(n) is Some(_) ||
-        (is_field(h) && !mut_fields.contains(n))
+        (is_field(h) && !is_mut_field(n))
       ) &&
       args.iter().all(a => a.1 != Expl || is_value_tm(cxt, a.0))
     }

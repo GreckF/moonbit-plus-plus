@@ -1,0 +1,11 @@
+fn f(n : Int) -> Int { for i = n; ; i = i * 2 { if i > 100 { break i } } }
+fn main {
+  println(f(3))
+  let x = 0
+  println(match x { 1 => Some("a"); _ => None })
+  println((if x == 0 { Nil } else { Cons(1, Nil) }).append(Nil))
+  println({ let mut k = 0; while true { k = k + 1; if k == 5 { break k * 2 } } })
+  println({ out~: for ;; { for j in 0..<9 { if j == 4 { break out~ j } } } })
+  let e : Result[Int, String] = Ok(1)
+  match e { Ok(_) => println("ok"); Err(m) => println(m.to_upper()) }
+}

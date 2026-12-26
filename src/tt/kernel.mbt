@@ -277,7 +277,13 @@ fn k_group_types(
   }
   for n in fns {
     let c = k_cxt(n)
-    let (t, _) = in_def(n, () => k_sort(c, raw_type(n)))
+    let t = in_def(n, () => {
+      if k_is_field(n) {
+        k_field(c, n, raw_type(n))
+      } else {
+        k_sort(c, raw_type(n)).0
+      }
+    })
     types.set(n, t)
     let kind = match elab_globals[n].kind {
       GFunc(_, i, k) => GFunc(None, i, k)
@@ -316,6 +322,81 @@ fn k_group_types(
 }
 
 ///|
+/// Is `n` the projection of a field of a struct?
+fn k_is_field(n : String) -> Bool {
+  n.rev_find("::") is Some(k) &&
+  elab_globals.get(n.unsafe_substring(start=0, end=k))
+  is Some({ kind: GData({ fields: Some(fs), .. }), .. }) &&
+  fs.contains(n.unsafe_substring(start=k + 2, end=n.length()))
+}
+
+///|
+/// `n` at the levels `ls`, all of them, or at new ones if there are none.
+fn k_at(c : Cxt, n : String, ls : Array[Level]) -> (Tm, Val) raise ElabError {
+  let (t, ty) = k_use(c, n, [])
+  if ls.is_empty() || !(t is Global(m) && kinstances.contains(m)) {
+    return (t, ty)
+  }
+  let m = k_instance(n, ls)
+  (Global(m), globals[m].vty)
+}
+
+///|
+/// The type `t` of the field `n`, `[A](self : D[A]) -> T`. If `T` mentions the
+/// fields before it, it is the type that is checked in the constructor, for the
+/// fields of `self`: there they are variables, which a match may give values.
+fn k_field(c : Cxt, n : String, t : Tm) -> Tm raise ElabError {
+  guard t is Pi(x, i, g, a, b) else { return k_sort(c, t).0 }
+  let a = k_sort(c, a).0
+  let av = c.eval(a)
+  // (a projection has the levels of the struct, and no others)
+  if force(av) is VData(d, _) &&
+    kinstances.get(d) is Some((b, ls)) &&
+    kentries.get(b) is Some(e) {
+    for k, l in ls {
+      add_level_goal(l, level_var(LParam(e.levels[k])), false, () => {
+        "the levels of " + short_name(n)
+      })
+    }
+  }
+  let inner = c.bind(x, av)
+  if b is Pi(_, _, _, _, _) && i != Expl {
+    return Pi(x, i, g, a, k_field(inner, n, b))
+  }
+  guard force(av) is VData(d, ps) &&
+    (tm_occurs(b, 0) || kinstances.contains(d)) &&
+    data_info(d) is Some({ cons: [con], fields: Some(fields), .. }) else {
+    return Pi(x, i, g, a, k_sort(inner, b).0)
+  }
+  let levels = match kinstances.get(d) {
+    Some((_, ls)) => ls
+    None => []
+  }
+  let mut cty = force(k_at(inner, k_base(con), levels).1)
+  for p in ps {
+    guard cty is VPi(_, _, _, dom, cl) else { break }
+    // (the parameters are variables; they say the levels)
+    if p.0 is VRigid(l, []) {
+      k_unify(inner, dom, c.types[l])
+    }
+    cty = force(inst(cl, p.0))
+  }
+  for f in fields {
+    guard cty is VPi(_, _, _, dom, cl) else { break }
+    let f = k_base(d) + "::" + f
+    if f == n {
+      return Pi(x, i, g, a, inner.quote(dom))
+    }
+    let of_self = apps(
+      k_at(inner, f, levels).0,
+      [..ps.map(p => (inner.quote(p.0), Icit::Impl)), (Var(0), Expl)],
+    )
+    cty = force(inst(cl, inner.eval(of_self)))
+  }
+  inner.fail("internal error: " + short_name(n) + " is not a field")
+}
+
+///|
 /// Check the body `raw` of `n`, whose type is checked, but may have levels
 /// that are not known yet.
 fn k_group_body(n : String, raw : Tm) -> Tm raise ElabError {
@@ -349,8 +430,15 @@ fn k_group_levels(
 ) -> Array[String] raise ElabError {
   let levels : Array[String] = []
   for n in names {
-    let owner = if n.has_prefix("%path:") { level_owner(n) } else { n }
-    for x in level_params.get(owner).unwrap_or([]) {
+    let written = if k_is_field(n) &&
+      kentries.get(level_owner(n)) is Some({ plain: false, levels, .. }) {
+      Some(levels)
+    } else if n.has_prefix("%path:") || k_is_field(n) {
+      level_params.get(level_owner(n))
+    } else {
+      level_params.get(n)
+    }
+    for x in written.unwrap_or([]) {
       if checks.val.universes && !levels.contains(x) {
         levels.push(x)
       }
@@ -775,7 +863,11 @@ fn k_def(n : String, body : Tm, ty : Val) -> Tm raise ElabError {
   defer {
     kclosure.val = before
   }
-  let (t, run) = k_running(() => k_check(k_cxt(n), body, ty), keep=false)
+  // (`main` and tests say which errors they raise, and are not functions)
+  let (t, run) = k_running(
+    () => k_function(k_cxt(n), ty, () => k_check(k_cxt(n), body, ty)),
+    keep=false,
+  )
   set_purity(n, run)
   t
 }
@@ -837,9 +929,8 @@ fn loses_levels(t : Tm, seen : Map[String, Bool]) -> Bool {
 fn is_ctl_code(t : Tm) -> Bool {
   tm_has(t, x => {
     match x {
-      App(App(Global("%mbody" | "%mcall"), row, _), _, _) if row_is_ctl(
-          row, false,
-        ) => Some(true)
+      App(App(Global("%mbody" | "%mcall"), row, _), _, _) if row_is_ctl(row) =>
+        Some(true)
       Global(n) => Some(n == "%handle")
       _ => None
     }

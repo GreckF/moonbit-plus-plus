@@ -51,6 +51,13 @@ fn cap_name(eff : String) -> String {
 }
 
 ///|
+/// Its name where a `try` binds it after the one of another effect: the arms of
+/// its handler cannot use that one (`k_try`).
+fn next_cap_name(eff : String) -> String {
+  "%cap&:" + eff
+}
+
+///|
 /// Replace the effect declarations by their capability structs.
 fn expand_effects(
   decls : Array[@parser.Decl],
@@ -506,7 +513,8 @@ fn elab_handle(
       }
       None => ()
     }
-    t = Let(cap_name(effs[k]), quote(cxt.lvl + k, cap_tys[k]), caps[k], t)
+    let name = if k == 0 { cap_name(effs[k]) } else { next_cap_name(effs[k]) }
+    t = Let(name, quote(cxt.lvl + k, cap_tys[k]), caps[k], t)
   }
   (t, ty)
 }

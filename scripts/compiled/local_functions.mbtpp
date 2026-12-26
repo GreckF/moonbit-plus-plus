@@ -1,0 +1,15 @@
+#extension(safe)
+fn chk(a : Nat, b : Nat, _p : a === b) -> Nat { a }
+enum V : (Nat) -> Type { N : V(Z); C[m : Nat](Int, V(m)) : V(S(m)) }
+fn[T : Show, A] f(n : Nat, x : T, v : V(n), a : A, k : (Int) -> Int) -> String {
+  let mut m = 1
+  let w = S(n)
+  fn[j : Nat] len(v : V(j)) -> Nat { match v { N => 0; C(_, r) => S(len(r)) } }
+  fn rep(i : Nat) -> String { match i { Z => x.to_string(); S(j) => x.to_string() + rep(j) } }
+  fn ones(i : Nat) { match i { Z => 0; S(j) => 1 + ones(j) } }
+  fn app(i : Nat, y : Int) -> Int { match i { Z => y; S(j) => app(j, k(y)) } }
+  m = m + 1
+  let q : Nat = chk(len(v), len(v), Refl)
+  "\{rep(w)} \{q} \{ones(3)} \{app(2, m)}"
+}
+fn main { println(f(2, 'c', C(1, C(2, N)), "s", x => x * 3)) }

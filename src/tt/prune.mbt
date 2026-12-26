@@ -143,6 +143,9 @@ fn keep_prelude_fns(decls : Array[@parser.Decl]) -> Unit {
   for g in marked_bodies.keys().collect() {
     marked_bodies.set(g, go(marked_bodies[g]))
   }
+  for m, f in translated {
+    translated.set(m, (kept(f.0), f.1))
+  }
   // (made from the types)
   constants.clear()
   tele_cache.clear()

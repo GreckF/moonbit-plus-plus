@@ -461,12 +461,13 @@ pub fn Cxt::unify(
     clear_blocked()
   }
   self.unify_known(expected, actual) catch {
-    UnifyError(_) =>
+    UnifyError(why) =>
       self.fail(
         "type mismatch\n  expected: " +
         self.show(expected) +
         "\n  actual:   " +
         self.show(actual) +
+        (if why == argument_may_raise { "\nhint: " + why } else { "" }) +
         self.loose_hint([expected, actual]),
       )
   }

@@ -20,6 +20,10 @@ let lifted_fns : Map[String, Int32] = @percheck.names()
 let lifted_count : Ref[Int32] = @percheck.cell(0)
 
 ///|
+/// `mentions(e, any_function)`: does `e` have a function?
+let any_function : String = "%function"
+
+///|
 /// Does `e` mention the variable `x` (ignoring shadowing)?
 fn mentions(e : @parser.Expr, x : String) -> Bool {
   let found = Ref(false)
@@ -80,7 +84,12 @@ fn mention_walk(e : @parser.Expr, x : String, found : Ref[Bool]) -> Unit {
         walk(y)
       }
     }
-    ELam(_, _, _, _, b) => walk(b)
+    ELam(_, _, _, _, b) => {
+      if x == any_function {
+        found.val = true
+      }
+      walk(b)
+    }
     EBlock(_, stmts) =>
       for s in stmts {
         walk_s(s)
@@ -158,11 +167,15 @@ fn mention_walk_s(s : @parser.Stmt, x : String, found : Ref[Bool]) -> Unit {
     | SAssign(_, _, _, e)
     | SDefer(_, e)
     | SExpr(_, e) => walk(e)
-    SFn(_, d) =>
+    SFn(_, d) => {
+      if x == any_function {
+        found.val = true
+      }
       match d.body {
         BodyExpr(b) => walk(b)
         _ => ()
       }
+    }
     SGuard(_, c, el) => {
       walk(c)
       el.map(walk) |> ignore
@@ -201,9 +214,28 @@ fn ref_levels(t : Tm, lvl : Int32, depth : Int32, out : Array[Int32]) -> Unit {
 }
 
 ///|
+/// Which variables of `cxt` do the terms `ts` (with the number of variables that
+/// they are under) use, also in the types of those that they use?
+fn context_uses(cxt : Cxt, ts : Array[(Tm, Int32)]) -> Array[Bool] {
+  let uses = Array::make(cxt.lvl, false)
+  let todo = ts.copy()
+  while todo.pop() is Some((t, lvl)) {
+    let used : Array[Int32] = []
+    ref_levels(t, lvl, 0, used)
+    for l in used {
+      if l < cxt.lvl && !uses[l] {
+        uses[l] = true
+        todo.push((zonk(l, quote(l, cxt.types[l])), l))
+      }
+    }
+  }
+  uses
+}
+
+///|
 /// A recursive local function `name`: elaborate it with itself in scope,
 /// lift it, and continue with `rest` where `name` is the lifted function
-/// applied to the context.
+/// applied to the variables of the context that it uses.
 fn elab_local_rec(
   cxt : Cxt,
   p : Pos,
@@ -219,10 +251,13 @@ fn elab_local_rec(
   // the function, with itself as the last variable of its context
   let c2 = c.bind(name, fty)
   let t = check(c2, lam, fty)
-  let levels : Array[Int32] = []
-  ref_levels(t, c2.lvl, 0, levels)
-  for l in levels {
-    if l < cxt.lvl && cxt.muts[l] {
+  solve_pending(false)
+  let t = zonk(c2.lvl, t)
+  let n = cxt.lvl
+  let gty = zonk(n, quote(n, fty))
+  let uses = context_uses(cxt, [(t, c2.lvl), (gty, n)])
+  for l in 0..<n {
+    if uses[l] && cxt.muts[l] {
       c.fail(
         "the recursive local function " +
         name +
@@ -231,26 +266,50 @@ fn elab_local_rec(
       )
     }
   }
+  // (all, if something is not known yet)
+  let uses = if has_metas(t) || has_metas(gty) {
+    uses.map(_ => true)
+  } else {
+    uses
+  }
   lifted_count.val = lifted_count.val + 1
   let owner = current_declaration()
   let g = owner + "$" + name + "$" + lifted_count.val.to_string()
-  // the context as parameters: g(ctx) is the function
-  let n = cxt.lvl
-  let call = apps(Global(g), Array::makei(n, k => (Var(n - 1 - k), Expl)))
-  let mut gty = quote(n, fty)
+  // what it uses of the context as parameters: g(ctx) is the function
+  let ctx : Array[(Tm, Icit)] = []
+  for l in 0..<n {
+    if uses[l] {
+      ctx.push((Var(n - 1 - l), Expl))
+    }
+  }
+  let call = apps(Global(g), ctx)
+  let mut gty = gty
   // `go` is replaced by `g(ctx)` (a `let` would evaluate it, forever)
-  let mut gbody = subst_go(t, n, g, 0)
+  let mut gbody = tm_subst(t, 0, (ix, k) => {
+    if ix == 0 {
+      shift_tm(call, k, 0)
+    } else {
+      Var(ix - 1 + k)
+    }
+  })
+  let mut first = ctx.length()
   for k = n - 1; k >= 0; k = k - 1 {
-    gty = Pi(cxt.names[k], Expl, k == n - 1, quote(k, cxt.types[k]), gty)
-    gbody = Lam(cxt.names[k], Expl, k == n - 1, gbody)
+    if uses[k] {
+      first = first - 1
+      gty = Pi(cxt.names[k], Expl, first == 0, quote(k, cxt.types[k]), gty)
+      gbody = Lam(cxt.names[k], Expl, first == 0, gbody)
+    } else {
+      gty = tm_subst(gty, 0, (ix, d) => Var(ix - 1 + d))
+      gbody = tm_subst(gbody, 0, (ix, d) => Var(ix - 1 + d))
+    }
   }
   ignore(fty_tm)
   // its splices are those of the stage it is defined at (staging.mbt)
   if cxt.stage != 0 {
     lifted_stages.set(g, cxt.stage)
   }
-  lifted.push((owner, g, gty, gbody, n))
-  lifted_fns.set(g, n)
+  lifted.push((owner, g, gty, gbody, ctx.length()))
+  lifted_fns.set(g, ctx.length())
   (call, fty, Global(g))
 }
 
@@ -279,71 +338,5 @@ fn register_lifted(cxt : Cxt) -> Unit raise ElabError {
     set_body(g, body, n)
     check_own_termination(g)
     made_for(g, owner)
-  }
-}
-
-///|
-/// `t`, in the context of `n` variables followed by the function itself,
-/// without the function: its occurrences become `g(ctx)`. `d` binders are
-/// crossed.
-fn subst_go(t : Tm, n : Int32, g : String, d : Int32) -> Tm {
-  let go = (x : Tm, k : Int32) => subst_go(x, n, g, d + k)
-  let var_of = (ix : Int32) => {
-    if ix < d {
-      Var(ix)
-    } else if ix == d {
-      apps(Global(g), Array::makei(n, k => (Var(d + n - 1 - k), Expl)))
-    } else {
-      Var(ix - 1)
-    }
-  }
-  let clause = (cl : Clause) => {
-    let k = pats_slots(cl.pats)
-    cl.map(b => go(b, k))
-  }
-  match t {
-    Var(ix) => var_of(ix)
-    Lam(x, i, gr, b) => Lam(x, i, gr, go(b, 1))
-    App(f, a, i) => App(go(f, 0), go(a, 0), i)
-    Pi(x, i, gr, a, b) => Pi(x, i, gr, go(a, 0), go(b, 1))
-    Let(x, a, v, b) => Let(x, go(a, 0), go(v, 0), go(b, 1))
-    LetMut(x, a, v, b) => LetMut(x, go(a, 0), go(v, 0), go(b, 1))
-    Match(ss, cls) => Match(ss.map(s => go(s, 0)), cls.map(clause))
-    Try(b, cls) => Try(go(b, 0), cls.map(clause))
-    Raises(a, e) => Raises(go(a, 0), go(e, 0))
-    Assign(ix, v) =>
-      match var_of(ix) {
-        Var(j) => Assign(j, go(v, 0))
-        _ => t
-      }
-    While(c, b, s) => While(go(c, 0), go(b, 0), go(s, 0))
-    Return(v) => Return(go(v, 0))
-    Raise(v) => Raise(go(v, 0))
-    ArrayLit(es) => ArrayLit(es.map(e => go(e, 0)))
-    Seq(a, b) => Seq(go(a, 0), go(b, 0))
-    Defer(a, b) => Defer(go(a, 0), go(b, 0))
-    // a term written in the program (a goal of a tactic), see `note_given`
-    InsertedMeta(m, _) if given_terms.get(m) is Some((l, u)) && l == n + 1 + d =>
-      go(u, 0)
-    InsertedMeta(m, mask) if mask.length() > n =>
-      if mask[n] {
-        // the metavariable is a function of the function's own slot too
-        let len = mask.length() - 1
-        let mut u = Meta(m)
-        for j = 0; j <= len; j = j + 1 {
-          if mask[j] {
-            let x = if j == n {
-              apps(Global(g), Array::makei(n, k => (Var(len - 1 - k), Expl)))
-            } else {
-              Var(len - 1 - (if j < n { j } else { j - 1 }))
-            }
-            u = App(u, x, Expl)
-          }
-        }
-        u
-      } else {
-        InsertedMeta(m, mask[0:n].to_owned() + mask[n + 1:].to_owned())
-      }
-    _ => t
   }
 }

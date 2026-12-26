@@ -30,11 +30,19 @@ priv struct KRun {
   /// It makes a closure that calls the methods of an instance that the
   /// definition being checked is given.
   mut open : Bool
+  /// What may leave it without a value (kernel_effects.mbt).
+  mut leaves : Leaves
 }
 
 ///|
 fn KRun::none() -> KRun {
-  { unknown: false, captures: false, reads: false, open: false, }
+  {
+    unknown: false,
+    captures: false,
+    reads: false,
+    open: false,
+    leaves: Map([]),
+  }
 }
 
 ///|
@@ -180,6 +188,7 @@ fn k_loose(c : Cxt, t : Tm) -> InstState {
     } else if p.open && gives_closure(n) {
       state = state.worse(open_state(c, d, n, args))
     }
+    state = state.worse(kept_instances(n, args, values_under(c, d)))
     args.iter().each(a => ignore(go(a.0, d)))
     // (nothing worse can be found)
     state is Unknown
@@ -265,6 +274,7 @@ fn[T] k_running(
       before.captures = before.captures || own.captures
       before.reads = before.reads || own.reads
       before.open = before.open || own.open
+      own.leaves.each((l, _) => before.leaves.set(l, true))
     }
     krun.val = before
   }
@@ -274,8 +284,10 @@ fn[T] k_running(
 ///|
 /// The value of `t` (of type `ty`), which does `r`, in types.
 fn k_value(c : Cxt, t : Tm, ty : Val, r : KRun) -> Val {
+  // (a type does not run: a call in it is what types say of it)
   if !checks.val.purity ||
     !(r.unknown || r.loose()) ||
+    (c.in_type && !r.captures) ||
     force(ty) is VData("Unit", _) {
     return c.eval(t)
   }
@@ -352,6 +364,8 @@ fn[T] k_closure(lvl : Int32, th : () -> T raise ElabError) -> T raise ElabError 
     kclosure.val = before
   }
   let (r, run) = k_running(th, keep=false)
+  // (`k_function` looks at these)
+  run.leaves.each((l, _) => k_note_leaves(l))
   krun.val.captures = krun.val.captures || run.captures
   krun.val.reads = krun.val.reads || run.reads
   krun.val.open = krun.val.open || run.open
@@ -378,6 +392,11 @@ fn k_note_use(c : Cxt, n : String, args : Array[(Tm, Icit)]) -> Unit {
       Known => ()
     }
   }
+  match kept_instances(n, args, t => c.eval(t)) {
+    Unknown => krun.val.reads = true
+    Own => krun.val.open = true
+    Known => ()
+  }
   // a function that gives a closure sharing a variable
   if p.captures && gives_closure(n) {
     krun.val.captures = true
@@ -400,14 +419,7 @@ fn k_note_use(c : Cxt, n : String, args : Array[(Tm, Icit)]) -> Unit {
 ///|
 /// Can the kernel compute calls of `n`?
 fn k_can_run(n : String) -> Bool {
-  let n = k_base(
-    if n.has_suffix("$m") {
-      n.unsafe_substring(start=0, end=n.length() - 2)
-    } else {
-      n
-    },
-  )
-  let p = purity_of(n)
+  let p = purity_of(base_function(n))
   !p.captures && !p.unknown && !(unfold_everything.val && (p.reads || p.open))
 }
 

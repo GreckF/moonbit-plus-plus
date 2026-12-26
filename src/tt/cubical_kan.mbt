@@ -221,7 +221,7 @@ fn negative_struct(d : String) -> (String, Array[String])? {
     Some({ fields: Some(fs), cons: [c], nindices: 0, .. }) =>
       if globals.get(c) is Some(g) &&
         !struct_recursive(d, g.ty) &&
-        !fs.iter().any(f => mut_fields.contains(d + "::" + f)) {
+        !fs.iter().any(f => is_mut_field(d + "::" + f)) {
         Some((c, fs))
       } else {
         None

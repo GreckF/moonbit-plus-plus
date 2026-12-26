@@ -310,13 +310,8 @@ fn Parser::stmt(self : Parser) -> Stmt raise ParseError {
   if self.at("while") || self.at("for") {
     return self.loop_stmt(pos, None)
   }
-  if self.is_ident() && self.at_k(1, "~") && self.at_k(2, ":") {
-    let label = self.ident()
-    ignore(self.advance())
-    ignore(self.advance())
-    if self.at("loop") {
-      return SExpr(pos, self.loop_expr(pos, Some(label)))
-    }
+  if self.at_labelled_loop() && !self.at_k(3, "loop") {
+    let label = self.loop_label()
     return self.loop_stmt(pos, Some(label))
   }
   let e = self.expr()
@@ -327,6 +322,24 @@ fn Parser::stmt(self : Parser) -> Stmt raise ParseError {
     }
   }
   SExpr(pos, e)
+}
+
+///|
+/// Is a loop with a label next, `label~: for ..`?
+fn Parser::at_labelled_loop(self : Parser) -> Bool {
+  self.is_ident() &&
+  self.at_k(1, "~") &&
+  self.at_k(2, ":") &&
+  (self.at_k(3, "for") || self.at_k(3, "while") || self.at_k(3, "loop"))
+}
+
+///|
+/// `label~:` before a loop.
+fn Parser::loop_label(self : Parser) -> String raise ParseError {
+  let label = self.ident()
+  self.expect("~")
+  self.expect(":")
+  label
 }
 
 ///|

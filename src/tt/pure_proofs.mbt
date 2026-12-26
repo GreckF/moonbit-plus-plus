@@ -177,6 +177,25 @@ fn Cxt::errors_are_values(self : Cxt) -> Bool {
 }
 
 ///|
+/// The context of the body of a function that does nothing but give its value
+/// (a path, a partial element): it cannot raise the errors, perform the
+/// operations or leave the loops of the code around it.
+fn Cxt::pure_scope(self : Cxt) -> Cxt {
+  {
+    ..self,
+    in_fun: true,
+    can_raise: false,
+    err_ty: None,
+    raised: None,
+    can_async: false,
+    ret_ty: None,
+    in_loop: false,
+    eff_row: VData("%RowNil", []),
+    handled: [],
+  }
+}
+
+///|
 /// The context of a type in the code of `self`. A type does not run, so the
 /// `try`s around it do not handle what it performs.
 fn Cxt::type_scope(self : Cxt) -> Cxt {

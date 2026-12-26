@@ -94,13 +94,12 @@ fn show_partial(n : String) -> String {
 let hypotheses : Map[(String, Int32), Bool] = @percheck.kernel.map()
 
 ///|
-/// `n$m` is `n`, translated (ctl.mbt).
+/// The function that `n` is a version of (`translated` in ctl.mbt).
 fn base_function(n : String) -> String {
   let n = k_base(n)
-  if n.has_suffix("$m") {
-    n.unsafe_substring(start=0, end=n.length() - 2)
-  } else {
-    n
+  match translated.get(n) {
+    Some((f, _)) => f
+    None => n
   }
 }
 

@@ -1011,6 +1011,14 @@ fn Parser::primary(self : Parser) -> Expr raise ParseError {
       }
       EApp(pos, EVar(pos, "%splice"), None, Some([e]))
     }
+    TIdent(_) if self.at_labelled_loop() => {
+      let label = self.loop_label()
+      if self.at("loop") {
+        self.loop_expr(pos, Some(label))
+      } else {
+        EBlock(pos, [self.loop_stmt(pos, Some(label))])
+      }
+    }
     TIdent(x) => {
       ignore(self.advance())
       if self.at("=>") {
@@ -1086,8 +1094,10 @@ fn Parser::primary(self : Parser) -> Expr raise ParseError {
       if es.length() == 0 {
         ELit(pos, LUnit)
       } else if es.length() == 1 && !trailing {
-        // `(xs[i])(x)` calls the element: not `f[T](x)`
+        // `(xs[i])(x)` calls the element: not `f[T](x)`; `((A, B)) -> C` has
+        // one parameter
         match es[0] {
+          ETuple(_, _) as e if self.at("->") => EBlock(pos, [SExpr(pos, e)])
           EApp(_, _, Some(_), None) as e => EBlock(pos, [SExpr(pos, e)])
           e => e
         }
@@ -1113,6 +1123,7 @@ fn Parser::primary(self : Parser) -> Expr raise ParseError {
           match ps {
             ETuple(_, xs) => Some(exprs_to_binders(xs))
             ELit(_, LUnit) => Some([])
+            EBlock(_, [SExpr(_, e)]) => Some(exprs_to_binders([e]))
             _ => Some(exprs_to_binders([ps]))
           }
         } else {

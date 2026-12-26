@@ -15,7 +15,7 @@ fn type_holds(
   data : (String) -> Bool,
   param~ : Bool,
 ) -> Bool {
-  let seen : Map[String, Bool] = Map([])
+  let seen : Array[Tm] = []
   // (no variable is at these levels)
   let mut lvl = 1000000
   letrec go = (ty : Val) => {
@@ -33,12 +33,12 @@ fn type_holds(
         if seen.length() > 60 || type_size(t, lvl, 0) > 1000 {
           return true
         }
-        // (always at the same level: the variables have the same names)
-        let key = show_tm([], quote(2 * type_params, t))
-        if seen.contains(key) {
+        // (always at the same level: the variables have the same indices)
+        let key = quote(2 * type_params, t)
+        if seen.iter().any(t => tm_eq(t, key)) {
           return false
         }
-        seen.set(key, true)
+        seen.push(key)
         let mut dty = globals.get(d).map(g => force(g.vty))
         for a in sp {
           // (an argument that is a value, of a type of data, is not a type)
@@ -472,6 +472,40 @@ fn instances_state(args : Array[(Tm, Icit)], value : (Tm) -> Val) -> InstState {
 }
 
 ///|
+/// `n`, applied to `args`, is a function that uses the methods of the instances
+/// that it is given (`T::f`, without the argument of `f`), or a constructor that
+/// has them in it: what is known of these. (Of a call, `calls_open_instance`
+/// says it.)
+fn kept_instances(
+  n : String,
+  args : Array[(Tm, Icit)],
+  value : (Tm) -> Val,
+) -> InstState {
+  guard args.rev_iter().take_while(a => a.1 != Expl).any(a => a.1 == Inst) ||
+    (
+      defined(n) is Some({ kind: GCon(_), .. }) &&
+      args.iter().any(a => a.1 == Inst)
+    ) else {
+    return Known
+  }
+  if defined(n) is Some({ kind: GData(_), .. }) {
+    return Known
+  }
+  instances_state(args, value)
+}
+
+///|
+/// The definition `n`, as the elaborator knows it: the kernel has other names
+/// for the instances of one with universe levels.
+fn defined(n : String) -> GEntry? {
+  if kernel_on.val {
+    elab_globals.get(k_base(n))
+  } else {
+    globals.get(n)
+  }
+}
+
+///|
 /// Is it a call, of something that runs, that uses the methods of an unknown
 /// instance? `value` gives the values of the arguments.
 fn calls_open_instance(
@@ -490,7 +524,7 @@ fn calls_open_instance(
   }
   // (types and constructors do not call them)
   call &&
-  globals.get(n) is Some({ kind: GFunc(_, _, _) | GPrim(_, _), .. } as g) &&
+  defined(n) is Some({ kind: GFunc(_, _, _) | GPrim(_, _), .. } as g) &&
   ({
     let mut ty = force(strip_raises(g.vty))
     let mut lvl = 2000000
@@ -638,6 +672,8 @@ fn loose_term(cxt : Cxt, t : Tm, d : Int32) -> Bool {
     match t {
       Var(ix) => ix >= d && level(cxt.lvl - 1 - (ix - d))
       Lam(_, _, _, _) | Global(_) => stateful(t, d)
+      App(_, _, _) if flatten_app(t) is (Global(n), args) &&
+        !(kept_instances(n, args, values_under(cxt, d)) is Known) => true
       _ => tm_any(t, d, types=false, go)
     }
   }

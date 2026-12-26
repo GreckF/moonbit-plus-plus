@@ -1,0 +1,16 @@
+#extension(safe)
+effect Ch { ctl Ch(Int) -> Int }
+effect Dh { ctl Dh(Int) -> Int }
+fn f() -> Int!Ch {
+  let mut n = 0
+  try { n = n + 1; let b = perform Ch(1); n = n + b; let c = perform Dh(n); n * 100 + c } catch { Dh(x) => resume(x + 1) }
+}
+fn g() -> Int!Ch {
+  let mut n = 0
+  let r = try { n = n + 1; let b = perform Ch(1); n = n + b; let c = perform Dh(n); n * 100 + c } catch { Dh(x) => resume(x + 1) }
+  r
+}
+fn main {
+  println(try { f() } catch { Ch(x) => resume(x) * 1000 + resume(x) })
+  println(try { g() } catch { Ch(x) => resume(x) * 1000 + resume(x) })
+}

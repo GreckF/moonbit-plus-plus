@@ -20,7 +20,7 @@ fn check_block(
   let s = stmts[0]
   let rest = stmts[1:].to_owned()
   let last = rest.length() == 0
-  match s {
+  match with_loop_values(s) {
     SExpr(p, e) =>
       if last {
         let c = cxt.at(p)
@@ -155,10 +155,6 @@ fn check_block(
     // loops with labels, `break` values or `nobreak` (see loops.mbt)
     SLoopX(p, label, lp, nb) =>
       check_block(cxt, [SExpr(p, rewrite_loop(p, label, lp, nb)), ..rest], goal)
-    SWhile(p, _, body) | SFor(p, _, _, _, body) | SForIn(p, _, _, body) if has_break_value(
-        body, 0,
-      ) =>
-      check_block(cxt, [SExpr(p, rewrite_loop(p, None, s, None)), ..rest], goal)
     // `defer e; rest`
     SDefer(p, e) => {
       let (items, tail) = row_flat(cxt.eff_row)
@@ -217,23 +213,35 @@ fn check_block(
         lets.push((init.0, shift_tm(cxt.quote(a), k, 0), shift_tm(t, k, 0)))
         c = c.bind_mut(init.0, a)
       }
-      let tc = match cond {
-        Some(e) => check(c, e, bool_ty())
-        None => Lit(LBool(true))
-      }
       // as in MoonBit, the body sees an immutable copy of each loop variable
       // (closures keep the value of their iteration)
       let mut cb = c
       for k = 0; k < lets.length(); k = k + 1 {
         cb = cb.bind(lets[k].0, c.types[c.lvl - lets.length() + k])
       }
-      let mut tb = check_loop_body(cb, body)
-      for k = lets.length() - 1; k >= 0; k = k - 1 {
-        // under the variables and the copies 0 .. k-1: variable `k` is n-1
-        let (x, a, _) = lets[k]
-        tb = Let(x, tm_shift(a, lets.length(), 0), Var(lets.length() - 1), tb)
+      // `t`, under the variables and their copies, under the variables only
+      let with_copies = (t : Tm) => {
+        let mut t = t
+        for k = lets.length() - 1; k >= 0; k = k - 1 {
+          // under the variables and the copies 0 .. k-1: variable `k` is n-1
+          let (x, a, _) = lets[k]
+          t = Let(x, tm_shift(a, lets.length(), 0), Var(lets.length() - 1), t)
+        }
+        t
       }
-      let step = loop_step(c, updates)
+      let tc = match cond {
+        // (its functions keep the values too)
+        Some(e) if mentions(e, any_function) =>
+          with_copies(check(cb, e, bool_ty()))
+        Some(e) => check(c, e, bool_ty())
+        None => Lit(LBool(true))
+      }
+      let tb = with_copies(check_loop_body(cb, body))
+      let step = if updates_see_old_values(updates) {
+        with_copies(loop_step(c, cb, updates))
+      } else {
+        loop_step(c, c, updates)
+      }
       let mut loop_tm = While(tc, tb, step)
       for k = lets.length() - 1; k >= 0; k = k - 1 {
         let (x, a, t) = lets[k]
@@ -266,6 +274,23 @@ fn check_block(
       ]
       let loop_stmts : Array[@parser.Stmt] = match e {
         ERange(_, a, b, incl) => {
+          // the bounds are computed once
+          if !is_constant(cxt, b) {
+            let c = cxt.at(p)
+            let (lo, hi) = (fresh_name_gen("__lo"), fresh_name_gen("__hi"))
+            let (ta, ty) = infer_ins(c, a)
+            let c1 = c.bind(lo, ty)
+            let tb = check(c1, b, ty)
+            let range : @parser.Expr = ERange(p, EVar(p, lo), EVar(p, hi), incl)
+            let (t, _) = check_block(
+              c1.bind(hi, ty),
+              [SForIn(p, xs, range, body)],
+              Some(unit_ty()),
+            )
+            let t = Let(lo, c.quote(ty), ta, Let(hi, c1.quote(ty), tb, t))
+            let (r, rty) = check_block(cxt, rest, goal)
+            return (Seq(t, r), rty)
+          }
           let cond : @parser.Expr = EBin(
             p,
             if incl {
@@ -293,6 +318,12 @@ fn check_block(
               cxt,
               [
                 SLet(p, PVar(p, arr), None, e),
+                SLet(
+                  p,
+                  PVar(p, arr + "%length"),
+                  None,
+                  EMethod(p, EVar(p, arr), "length", None, []),
+                ),
                 SForIn(p, xs, EVar(p, arr), body),
               ],
               Some(unit_ty()),
@@ -301,20 +332,16 @@ fn check_block(
             return (Seq(t, r), rty)
           }
           let av = e
+          let is_string = cxt.lookup(arr) is Some(l) &&
+            force(cxt.types[l]) is VData("String", _)
           // a character of a string may take two units: the index passes both
-          let step : Array[(String, @parser.Expr)] = if cxt.lookup(arr)
-            is Some(l) &&
-            force(cxt.types[l]) is VData("String", _) {
+          let step : Array[(String, @parser.Expr)] = if is_string {
             [(i, EApp(p, EVar(p, "String::next"), None, Some([av, ev])))]
           } else {
             step
           }
-          let cond : @parser.Expr = EBin(
-            p,
-            "<",
-            ev,
-            EMethod(p, av, "length", None, []),
-          )
+          // the elements that the body adds are not visited
+          let cond : @parser.Expr = EBin(p, "<", ev, EVar(p, arr + "%length"))
           // `for i, x in xs`: the index and the element
           let body2 : @parser.Expr = EBlock(
             p,
@@ -646,40 +673,45 @@ fn name_parts(c : Cxt, t : Tm, parts : Array[(Tm, Tm, Val)]) -> (Cxt, Tm) {
 }
 
 ///|
-/// The updates of a `for` loop, whose variables are in `c`. They see the old
-/// values of the variables.
+/// Is `e` a literal or a variable that is not assigned?
+fn is_constant(cxt : Cxt, e : @parser.Expr) -> Bool {
+  match e {
+    ELit(_, _) => true
+    EVar(_, x) => cxt.lookup(x) is Some(l) && !cxt.muts[l]
+    _ => false
+  }
+}
+
+///|
+/// The updates of a `for` loop, whose variables are in `c`. They see the
+/// variables of `cu`: these, or copies of them.
 fn loop_step(
   c : Cxt,
+  cu : Cxt,
   updates : Array[(String, @parser.Expr)],
 ) -> Tm raise ElabError {
   let news = updates.map(u => {
     match c.lookup(u.0) {
-      Some(l) => (l, check(c, u.1, c.types[l]))
+      Some(l) => (l, check(cu, u.1, c.types[l]))
       None => c.fail("unknown loop variable " + u.0)
     }
   })
-  // does an update use a variable that one before it assigns? Then the new
-  // values have names first
-  let named = updates
-    .mapi((k, u) => updates[:k].iter().any(v => mentions(u.1, v.0)))
-    .contains(true)
-  let n = if named { news.length() } else { 0 }
   let mut step = Lit(LUnit)
-  for k = news.length() - 1; k >= 0; k = k - 1 {
-    let (l, t) = news[k]
-    step = Seq(
-      Assign(c.lvl - 1 - l + n, if named { Var(n - 1 - k) } else { t }),
-      step,
-    )
-  }
-  for k = n - 1; k >= 0; k = k - 1 {
-    let (l, t) = news[k]
-    step = Let(
-      updates[k].0,
-      shift_tm(c.quote(c.types[l]), k, 0),
-      shift_tm(t, k, 0),
-      step,
-    )
+  for u in news.rev() {
+    step = Seq(Assign(cu.lvl - 1 - u.0, u.1), step)
   }
   step
+}
+
+///|
+/// Do the updates need copies of the variables, with the values before all of
+/// them? One may use a variable that one before it assigns, and a function
+/// keeps the values.
+fn updates_see_old_values(updates : Array[(String, @parser.Expr)]) -> Bool {
+  updates
+  .mapi((k, u) => {
+    updates[:k].iter().any(v => mentions(u.1, v.0)) ||
+    (mentions(u.1, any_function) && updates.iter().any(v => mentions(u.1, v.0)))
+  })
+  .contains(true)
 }

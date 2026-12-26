@@ -45,12 +45,16 @@ fn main {
   MoonBit, loop variables cannot be assigned in the body, and each iteration binds them anew (a
   closure keeps the value of its iteration). With several loop variables, as in
   `for i = 0, j = 1; …; i = j, j = i`, all are updated together: the updates use the old values.
+  The ends of a range and the length of an array are computed once, when the loop starts, so
+  elements that the body adds to the array are not visited. In the body, `continue i + 2` gives the
+  loop variables their next values, instead of the updates.
 - **`break`** and **`continue`** apply to the innermost loop; **`return`** returns from the current
   function, and inside a lambda it returns only from the lambda.
 - **`for i, x in xs`** gives the index and the element.
 - **Loops are expressions**: `break e` ends the loop with the value `e`; when the loop ends
   normally, its value is the `nobreak { … }` block, where the loop variables of a C-style loop can
-  be used:
+  be used. A loop without a condition (`for i = 0; ; i = i + 1 { … }`) only ends with a `break`, and
+  needs no `nobreak`:
 
 ```moonbit
 fn find(xs : Array[Int], v : Int) -> Int {

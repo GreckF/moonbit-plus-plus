@@ -563,3 +563,447 @@ test "code and unfolding between brackets in a condition" {
     ),
   )
 }
+
+///|
+/// A loop that is left for an outer one has no value, and its `nobreak` block does
+/// not run.
+test "labels of loops in loops with a value" {
+  inspect(
+    run(
+      (
+        #|fn trace(s : String) -> Unit { println(s) }
+        #|fn main {
+        #|  out~: for i in 0..<3 {
+        #|    let v = for j = 0; j < 2; j = j + 1 {
+        #|      if i == 0 { continue out~ }
+        #|      if j == 1 { break 5 }
+        #|      if i == 2 && j == 0 { break out~ }
+        #|    } nobreak { trace("no break"); 0 }
+        #|    println("v \{v}")
+        #|  } nobreak { println("never") }
+        #|  // three levels
+        #|  let r = { out~: for i in 0..<5 {
+        #|    let a = { mid~: for j in 0..<5 {
+        #|      let b = for k in 0..<5 {
+        #|        if k == 3 { break k * 10 }
+        #|        if j == 2 && i == 1 { break out~ i * 100 + j }
+        #|        if j == 3 { continue out~ }
+        #|        if k == 1 && j == 1 { continue mid~ }
+        #|      } nobreak { trace("inner nobreak"); 1 }
+        #|      println("b \{b}")
+        #|    } nobreak { trace("mid nobreak"); 7 } }
+        #|    println("a \{a}")
+        #|  } nobreak { -1 } }
+        #|  println(r)
+        #|  // `loop` inside
+        #|  let s = { out~: for i in 0..<4 {
+        #|    let t = loop i {
+        #|      0 => continue out~
+        #|      1 => break 11
+        #|      2 => 22
+        #|      n => break out~ n
+        #|    }
+        #|    println("t \{t}")
+        #|  } nobreak { 0 } }
+        #|  println(s)
+        #|  // a while with a value
+        #|  let mut o : Option[Int] = Some(3)
+        #|  let w = while o is Some(n) { if n == 1 { break "one" }; o = Some(n - 1) } nobreak { "none" }
+        #|  println(w)
+        #|  out~: while true {
+        #|    println({ let z = for i in 0..<3 { if i == 2 { break out~ } }; z })
+        #|  }
+        #|  out~: for i in 0..<2 { for j in 0..<2 { for k in 0..<2 { if k == 1 { continue out~ }; println("\{i}\{j}\{k}") } } }
+        #|  println(1 + { for i in 0..<3 { if i == 1 { break i } } nobreak { 4 } })
+        #|}
+      ),
+    ),
+    content=(
+      #|v 5
+      #|b 30
+      #|b 30
+      #|b 30
+      #|102
+      #|t 11
+      #|t 22
+      #|3
+      #|one
+      #|000
+      #|100
+      #|2
+      #|
+    ),
+  )
+}
+
+///|
+test "`continue` with the next values of the variables of a `for`" {
+  inspect(
+    run(
+      (
+        #|fn g(n : Int) -> Int { n * 2 }
+        #|fn main {
+        #|  let r = out~: for i in 0..<5 {
+        #|    for j in 0..<5 { if i * j == 6 { break out~ i } }
+        #|  } nobreak { 9 }
+        #|  println(r)
+        #|  let u = l~: for i = 0; i < 6; i = i + 1 { if i == 4 { break l~ i } } nobreak { 0 }; println(g(u))
+        #|  let s = l~: loop 5, 0 { 0, acc => acc; k, acc => { for i in 0..<9 { if i > 2 { continue l~ k - 1, acc + k } }; -1 } }
+        #|  println(s)
+        #|  // `continue` with the next values of the variables
+        #|  let out : Array[(Int, Int)] = []
+        #|  for i = 0, j = 10; i < j; i = i + 1 { if i == 2 { continue j - 3, i + 6 }; out.push((i, j)) }
+        #|  for p in out { print("\{p.0},\{p.1} ") }; println("")
+        #|  let q = for i = 0; i < 9; i = i + 2 { if i == 4 { continue 7 } } nobreak { 100 }
+        #|  println(q)
+        #|  let fs : Array[() -> Int] = []
+        #|  for i = 0; { fs.push(() => i); i < 3 }; i = i + 1 { fs.push(() => i * 10) }
+        #|  for f in fs { print("\{f()} ") }; println("")
+        #|  for i = 0; ; { if i > 2 { break }; print(i); continue i + 1 }
+        #|  println("")
+        #|}
+      ),
+    ),
+    content=(
+      #|2
+      #|8
+      #|15
+      #|0,10 1,10 7,8 
+      #|100
+      #|0 0 1 10 2 20 3 
+      #|012
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|fn g(n : Int) -> Int { n * 2 }
+        #|fn main {
+        #|  let r = out~: for i in 0..<5 {
+        #|    for j in 0..<5 { if i * j == 6 { break out~ i } }
+        #|  } nobreak { 9 }
+        #|  println(r)
+        #|  let u = l~: for i = 0; i < 6; i = i + 1 { if i == 4 { break l~ i } } nobreak { 0 }; println(g(u))
+        #|  let s = l~: loop 5, 0 { 0, acc => acc; k, acc => { for i in 0..<9 { if i > 2 { continue l~ k - 1, acc + k } }; -1 } }
+        #|  println(s)
+        #|  // `continue` with the next values of the variables
+        #|  let out : Array[(Int, Int)] = []
+        #|  for i = 0, j = 10; i < j; i = i + 1 { if i == 2 { continue 1 }; out.push((i, j)) }
+        #|  for p in out { print("\{p.0},\{p.1} ") }; println("")
+        #|  let q = for i = 0; i < 9; i = i + 2 { if i == 4 { continue 7 } } nobreak { 100 }
+        #|  println(q)
+        #|  let fs : Array[() -> Int] = []
+        #|  for i = 0; { fs.push(() => i); i < 3 }; i = i + 1 { fs.push(() => i * 10) }
+        #|  for f in fs { print("\{f()} ") }; println("")
+        #|  for i = 0; ; { if i > 2 { break }; print(i); continue i + 1 }
+        #|  println("")
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:12:53: error: `continue` with values can only be used in a `loop`, or in a `for` with as many variables
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|fn main {
+        #|  // the next value of `i`
+        #|  l~: for i = 0; i < 6; i = i + 1 {
+        #|    println(i)
+        #|    for k in 0..<3 { if k == 1 { continue l~ undefined_name } }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|t.mbtpp:6:46: error: unknown name undefined_name
+    ),
+  )
+}
+
+///|
+test "a handler in tail position saves the variables" {
+  inspect(
+    run(
+      (
+        #|#extension(safe)
+        #|effect Ch { ctl Ch(Int) -> Int }
+        #|effect Dh { ctl Dh(Int) -> Int }
+        #|fn f() -> Int!Ch {
+        #|  let mut n = 0
+        #|  try { n = n + 1; let b = perform Ch(1); n = n + b; let c = perform Dh(n); n * 100 + c } catch { Dh(x) => resume(x + 1) }
+        #|}
+        #|fn g() -> Int!Ch {
+        #|  let mut n = 0
+        #|  let r = try { n = n + 1; let b = perform Ch(1); n = n + b; let c = perform Dh(n); n * 100 + c } catch { Dh(x) => resume(x + 1) }
+        #|  r
+        #|}
+        #|fn main {
+        #|  println(try { f() } catch { Ch(x) => resume(x) * 1000 + resume(x) })
+        #|  println(try { g() } catch { Ch(x) => resume(x) * 1000 + resume(x) })
+        #|}
+      ),
+    ),
+    content=(
+      #|203203
+      #|203203
+      #|
+    ),
+  )
+}
+
+///|
+test "what a loop computes once, and what its updates see" {
+  inspect(
+    run(
+      (
+        #|fn bound(s : String, n : Int) -> Int { println(s); n }
+        #|fn main {
+        #|  for i = 0, f = () => -1; i < 3; i = i + 1, f = () => i { println(f()) }
+        #|  for i = 0, j = 5; i < 3; i = i + 1, j = i { println(j) }
+        #|  let mut n = 3
+        #|  for i in 0..<n { n = n - 1; println("r\{i}") }
+        #|  for i in bound("lo", 1)..=bound("hi", 3) { if i == 2 { continue }; println(i) }
+        #|  let a = [1, 2, 3]
+        #|  for x in a { if x < 3 { a.push(x + 10) }; println("x\{x}") }
+        #|  for k, x in a { println("\{k}y\{x}") }
+        #|  let mut s = "abc"
+        #|  for c in s { s = s + "d"; println(c) }
+        #|  let mut b = [1, 2]
+        #|  for x in b { b = [7, 8, 9]; println("b\{x}") }
+        #|  let fs : Array[() -> Int] = []
+        #|  for i in 0..<a.length() { fs.push(() => i) }
+        #|  for f in fs { println(f()) }
+        #|  let mut lo = 0
+        #|  for i in { lo = 5; lo }..<{ lo = lo + 2; lo } { println(i) }
+        #|}
+      ),
+    ),
+    content=(
+      #|-1
+      #|0
+      #|1
+      #|5
+      #|0
+      #|1
+      #|r0
+      #|r1
+      #|r2
+      #|lo
+      #|hi
+      #|1
+      #|3
+      #|x1
+      #|x2
+      #|x3
+      #|0y1
+      #|1y2
+      #|2y3
+      #|3y11
+      #|4y12
+      #|a
+      #|b
+      #|c
+      #|b1
+      #|b2
+      #|0
+      #|1
+      #|2
+      #|3
+      #|4
+      #|5
+      #|6
+      #|
+    ),
+  )
+}
+
+///|
+test "loops without a condition" {
+  inspect(
+    run(
+      (
+        #|fn f(n : Int) -> Int { for i = n; ; i = i * 2 { if i > 100 { break i } } }
+        #|fn main {
+        #|  println(f(3))
+        #|  let x = 0
+        #|  println(match x { 1 => Some("a"); _ => None })
+        #|  println((if x == 0 { Nil } else { Cons(1, Nil) }).append(Nil))
+        #|  println({ let mut k = 0; while true { k = k + 1; if k == 5 { break k * 2 } } })
+        #|  println({ out~: for ;; { for j in 0..<9 { if j == 4 { break out~ j } } } })
+        #|  let e : Result[Int, String] = Ok(1)
+        #|  match e { Ok(_) => println("ok"); Err(m) => println(m.to_upper()) }
+        #|}
+      ),
+    ),
+    content=(
+      #|192
+      #|None
+      #|Nil
+      #|10
+      #|4
+      #|ok
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|fn main {
+        #|  let q = for i = 0; ; i = i + 1 { if i > 3 { break i } }
+        #|  println(q)
+        #|}
+      ),
+    ),
+    content=(
+      #|4
+      #|
+    ),
+  )
+}
+
+///|
+test "the type of a match on a known value" {
+  inspect(
+    run(
+      (
+        #|fn main {
+        #|  let debug = false
+        #|  let r = match debug { true => Some(8); false => None }
+        #|  match r { Some(x) => println(x); None => println("none") }
+        #|}
+      ),
+    ),
+    content=(
+      #|none
+      #|
+    ),
+  )
+}
+
+///|
+test "a tuple as a parameter" {
+  inspect(
+    run(
+      (
+        #|fn f(g : ((Int, Int)) -> Int) -> Int { g((1, 2)) }
+        #|fn main { println(f((p : (Int, Int)) => p.0 + p.1)); println(f(p => p.0 * 10 + p.1)) }
+      ),
+    ),
+    content=(
+      #|3
+      #|12
+      #|
+    ),
+  )
+}
+
+///|
+test "trait objects in the arguments of a call" {
+  inspect(
+    run(
+      (
+        #|trait Tm { go(Self, Int) -> Int }
+        #|impl Tm for Int with go(self, x) { self + x }
+        #|fn[T : Tm] g1(a : T) -> Int { a.go(1) }
+        #|fn main { println(g1({ let o : &Tm = (1 : Int); o.go(2) })) }
+      ),
+    ),
+    content=(
+      #|4
+      #|
+    ),
+  )
+  inspect(
+    run(
+      (
+        #|fn main {
+        #|  println({ let x = later(1); x.length() })
+        #|  println({ let y = konst; 3 })
+        #|  println({ let y = Cc::Mk(3); 4 })
+        #|  println({ let y : T2[Int] = { a: 3 }; 5 })
+        #|  println({ let y : (List[Int]) -> Int = (_) => 1; Zz::w(6) })
+        #|}
+        #|fn later(x : Int) -> Array[Int] { [x, x] }
+        #|let konst = [1].length()
+        #|enum Cc { Mk(Int) }
+        #|struct T2[A] { a : A }
+        #|trait Zz { w(Self) -> Int }
+        #|impl Zz for Int with w(s) { s }
+      ),
+    ),
+    content=(
+      #|2
+      #|3
+      #|4
+      #|5
+      #|6
+      #|
+    ),
+  )
+}
+
+///|
+/// With `ctl` effects they have other versions (tt/ctl.mbt), also where they are
+/// not called.
+test "functions with effect variables" {
+  inspect(
+    run(
+      (
+        #|effect Choose { ctl Choose() -> Bool }
+        #|effect Log { Log(Int) -> Unit }
+        #|fn main {
+        #|  // compose, defined later
+        #|  println(try { (compose((_ : Unit) => perform Choose(), (b : Bool) => if b { 1 } else { 2 }))(()) } catch { Choose() => resume(true) * 10 + resume(false) })
+        #|  println(try { let m : (List[Int], (Int) -> Bool!Choose) -> List[Bool]!Choose = List::map; m(Cons(1, Nil), _ => perform Choose()) } catch { Choose() => resume(true).append(resume(false)) })
+        #|  // a parameter of a struct
+        #|  println(try { let b = mkbox(x => if perform Choose() { x } else { 0 - x }); Cons(use_box(b)(3), Cons(use_box(b)(4), Nil)) } catch { Choose() => resume(true).append(resume(false)) })
+        #|  println(try { let b = mkbox(x => if perform Choose() { x } else { 0 - x }); Cons(run_box(b, 5), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+        #|  // the same function
+        #|  println(try { Cons(same(x => if perform Choose() { x } else { 7 })(1), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+        #|  // one of two is ctl
+        #|  println(try { let (p, q) = both(x => x + 10, x => if perform Choose() { x } else { 0 }); Cons(p(1) * 100 + q(5), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+        #|  println(try { let (p, q) = both(x => if perform Choose() { x } else { 0 }, x => x + 10); Cons(p(1) * 100 + q(5), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+        #|  // a fixed one and a variable
+        #|  println(try { Cons(mixed(x => x + 1), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+        #|  println(try { Cons(mixed(x => if perform Choose() { x } else { 0 }), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+        #|  // recursion
+        #|  println(try { Cons(iter(2, x => if perform Choose() { x + 1 } else { x * 2 })(1), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+        #|  println(try { Cons(local(x => if perform Choose() { x + 1 } else { x * 2 }, 2), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+        #|  // without effects
+        #|  println(compose((x : Int) => x + 1, (x : Int) => x * 2)(4))
+        #|  println(iter(3, x => x * 2)(1))
+        #|}
+        #|fn[A, B, C, e] compose(f : (A) -> B!e, g : (B) -> C!e) -> (A) -> C!e { x => g(f(x)) }
+        #|fn[e] mkbox(f : (Int) -> Int!e) -> Box[e] { { run: f } }
+        #|struct Box[e] { run : (Int) -> Int!e }
+        #|fn[e] use_box(b : Box[e]) -> (Int) -> Int!e { x => (b.run)(x) + 1 }
+        #|fn[e] run_box(b : Box[e], x : Int) -> Int!e { use_box(b)(x) }
+        #|fn[e] same(f : (Int) -> Int!e) -> (Int) -> Int!e { f }
+        #|fn[e1, e2] both(f : (Int) -> Int!e1, g : (Int) -> Int!e2) -> ((Int) -> Int!e1, (Int) -> Int!e2) { (x => f(x) + 1, x => g(x) + 2) }
+        #|fn[e] mixed(f : (Int) -> Int!e) -> Int!Choose + e { let a = f(3); if perform Choose() { a } else { a + 100 } }
+        #|fn[e] iter(n : Int, f : (Int) -> Int!e) -> (Int) -> Int!e { if n == 0 { x => x } else { x => iter(n - 1, f)(f(x)) } }
+        #|fn[e] local(f : (Int) -> Int!e, n : Int) -> Int!e { fn go(k : Int, x : Int) -> Int!e { if k == 0 { x } else { go(k - 1, f(x)) } }; go(n, 1) }
+      ),
+    ),
+    content=(
+      #|12
+      #|Cons(true, Cons(false, Nil))
+      #|Cons(4, Cons(5, Cons(4, Cons(-3, Cons(-2, Cons(5, Cons(-2, Cons(-3, Nil))))))))
+      #|Cons(6, Cons(-4, Nil))
+      #|Cons(1, Cons(7, Nil))
+      #|Cons(1207, Cons(1202, Nil))
+      #|Cons(217, Cons(117, Nil))
+      #|Cons(4, Cons(104, Nil))
+      #|Cons(3, Cons(103, Cons(0, Cons(100, Nil))))
+      #|Cons(3, Cons(4, Cons(3, Cons(4, Nil))))
+      #|Cons(3, Cons(4, Cons(3, Cons(4, Nil))))
+      #|10
+      #|8
+      #|
+    ),
+  )
+}

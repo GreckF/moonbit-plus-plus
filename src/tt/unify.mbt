@@ -165,6 +165,10 @@ fn prune_meta(p : PRen, m : Int32, sp : Spine) -> Val? {
 }
 
 ///|
+/// Why an implicit argument is not found, for a hint.
+let argument_may_raise : String = "an implicit argument is a value, but what it would be here may raise an error"
+
+///|
 fn solve(
   lvl : Int32,
   m : Int32,
@@ -175,7 +179,7 @@ fn solve(
   // a lemma's implicit argument cannot be an error: its proof treats it as
   // a value (see raise.mbt)
   if !metas[m].lax && may_raise(rhs) {
-    raise UnifyError("an implicit argument may raise an error")
+    raise UnifyError(argument_may_raise)
   }
   let p = invert(lvl, m, sp, prune)
   let mut t = rename(p, rhs)
@@ -197,6 +201,8 @@ fn solve_fo(
 ) -> Unit raise UnifyError {
   let lvl = types_lvl(ts)
   solve(lvl, m, sp, rhs) catch {
+    // (`?m b = f(b)`: neither `?m = f`, if `f` raises)
+    e if !metas[m].lax && may_raise(rhs) => raise e
     e => {
       let (mk, sp2) : ((Spine) -> Val, Spine) = match rhs {
         VData(n, sp2) => (s => data_function(n, s, sp2), sp2)

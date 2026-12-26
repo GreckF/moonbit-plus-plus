@@ -425,6 +425,34 @@ fn check_prop_pats(
 }
 
 ///|
+/// Check the arm `pats => rhs` of a match on `sts` against `goal`, only to find
+/// the metavariables of `goal`.
+fn type_from_arm(
+  cxt : Cxt,
+  pats : Array[@parser.Pat],
+  sts : Array[(Tm, Val)],
+  rhs : @parser.Expr,
+  goal : Val,
+) -> Unit {
+  let attempt = start_attempt()
+  try {
+    let mut cur = cxt
+    for i, p in pats {
+      let out = check_pat(cur, p, sts[i].1, true, None, false)
+      if out.conflict {
+        attempt.undo()
+        return
+      }
+      cur = out.cxt
+    }
+    ignore(check(cur, rhs, cur.subst(goal)))
+    attempt.forget()
+  } catch {
+    _ => attempt.undo()
+  }
+}
+
+///|
 fn elab_match(
   cxt : Cxt,
   scr : @parser.Expr,
@@ -581,6 +609,7 @@ fn elab_match(
         }
       }
       let clauses : Array[Clause] = []
+      let skipped : Array[Int32] = []
       for j = 0; j < arms.length(); j = j + 1 {
         let arm = arms[j]
         let mut cur = cxt.at(arm.pos)
@@ -612,7 +641,7 @@ fn elab_match(
           cps.push(out.pat)
         }
         match (conflict, arm.rhs) {
-          (true, _) => ()
+          (true, _) => skipped.push(j)
           (false, None) =>
             if arm.cond is Some(_) {
               cur.fail("an impossible pattern cannot have a guard")
@@ -624,6 +653,13 @@ fn elab_match(
             let body = check(cur, rhs, cur.subst(goal))
             clauses.push({ pats: cps, cond, body, })
           }
+        }
+      }
+      // the arms that a known value does not reach may say more of the type:
+      // `match debug { true => Some(1); false => None }`
+      for j in skipped {
+        if arms[j].rhs is Some(rhs) && has_metas(zonk(cxt.lvl, cxt.quote(goal))) {
+          type_from_arm(cxt.at(arms[j].pos), pats[j], sts, rhs, goal)
         }
       }
       check_prop_elim(cxt, sts.map(x => x.1), pats, goal)
@@ -1078,7 +1114,7 @@ fn empty_without_k(cxt : Cxt, d : String, sp : Spine) -> Bool raise ElabError {
     .any(k => {
       k < rsp.length() &&
       own_type(own, di.nparams, k) &&
-      other_con(sp[k].0, rsp[k].0)
+      cxt.other_con(sp[k].0, rsp[k].0)
     })
   })
 }
@@ -1098,12 +1134,16 @@ fn own_type(ty : Tm, from : Int32, k : Int32) -> Bool {
 ///|
 /// Do the values `a` and `b` have different constructors at the same place
 /// (one whose type does not depend on what is before it)?
-fn other_con(a : Val, b : Val) -> Bool {
+fn Cxt::other_con(self : Cxt, a : Val, b : Val) -> Bool {
   match (force(a), force(b)) {
     (VLit(x), VLit(y)) => !lit_same(x, y)
     // (a `try` tells an error from a value)
     (VPrim("%raise", _, ..), VLit(_) | VCon(_, _))
     | (VLit(_) | VCon(_, _), VPrim("%raise", _, ..)) => true
+    // (nor is a variable an error)
+    (VPrim("%raise", _, ..), VRigid(l, []))
+    | (VRigid(l, []), VPrim("%raise", _, ..)) =>
+      l < self.lvl && self.bound[l] && !self.maybe.contains(l)
     (VCon(c, xs), VCon(d, ys)) if free_con(c) &&
       free_con(d) &&
       !(con_info(c) is Some(ci) && is_special_data(ci.data)) =>
@@ -1116,7 +1156,7 @@ fn other_con(a : Val, b : Val) -> Bool {
         .any(k => {
           k < ys.length() &&
           own_type(g.ty, ci.nparams, k) &&
-          other_con(xs[k].0, ys[k].0)
+          self.other_con(xs[k].0, ys[k].0)
         })
       )
     _ => false
@@ -1167,6 +1207,46 @@ fn note_error(cxt : Cxt, err : Val) -> Unit raise ElabError {
 }
 
 ///|
+/// Do the arms of a `catch` catch every error?
+fn catches_every(clauses : Array[Clause]) -> Bool {
+  clauses.iter().any(cl => cl.cond is None && cl.pats[0] is (CPVar(_) | CPWild))
+}
+
+///|
+/// Do the arms of a `catch` catch every error of the type `ty`?
+fn catches_type(
+  cxt : Cxt,
+  ty : Val,
+  clauses : Array[Clause],
+) -> Bool raise ElabError {
+  guard ty is VData(d, _) &&
+    d != "Error" &&
+    data_info(d) is Some({ is_error: true, .. }) else {
+    return false
+  }
+  let own = clauses.filter(cl => {
+    match cl.pats[0] {
+      CPCon(c, _) => con_info(c) is Some(ci) && ci.data == d
+      _ => true
+    }
+  })
+  let missing : Array[String] = []
+  cover(cxt.bind("e", ty), [v_var(cxt.lvl)], own, missing, 0)
+  missing.is_empty()
+}
+
+///|
+/// Do the arms of a `catch` handle `l` (`leaves_of`)?
+fn catches(
+  cxt : Cxt,
+  l : String,
+  clauses : Array[Clause],
+) -> Bool raise ElabError {
+  guard l.strip_prefix("%Exn:") is Some(d) else { return false }
+  catches_every(clauses) || catches_type(cxt, VData(d.to_owned(), []), clauses)
+}
+
+///|
 /// The errors noted in a `try` that its arms do not catch go on to the
 /// enclosing function.
 fn uncaught_errors(
@@ -1174,10 +1254,7 @@ fn uncaught_errors(
   raised : Array[Val],
   clauses : Array[Clause],
 ) -> Unit raise ElabError {
-  if cxt.in_type ||
-    clauses
-    .iter()
-    .any(cl => cl.cond is None && cl.pats[0] is (CPVar(_) | CPWild)) {
+  if cxt.errors_are_values() || catches_every(clauses) {
     return
   }
   let seen : Array[Val] = []
@@ -1186,21 +1263,8 @@ fn uncaught_errors(
       continue
     }
     seen.push(err)
-    let ty = force(err)
-    if ty is VData(d, _) &&
-      d != "Error" &&
-      data_info(d) is Some({ is_error: true, .. }) {
-      let own = clauses.filter(cl => {
-        match cl.pats[0] {
-          CPCon(c, _) => con_info(c) is Some(ci) && ci.data == d
-          _ => true
-        }
-      })
-      let missing : Array[String] = []
-      cover(cxt.bind("e", ty), [v_var(cxt.lvl)], own, missing, 0)
-      if missing.is_empty() {
-        continue
-      }
+    if catches_type(cxt, force(err), clauses) {
+      continue
     }
     if cxt.can_raise {
       note_run_effect(cxt, Performs("%Exn"))

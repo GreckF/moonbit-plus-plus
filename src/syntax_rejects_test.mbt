@@ -41,7 +41,7 @@ test "continue with values outside of a loop expression" {
       ),
     ),
     content=(
-      #|t.mbtpp:2:16: error: `continue` with values can only be used in a `loop`
+      #|t.mbtpp:2:16: error: `continue` with values can only be used in a `loop`, or in a `for` with as many variables
     ),
   )
 }

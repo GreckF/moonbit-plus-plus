@@ -1,0 +1,34 @@
+effect Choose { ctl Choose() -> Bool }
+effect Log { Log(Int) -> Unit }
+fn main {
+  // compose, defined later
+  println(try { (compose((_ : Unit) => perform Choose(), (b : Bool) => if b { 1 } else { 2 }))(()) } catch { Choose() => resume(true) * 10 + resume(false) })
+  println(try { let m : (List[Int], (Int) -> Bool!Choose) -> List[Bool]!Choose = List::map; m(Cons(1, Nil), _ => perform Choose()) } catch { Choose() => resume(true).append(resume(false)) })
+  // a parameter of a struct
+  println(try { let b = mkbox(x => if perform Choose() { x } else { 0 - x }); Cons(use_box(b)(3), Cons(use_box(b)(4), Nil)) } catch { Choose() => resume(true).append(resume(false)) })
+  println(try { let b = mkbox(x => if perform Choose() { x } else { 0 - x }); Cons(run_box(b, 5), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+  // the same function
+  println(try { Cons(same(x => if perform Choose() { x } else { 7 })(1), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+  // one of two is ctl
+  println(try { let (p, q) = both(x => x + 10, x => if perform Choose() { x } else { 0 }); Cons(p(1) * 100 + q(5), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+  println(try { let (p, q) = both(x => if perform Choose() { x } else { 0 }, x => x + 10); Cons(p(1) * 100 + q(5), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+  // a fixed one and a variable
+  println(try { Cons(mixed(x => x + 1), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+  println(try { Cons(mixed(x => if perform Choose() { x } else { 0 }), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+  // recursion
+  println(try { Cons(iter(2, x => if perform Choose() { x + 1 } else { x * 2 })(1), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+  println(try { Cons(local(x => if perform Choose() { x + 1 } else { x * 2 }, 2), Nil) } catch { Choose() => resume(true).append(resume(false)) })
+  // without effects
+  println(compose((x : Int) => x + 1, (x : Int) => x * 2)(4))
+  println(iter(3, x => x * 2)(1))
+}
+fn[A, B, C, e] compose(f : (A) -> B!e, g : (B) -> C!e) -> (A) -> C!e { x => g(f(x)) }
+fn[e] mkbox(f : (Int) -> Int!e) -> Box[e] { { run: f } }
+struct Box[e] { run : (Int) -> Int!e }
+fn[e] use_box(b : Box[e]) -> (Int) -> Int!e { x => (b.run)(x) + 1 }
+fn[e] run_box(b : Box[e], x : Int) -> Int!e { use_box(b)(x) }
+fn[e] same(f : (Int) -> Int!e) -> (Int) -> Int!e { f }
+fn[e1, e2] both(f : (Int) -> Int!e1, g : (Int) -> Int!e2) -> ((Int) -> Int!e1, (Int) -> Int!e2) { (x => f(x) + 1, x => g(x) + 2) }
+fn[e] mixed(f : (Int) -> Int!e) -> Int!Choose + e { let a = f(3); if perform Choose() { a } else { a + 100 } }
+fn[e] iter(n : Int, f : (Int) -> Int!e) -> (Int) -> Int!e { if n == 0 { x => x } else { x => iter(n - 1, f)(f(x)) } }
+fn[e] local(f : (Int) -> Int!e, n : Int) -> Int!e { fn go(k : Int, x : Int) -> Int!e { if k == 0 { x } else { go(k - 1, f(x)) } }; go(n, 1) }

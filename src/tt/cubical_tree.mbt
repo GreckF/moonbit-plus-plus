@@ -441,13 +441,23 @@ fn split_tree(
     }
   }
   // impossible: some variable has an empty type
+  let mut why : ElabError? = None
   for l = 0; l < cxt.lvl; l = l + 1 {
     if cxt.bound[l] &&
       force(cxt.subst(cxt.types[l])) is VData(d, _) &&
       d != "Bool" &&
       split_var(cxt, l) is Some([]) {
-      return split_on(node, base, l, problem, [], goal, bs, depth)
+      // (it may need the K rule, and another one not)
+      return split_on(node, base, l, problem, [], goal, bs, depth) catch {
+        e => {
+          why = Some(why.unwrap_or(e))
+          continue
+        }
+      }
     }
+  }
+  if why is Some(e) {
+    raise e
   }
   cxt.fail(
     "match is not exhaustive; missing case(s):\n  " +
